@@ -67,6 +67,9 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
         assert set(by_name) == {
             "env_preflight", "job_get", "job_cancel",
             "cft_parameters", "cft_apply_updates", "cft_export_simerics",
+            "sim_inspect_case", "sim_mesh", "sim_run", "sim_get_results",
+            "sim_set_operating_point", "sim_analyze",
+            "pump_curve_run",
         }
         assert "capability flags" in by_name["env_preflight"]["description"]
         assert "job_id" in by_name["job_get"]["inputSchema"]["properties"]
@@ -77,7 +80,8 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
         assert payload["service_name"] == "cfturbo-mcp"
         assert payload["capabilities"]["mcp.core"] is True
         assert payload["capabilities"]["cfturbo.batch"] is True
-        assert payload["capabilities"]["simerics.run"] is False
+        assert payload["capabilities"]["simerics.run"] is True
+        assert payload["capabilities"]["simerics.gui_mesh"] is True
         assert payload["terminal_bridge"]["status"] == "on_demand"
         assert payload["state_dir"] == str((tmp_path / "state").resolve())
 

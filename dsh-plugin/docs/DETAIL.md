@@ -10,6 +10,13 @@
 - `mcp__cfturbo__cft_parameters`：列出带单位的可更新设计点参数。
 - `mcp__cfturbo__cft_apply_updates`：提交 CFturbo 设计点批处理更新作业；返回实际生效值、调整项和工件。
 - `mcp__cfturbo__cft_export_simerics`：提交 Simerics 导出作业；校验成功日志与 `.spro/.sdsp/STL`。
+- `mcp__cfturbo__sim_inspect_case`：检查 `.spro` 是待建网格导出物还是 GUI 保存的网格就绪项目。
+- `mcp__cfturbo__sim_mesh`：打开 Simerics GUI 首次自动建网格、保存并验证 `.sgrd` 与 include-SPRO。
+- `mcp__cfturbo__sim_run`：在 GUI 网格上用 SimericsMP+ 后台求解并校验、解析结果。
+- `mcp__cfturbo__sim_get_results`：读取网格或求解结果、残差与收敛/质量标志。
+- `mcp__cfturbo__sim_set_operating_point`：在 GUI 网格副本上白名单修改流量/入口总压/转速并复用同一 SGrd，不改源项目。
+- `mcp__cfturbo__sim_analyze`：末段稳定性统计、残差趋势与质量守恒候选评估；不会将 smoke 自动宣称为工程收敛。
+- `mcp__cfturbo__pump_curve_run`：同一固定 SGrd 上的多流量性能曲线实验；异步逐点运行并由 `sim_get_results` 返回汇总表/质量门控结果。
 
 ## 配置
 
@@ -29,4 +36,4 @@
 
 ## 尚未实现
 
-SimericsMP+ GUI 首次建网格和后台求解、曲线/NPSH 与优化循环属于后续里程碑。`env_preflight` 的 `capabilities` 会明确显示这些能力为 `false`。
+曲线/NPSH、基线认证和优化循环属于后续里程碑。小迭代数运行会明确标为 smoke，不是工程性能结论。

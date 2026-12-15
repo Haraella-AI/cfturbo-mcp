@@ -1,0 +1,123 @@
+{
+  "note": "Fresh flow 0.15 export, real product jobs. 10 iterations is smoke only, not engineering convergence approval.",
+  "jobs": [
+    {
+      "id": "job_ae389e2f1a683bf9",
+      "operation": "sim_mesh",
+      "state": "succeeded",
+      "created_at": "2026-12-15T03:27:02.521854+00:00",
+      "finished_at": "2026-12-15T03:28:00.777030+00:00",
+      "result": {
+        "source_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_a6e7b1fb428b7c77\\work\\input.spro",
+        "case_dir": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_ae389e2f1a683bf9\\work",
+        "case_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_ae389e2f1a683bf9\\work\\input.spro",
+        "mesh_sgrd": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_ae389e2f1a683bf9\\work\\input.sgrd",
+        "sgrd_bytes": 34619140,
+        "sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+        "case_spro_sha256": "e71834ecd5fd8b87be3e412a6b7459cb20713f9ea1f4386fd07f7dbeb349b154",
+        "export_spro_sha256": "97a4fece571e7d8cbbe5116e7526237c727c47d21740ed00596c9477a7eb2d1f",
+        "geometry_sha256": "8f66a5703d1051e46bdc9a2ce3c471dd6232c772196f53cf97d9ee3d95d5ba0e",
+        "stl_count": 19,
+        "stl_bytes": 23573496,
+        "mesh_state": "mesh_ready_gui_saved",
+        "gui": {
+          "gui_pid": 14244,
+          "gui_title": "input.spro - Simerics MP+",
+          "duration_ms": 57030,
+          "before_spro_sha256": "97a4fece571e7d8cbbe5116e7526237c727c47d21740ed00596c9477a7eb2d1f",
+          "after_spro_sha256": "e71834ecd5fd8b87be3e412a6b7459cb20713f9ea1f4386fd07f7dbeb349b154",
+          "sgrd": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_ae389e2f1a683bf9\\work\\input.sgrd",
+          "sgrd_bytes": 34619140,
+          "stdout_log": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_ae389e2f1a683bf9\\work\\sim-gui.stdout.log",
+          "stderr_log": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_ae389e2f1a683bf9\\work\\sim-gui.stderr.log",
+          "mesh_state": "mesh_ready_gui_saved",
+          "stl_count": 19,
+          "note": "First volume mesh built and saved by user-visible SimericsMP+ GUI; SGrd is required for clean CLI runs."
+        }
+      }
+    },
+    {
+      "id": "job_862d0c0e856acb9e",
+      "operation": "sim_run",
+      "state": "succeeded",
+      "created_at": "2026-12-15T03:28:15.745971+00:00",
+      "finished_at": "2026-12-15T03:28:43.855462+00:00",
+      "result": {
+        "source_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_ae389e2f1a683bf9\\work\\input.spro",
+        "run_dir": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_862d0c0e856acb9e\\work",
+        "run_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_862d0c0e856acb9e\\work\\input.spro",
+        "input_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+        "outputs": {
+          "out": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_862d0c0e856acb9e\\work\\input.out",
+          "integrals": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_862d0c0e856acb9e\\work\\input_integrals.txt",
+          "sres": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_862d0c0e856acb9e\\work\\input.sres",
+          "points": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_862d0c0e856acb9e\\work\\input_points.txt",
+          "stdout": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_862d0c0e856acb9e\\work\\sim.stdout.log",
+          "stderr": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_862d0c0e856acb9e\\work\\sim.stderr.log"
+        },
+        "runner": {
+          "solver_pid": 4756,
+          "returncode_diagnostic_only": 0,
+          "duration_ms": 27453,
+          "timed_out": false,
+          "stdout_log": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_862d0c0e856acb9e\\work\\sim.stdout.log",
+          "stderr_log": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_862d0c0e856acb9e\\work\\sim.stderr.log",
+          "requested_iterations": 10,
+          "save_result_interval": 10
+        },
+        "mechanical_ok": true,
+        "issues": [],
+        "warnings": [
+          "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+        ],
+        "completed_marker": true,
+        "requested_iterations": 10,
+        "iteration_count": 10,
+        "first_iteration": 1,
+        "last_iteration": 10,
+        "stopped_before_limit": false,
+        "solver": "Simerics MP+ 6.1.2",
+        "cells": 746555,
+        "faces": 2615514,
+        "integrals_columns": 89,
+        "integrals_rows": 10,
+        "metrics_last": {
+          "H_m": 56.8155,
+          "eff_tt": 0.240721,
+          "torque_Nm": 924.738,
+          "power_W": 346681.0,
+          "q_m3s": 0.15,
+          "m_outlet_kg_s": 149.444,
+          "mass_imbalance_1": 0.0273186,
+          "mass_imbalance_2": 0.213442,
+          "mass_imbalance_3": 0.105903,
+          "DPtt_Pa": 556357.0
+        },
+        "residuals_first": {
+          "res_flow_v": 4097.16,
+          "res_flow_p": 2800.68,
+          "res_tke": 3008.2,
+          "res_ted": 40451.9,
+          "res_fvap": 0.000810434
+        },
+        "residuals_last": {
+          "res_flow_v": 20053.8,
+          "res_flow_p": 776.055,
+          "res_tke": 11410.4,
+          "res_ted": 4357060.0,
+          "res_fvap": 0.00244647
+        },
+        "wall_seconds_reported": 13.841,
+        "cpu_seconds_reported": 160.734,
+        "solver_errors": [],
+        "stderr_bytes": 0,
+        "convergence_status": "smoke_only_not_converged",
+        "quality_flags": [
+          "too_few_iterations_for_performance",
+          "mass_imbalance_above_one_percent"
+        ],
+        "engineering_performance_claim": "not_authorized"
+      }
+    }
+  ]
+}

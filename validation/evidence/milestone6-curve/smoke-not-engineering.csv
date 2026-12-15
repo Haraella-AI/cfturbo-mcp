@@ -1,0 +1,4 @@
+flow_rate_m3s,flow_rate_m3h,H_m,eff_tt,power_W,iterations,curve_status
+0.14,504.0,62.5222,0.245883,348594.0,10,smoke_only_not_for_engineering
+0.15,540.0,58.2756,0.244712,349792.0,10,smoke_only_not_for_engineering
+0.16,576.0,53.3274,0.240927,346794.0,10,smoke_only_not_for_engineering

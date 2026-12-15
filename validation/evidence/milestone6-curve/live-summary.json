@@ -1,0 +1,242 @@
+{
+  "id": "job_86d29e7ad7b0a5d5",
+  "operation": "pump_curve_run",
+  "state": "succeeded",
+  "created_at": "2026-12-15T03:43:33.616826+00:00",
+  "finished_at": "2026-12-15T03:45:47.193495+00:00",
+  "result": {
+    "points": [
+      {
+        "flow_rate_m3s": 0.14,
+        "flow_rate_m3h": 504.0,
+        "derived_id": "case_1797306214097954600_078d3a80",
+        "derived_case_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\derived\\case_1797306214097954600_078d3a80\\input.spro",
+        "mesh_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+        "mechanical_ok": true,
+        "iterations": 10,
+        "convergence_status": "smoke_only_not_converged",
+        "engineering_performance_claim": "not_authorized",
+        "stability_ok": false,
+        "mass_balance_ok": false,
+        "metrics": {
+          "H_m": 62.5222,
+          "eff_tt": 0.245883,
+          "torque_Nm": 929.841,
+          "power_W": 348594.0,
+          "q_m3s": 0.14,
+          "m_outlet_kg_s": 139.519,
+          "mass_imbalance_1": 0.0276546,
+          "mass_imbalance_2": 0.230015,
+          "mass_imbalance_3": 0.0608483,
+          "DPtt_Pa": 612239.0
+        },
+        "quality_flags": [
+          "too_few_iterations_for_performance",
+          "mass_imbalance_above_one_percent"
+        ],
+        "stability": {
+          "H_m": {
+            "relative_std_percent": 45.35664660836465,
+            "std": 19.808454060672624
+          },
+          "eff_tt": {
+            "relative_std_percent": 285.72357107872745,
+            "std": 5.233101492435374
+          },
+          "torque_Nm": {
+            "relative_std_percent": 37.948863391432546,
+            "std": 328.61069370940845
+          },
+          "power_W": {
+            "relative_std_percent": 37.94889222720434,
+            "std": 123195.1969168126
+          }
+        },
+        "residuals_last": {
+          "res_flow_v": 19167.8,
+          "res_flow_p": 747.427,
+          "res_tke": 11224.3,
+          "res_ted": 4292920.0,
+          "res_fvap": 0.00212346
+        },
+        "warnings": [
+          "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+        ],
+        "runner_duration_ms": 51890,
+        "cells": 746555,
+        "faces": 2616871,
+        "output_files": {
+          "out": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_86d29e7ad7b0a5d5\\work\\point_01\\input.out",
+          "integrals": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_86d29e7ad7b0a5d5\\work\\point_01\\input_integrals.txt",
+          "sres": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_86d29e7ad7b0a5d5\\work\\point_01\\input.sres"
+        }
+      },
+      {
+        "flow_rate_m3s": 0.15,
+        "flow_rate_m3h": 540.0,
+        "derived_id": "case_1797306266217636700_1c3ab27b",
+        "derived_case_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\derived\\case_1797306266217636700_1c3ab27b\\input.spro",
+        "mesh_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+        "mechanical_ok": true,
+        "iterations": 10,
+        "convergence_status": "smoke_only_not_converged",
+        "engineering_performance_claim": "not_authorized",
+        "stability_ok": false,
+        "mass_balance_ok": false,
+        "metrics": {
+          "H_m": 58.2756,
+          "eff_tt": 0.244712,
+          "torque_Nm": 933.036,
+          "power_W": 349792.0,
+          "q_m3s": 0.15,
+          "m_outlet_kg_s": 149.444,
+          "mass_imbalance_1": 0.0450803,
+          "mass_imbalance_2": 0.191237,
+          "mass_imbalance_3": 0.103221,
+          "DPtt_Pa": 570655.0
+        },
+        "quality_flags": [
+          "too_few_iterations_for_performance",
+          "mass_imbalance_above_one_percent"
+        ],
+        "stability": {
+          "H_m": {
+            "relative_std_percent": 43.488088210576336,
+            "std": 17.62387390799764
+          },
+          "eff_tt": {
+            "relative_std_percent": 290.8717705772676,
+            "std": 6.448817383835982
+          },
+          "torque_Nm": {
+            "relative_std_percent": 37.424387503977925,
+            "std": 315.9739038498563
+          },
+          "power_W": {
+            "relative_std_percent": 37.42442520812545,
+            "std": 118457.73711311375
+          }
+        },
+        "residuals_last": {
+          "res_flow_v": 19990.0,
+          "res_flow_p": 761.264,
+          "res_tke": 11326.6,
+          "res_ted": 4306260.0,
+          "res_fvap": 0.0030205
+        },
+        "warnings": [
+          "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+        ],
+        "runner_duration_ms": 52344,
+        "cells": 746555,
+        "faces": 2618725,
+        "output_files": {
+          "out": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_86d29e7ad7b0a5d5\\work\\point_02\\input.out",
+          "integrals": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_86d29e7ad7b0a5d5\\work\\point_02\\input_integrals.txt",
+          "sres": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_86d29e7ad7b0a5d5\\work\\point_02\\input.sres"
+        }
+      },
+      {
+        "flow_rate_m3s": 0.16,
+        "flow_rate_m3h": 576.0,
+        "derived_id": "case_1797306318766587700_76f2d208",
+        "derived_case_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\derived\\case_1797306318766587700_76f2d208\\input.spro",
+        "mesh_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+        "mechanical_ok": true,
+        "iterations": 10,
+        "convergence_status": "smoke_only_not_converged",
+        "engineering_performance_claim": "not_authorized",
+        "stability_ok": false,
+        "mass_balance_ok": false,
+        "metrics": {
+          "H_m": 53.3274,
+          "eff_tt": 0.240927,
+          "torque_Nm": 925.038,
+          "power_W": 346794.0,
+          "q_m3s": 0.16,
+          "m_outlet_kg_s": 159.362,
+          "mass_imbalance_1": 0.0443885,
+          "mass_imbalance_2": 0.192623,
+          "mass_imbalance_3": 0.155532,
+          "DPtt_Pa": 522200.0
+        },
+        "quality_flags": [
+          "too_few_iterations_for_performance",
+          "mass_imbalance_above_one_percent"
+        ],
+        "stability": {
+          "H_m": {
+            "relative_std_percent": 38.73986747408808,
+            "std": 15.895661068246126
+          },
+          "eff_tt": {
+            "relative_std_percent": 292.6054787736024,
+            "std": 7.831336046902074
+          },
+          "torque_Nm": {
+            "relative_std_percent": 36.900365602494276,
+            "std": 295.33136244649216
+          },
+          "power_W": {
+            "relative_std_percent": 36.900376037557926,
+            "std": 110718.72996104744
+          }
+        },
+        "residuals_last": {
+          "res_flow_v": 20632.8,
+          "res_flow_p": 783.251,
+          "res_tke": 11493.1,
+          "res_ted": 4370670.0,
+          "res_fvap": 0.00268894
+        },
+        "warnings": [
+          "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+        ],
+        "runner_duration_ms": 28217,
+        "cells": 746555,
+        "faces": 2615699,
+        "output_files": {
+          "out": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_86d29e7ad7b0a5d5\\work\\point_03\\input.out",
+          "integrals": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_86d29e7ad7b0a5d5\\work\\point_03\\input_integrals.txt",
+          "sres": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_86d29e7ad7b0a5d5\\work\\point_03\\input.sres"
+        }
+      }
+    ],
+    "summary_table": [
+      {
+        "flow_rate_m3s": 0.14,
+        "flow_rate_m3h": 504.0,
+        "H_m": 62.5222,
+        "eff_tt": 0.245883,
+        "power_W": 348594.0,
+        "convergence_status": "smoke_only_not_converged"
+      },
+      {
+        "flow_rate_m3s": 0.15,
+        "flow_rate_m3h": 540.0,
+        "H_m": 58.2756,
+        "eff_tt": 0.244712,
+        "power_W": 349792.0,
+        "convergence_status": "smoke_only_not_converged"
+      },
+      {
+        "flow_rate_m3s": 0.16,
+        "flow_rate_m3h": 576.0,
+        "H_m": 53.3274,
+        "eff_tt": 0.240927,
+        "power_W": 346794.0,
+        "convergence_status": "smoke_only_not_converged"
+      }
+    ],
+    "curve_status": "smoke_only_not_for_engineering",
+    "engineering_performance_claim": "not_authorized",
+    "all_mechanically_valid": true,
+    "note": "Each point uses the same mesh hash. Smoke or unstable points cannot be used as an engineering performance curve; stable points still require engineering review.",
+    "source_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_ae389e2f1a683bf9\\work\\input.spro",
+    "source_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+    "requested_iterations": 10,
+    "point_count": 3,
+    "recent_window": 10
+  },
+  "explicit_warning": "10 iterations per point: smoke-only, not a performance curve"
+}

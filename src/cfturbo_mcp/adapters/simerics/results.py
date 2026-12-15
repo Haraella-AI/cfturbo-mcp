@@ -1,0 +1,201 @@
+"""Parse Simerics .out / *_integrals.txt without trusting process exit codes."""
+
+from __future__ import annotations
+
+import math
+import re
+from pathlib import Path
+from typing import Any
+
+METRIC_COLUMNS = {
+    "H_m": "userdef.H", "eff_tt": "userdef.Eff_tt", "torque_Nm": "userdef.Torque2",
+    "power_W": "userdef.PC2", "q_m3s": "userdef.v", "m_outlet_kg_s": "userdef.m",
+    "mass_imbalance_1": "userdef.mImbalance1", "mass_imbalance_2": "userdef.mImbalance2",
+    "mass_imbalance_3": "userdef.mImbalance3", "DPtt_Pa": "userdef.DPtt",
+}
+RESIDUAL_KEYS = {
+    "Flow:V": "res_flow_v", "Flow:P": "res_flow_p", "Turbulence:tke": "res_tke",
+    "Turbulence:ted": "res_ted", "Cavitation:Fvap": "res_fvap",
+}
+
+
+def _number(raw: str) -> float | None:
+    try:
+        value = float(raw)
+        return value if math.isfinite(value) else None
+    except ValueError:
+        return None
+
+
+def parse_out(path: Path) -> dict[str, Any]:
+    text = path.read_text(encoding="utf-8", errors="replace")
+    lines = text.splitlines()
+    version_match = re.search(r"Running:\s*(.+)", text)
+    cells = re.search(r"Total cells number:\s*(\d+),\s*total faces number:\s*(\d+)", text)
+    iterations = [int(value) for value in re.findall(r"=== Iteration #(\d+)", text)]
+    residuals_by_iteration: dict[int, dict[str, float]] = {}
+    current_iteration: int | None = None
+    for line in lines:
+        match = re.search(r"=== Iteration #(\d+)", line)
+        if match:
+            current_iteration = int(match.group(1))
+            residuals_by_iteration[current_iteration] = {}
+            continue
+        if current_iteration is not None:
+            for prefix, key in RESIDUAL_KEYS.items():
+                m = re.search(rf":{re.escape(prefix)}:[^)]+\):\s*Residual:\s*([-+0-9.eE]+)", line)
+                if m:
+                    value = _number(m.group(1))
+                    if value is not None:
+                        residuals_by_iteration[current_iteration][key] = value
+    finished = re.search(r"Steady simulation total time\s+([0-9.]+)\s*sec\s*x\s*([0-9.]+)\s*\(CPU:\s*([0-9.]+)\s*sec\)", text)
+    errors = [line.strip() for line in lines if re.search(r"\b(FATAL|ERROR)\b", line)]
+    warnings = [line.strip() for line in lines if re.search(r"\bWARNING\b", line)]
+    return {
+        "solver_banner": version_match.group(1).strip() if version_match else None,
+        "cells": int(cells.group(1)) if cells else None, "faces": int(cells.group(2)) if cells else None,
+        "iterations": iterations, "iteration_count": len(iterations),
+        "first_iteration": iterations[0] if iterations else None, "last_iteration": iterations[-1] if iterations else None,
+        "completed_marker": bool(finished), "wall_seconds_reported": float(finished.group(1)) if finished else None,
+        "solver_threads_factor": float(finished.group(2)) if finished else None,
+        "cpu_seconds_reported": float(finished.group(3)) if finished else None,
+        "last_residuals": residuals_by_iteration.get(iterations[-1], {}) if iterations else {},
+        "first_residuals": residuals_by_iteration.get(iterations[0], {}) if iterations else {},
+        "errors": errors, "warnings": warnings,
+    }
+
+
+def parse_integrals(path: Path) -> dict[str, Any]:
+    raw_lines = [line for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+    if not raw_lines:
+        raise ValueError("integrals table is empty")
+    header = raw_lines[0].split("\t")
+    rows = [line.split("\t") for line in raw_lines[1:]]
+    parsed_rows = []
+    for index, row in enumerate(rows, 1):
+        if len(row) != len(header):
+            raise ValueError(f"integrals row {index} has {len(row)} columns, expected {len(header)}")
+        parsed_rows.append(dict(zip(header, row, strict=True)))
+    last = parsed_rows[-1] if parsed_rows else {}
+    last_metrics = {name: _number(last.get(column, "")) for name, column in METRIC_COLUMNS.items()}
+    return {"columns": len(header), "data_rows": len(parsed_rows), "last": last_metrics, "rows": parsed_rows}
+
+
+def assess_run(out_path: Path, integrals_path: Path, stderr_path: Path | None, requested_iterations: int) -> dict[str, Any]:
+    out = parse_out(out_path)
+    integrals = parse_integrals(integrals_path)
+    stderr_text = stderr_path.read_text(encoding="utf-8", errors="replace").strip() if stderr_path and stderr_path.is_file() else ""
+    stderr_lines = [line.strip() for line in stderr_text.splitlines() if line.strip()]
+    issues: list[str] = []
+    if out["errors"]:
+        issues.append("solver output contains FATAL/ERROR")
+    if stderr_lines:
+        issues.append("solver stderr is not empty")
+    if not out["completed_marker"]:
+        issues.append("normal steady completion marker missing")
+    if out["iteration_count"] < 1:
+        issues.append("no iterations recorded")
+    if out["iteration_count"] != integrals["data_rows"]:
+        issues.append(f"iteration count {out['iteration_count']} != integrals rows {integrals['data_rows']}")
+    if out["last_iteration"] is not None and out["last_iteration"] > requested_iterations:
+        issues.append("solver exceeded requested iteration limit")
+    last = integrals["last"]
+    flags: list[str] = []
+    if out["iteration_count"] < 50:
+        flags.append("too_few_iterations_for_performance")
+    eff = last.get("eff_tt")
+    if eff is not None and (eff < 0 or eff > 1):
+        flags.append("efficiency_outside_zero_to_one")
+    imb = last.get("mass_imbalance_2")
+    if imb is not None and abs(imb) > 0.01:
+        flags.append("mass_imbalance_above_one_percent")
+    if out["last_iteration"] is not None and out["last_iteration"] < requested_iterations:
+        convergence_status = "stopped_before_limit_requires_stability_review"
+    elif out["iteration_count"] < 50:
+        convergence_status = "smoke_only_not_converged"
+    else:
+        convergence_status = "iteration_limit_reached_not_convergence_certified"
+    mechanical_ok = not issues
+    return {
+        "mechanical_ok": mechanical_ok, "issues": issues, "warnings": out["warnings"],
+        "completed_marker": out["completed_marker"], "requested_iterations": requested_iterations,
+        "iteration_count": out["iteration_count"], "first_iteration": out["first_iteration"],
+        "last_iteration": out["last_iteration"], "stopped_before_limit": out["last_iteration"] < requested_iterations if out["last_iteration"] is not None else False,
+        "solver": out["solver_banner"], "cells": out["cells"], "faces": out["faces"],
+        "integrals_columns": integrals["columns"], "integrals_rows": integrals["data_rows"],
+        "metrics_last": last, "residuals_first": out["first_residuals"], "residuals_last": out["last_residuals"],
+        "wall_seconds_reported": out["wall_seconds_reported"], "cpu_seconds_reported": out["cpu_seconds_reported"],
+        "solver_errors": out["errors"], "stderr_bytes": len(stderr_text.encode("utf-8")),
+        "convergence_status": "mechanically_invalid" if not mechanical_ok else convergence_status,
+        "quality_flags": flags, "engineering_performance_claim": "not_authorized",
+    }
+
+
+def analyze_history(
+    out_path: Path, integrals_path: Path, stderr_path: Path | None,
+    requested_iterations: int, *, recent_window: int = 20,
+) -> dict[str, Any]:
+    """Assess tail stability and mass conservation without certifying performance."""
+    import statistics
+
+    assessment = assess_run(out_path, integrals_path, stderr_path, requested_iterations)
+    out = parse_out(out_path)
+    integrals = parse_integrals(integrals_path)
+    window = max(2, min(recent_window, len(integrals["rows"])))
+    tail = integrals["rows"][-window:]
+    stability_columns = {
+        "H_m": ("userdef.H", 0.05), "eff_tt": ("userdef.Eff_tt", 0.05),
+        "torque_Nm": ("userdef.Torque2", 0.05), "power_W": ("userdef.PC2", 0.05),
+    }
+    stability: dict[str, dict[str, float | None]] = {}
+    for metric, (column, threshold_percent) in stability_columns.items():
+        values = [_number(row.get(column, "")) for row in tail]
+        numeric = [value for value in values if value is not None]
+        if len(numeric) != window:
+            stability[metric] = {"mean": None, "std": None, "relative_std_percent": None, "threshold_percent": threshold_percent}
+            continue
+        mean = statistics.mean(numeric)
+        std = statistics.stdev(numeric)
+        relative = abs(std / mean) * 100.0 if mean != 0 else None
+        stability[metric] = {
+            "mean": mean, "std": std, "relative_std_percent": relative, "threshold_percent": threshold_percent,
+            "min": min(numeric), "max": max(numeric),
+        }
+    stability_ok = all(
+        item["relative_std_percent"] is not None and item["relative_std_percent"] <= item["threshold_percent"]
+        for item in stability.values()
+    )
+    imbalance = assessment["metrics_last"].get("mass_imbalance_2")
+    mass_balance_ok = assessment["mechanical_ok"] and imbalance is not None and abs(imbalance) <= 0.01
+    if not assessment["mechanical_ok"]:
+        status = "mechanically_invalid"
+        claim = "not_authorized"
+    elif out["iteration_count"] < 50:
+        status = "smoke_only_not_converged"
+        claim = "not_authorized"
+    elif not stability_ok:
+        status = "unstable_tail"
+        claim = "not_authorized"
+    elif assessment["stopped_before_limit"] and mass_balance_ok:
+        status = "stable_early_stop_candidate"
+        claim = "requires_engineering_review"
+    elif mass_balance_ok:
+        status = "stable_at_iteration_limit"
+        claim = "requires_engineering_review"
+    else:
+        status = "stable_core_mass_balance_unresolved"
+        claim = "not_authorized"
+    return {
+        "job_id": None, "mechanical_ok": assessment["mechanical_ok"],
+        "iterations": out["last_iteration"], "stage_iteration_count": out["iteration_count"],
+        "first_iteration": out["first_iteration"],
+        "last_iteration": out["last_iteration"], "requested_iterations": requested_iterations,
+        "stopped_before_limit": assessment["stopped_before_limit"],
+        "recent_window": window, "stability": stability, "stability_ok": stability_ok,
+        "mass_balance_ok": mass_balance_ok, "last_mass_imbalance_2": imbalance,
+        "residuals_first": out["first_residuals"], "residuals_last": out["last_residuals"],
+        "warnings": assessment["warnings"], "issues": assessment["issues"],
+        "quality_flags": assessment["quality_flags"], "convergence_status": status,
+        "engineering_performance_claim": claim,
+        "interpretation": "Tail stability and mass balance are engineering review evidence, not a substitute for mesh-independence or experimental validation.",
+    }

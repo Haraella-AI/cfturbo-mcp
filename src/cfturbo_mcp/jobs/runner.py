@@ -20,6 +20,9 @@ def run_job(runtime: Runtime, job_id: str) -> int:
     handlers = {
         "cft_apply_updates": runtime.cfturbo.execute_update,
         "cft_export_simerics": runtime.cfturbo.execute_export,
+        "sim_mesh": runtime.simerics.execute_mesh,
+        "sim_run": runtime.simerics.execute_run,
+        "pump_curve_run": runtime.experiments.execute_curve,
     }
     handler = handlers.get(job.operation)
     try:

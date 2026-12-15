@@ -9,6 +9,8 @@ from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
 from cfturbo_mcp.adapters.storage.jobs import SqliteJobStore
 from cfturbo_mcp.application.cfturbo_design import CfturboDesignService
 from cfturbo_mcp.application.preflight import PreflightService
+from cfturbo_mcp.application.simerics import SimericsService
+from cfturbo_mcp.application.experiments import PumpCurveService
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.jobs.launcher import JobLauncher
 from cfturbo_mcp.jobs.service import JobService
@@ -25,6 +27,8 @@ class Runtime:
     terminal: TerminalBroker
     launcher: JobLauncher
     cfturbo: CfturboDesignService
+    simerics: SimericsService
+    experiments: PumpCurveService
 
 
 def build_runtime(config: ServerConfig) -> Runtime:
@@ -36,6 +40,9 @@ def build_runtime(config: ServerConfig) -> Runtime:
     terminal = TerminalBroker(config.state_dir, cfturbo_exe=config.cfturbo_exe)
     launcher = JobLauncher(jobs, config)
     cfturbo = CfturboDesignService(config, jobs, artifact_store, terminal, launcher)
+    simerics = SimericsService(config, jobs, artifact_store, launcher)
+    experiments = PumpCurveService(config, jobs, artifact_store, simerics)
     preflight = PreflightService(config, terminal)
     return Runtime(config=config, job_store=job_store, artifact_store=artifact_store,
-                   jobs=jobs, preflight=preflight, terminal=terminal, launcher=launcher, cfturbo=cfturbo)
+                   jobs=jobs, preflight=preflight, terminal=terminal, launcher=launcher, cfturbo=cfturbo,
+                   simerics=simerics, experiments=experiments)

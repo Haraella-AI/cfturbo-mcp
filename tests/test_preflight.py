@@ -36,7 +36,8 @@ def test_preflight_reports_installed_apps_storage_and_honest_capabilities(tmp_pa
     assert checks["app.simerics_mp_plus"] == "ok"
     assert report.capabilities["mcp.core"] is True
     assert report.capabilities["cfturbo.batch"] is True
-    assert report.capabilities["simerics.run"] is False
+    assert report.capabilities["simerics.run"] is True
+    assert report.capabilities["simerics.gui_mesh"] is True
     assert checks["terminal_bridge"] == "ok"
     assert report.terminal_bridge["status"] == "on_demand"
 

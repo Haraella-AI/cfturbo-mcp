@@ -74,7 +74,7 @@ class PreflightService:
         checks: list[Check] = []
         notes = [
             "CFturbo runs on demand without a persistent terminal: when a job needs CFturbo, open Windows Terminal and run the reported manual_command; the one-shot worker exits and closes its window after the job.",
-            "Simerics GUI mesh preparation, background solving, curve/NPSH and optimization remain future milestones; their capability flags are false.",
+            "Simerics GUI first-mesh (SGrd), background solving, derived operating points and tail-stability analysis are implemented. Curves/NPSH, engineering certification and optimization remain future work.",
         ]
         blocked = False
         try:
@@ -141,8 +141,8 @@ class PreflightService:
             "job_store": not blocked,
             "artifact_store": True,
             "cfturbo.batch": True,
-            "simerics.gui_mesh": False,
-            "simerics.run": False,
+            "simerics.gui_mesh": True,
+            "simerics.run": True,
             "baseline": False,
             "optimization": False,
         }
@@ -169,8 +169,8 @@ class PreflightService:
         checks.extend([
             Check(id="capability.cfturbo.batch", status="ok" if terminal_health.get("status") in {"ready", "busy", "on_demand"} else "info",
                   summary="CFturbo batch update/export uses a one-shot interactive Windows Terminal worker that exits after its job"),
-            Check(id="capability.simerics", status="info",
-                  summary="Simerics GUI mesh preparation and background solver adapter are not implemented in this milestone"),
+            Check(id="capability.simerics", status="ok",
+                  summary="Simerics GUI first-mesh and SimericsMP+ background solver/result parser are implemented"),
         ])
 
         has_app_warning = any(item.status == "error" for item in checks) and not blocked

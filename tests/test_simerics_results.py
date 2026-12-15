@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from cfturbo_mcp.adapters.simerics.case import inspect_spro
+from cfturbo_mcp.adapters.simerics.controls import apply_expression_updates, normalize_operating_point
+from cfturbo_mcp.adapters.simerics.results import analyze_history, assess_run, parse_integrals, parse_out
+from cfturbo_mcp.adapters.simerics.runner import configure_iterations
+
+EVIDENCE = Path(__file__).resolve().parents[1] / "validation" / "evidence"
+
+
+def test_fresh_export_needs_gui_first_mesh():
+    info = inspect_spro(EVIDENCE / "cfturbo" / "cp31-export.spro")
+    assert info["mesh_state"] == "needs_gui_first_mesh"
+    assert info["needs_gui_first_mesh"] is True and info["mesh_ready"] is False
+    assert info["general_mesh_builds"] == 3
+    assert info["stl_count"] == 19
+    assert info["design_expressions"]["Omega2"] == 3580
+    assert info["has_mgi"] is True
+
+
+def test_mesh_ready_and_control_rewrite_with_fixture(tmp_path):
+    spro = tmp_path / "input.spro"
+    spro.write_text('''<simulation program="Simerics MP+" version="6.1.2">
+<expressions>vflow_out = 0.15
+pt_in = 200000
+Omega2 = 3580
+</expressions>
+<include file="input.sgrd"/>
+<module type="share" display_mode="advanced_mode" iteration="500" save_result_interval="500"/>
+</simulation>''', encoding="utf-8")
+    (tmp_path / "input.sgrd").write_bytes(b"0" * 32)
+    info = inspect_spro(spro)
+    assert info["mesh_ready"] and info["mesh_state"] == "mesh_ready_gui_saved"
+    assert info["iteration"] == 500 and info["save_result_interval"] == 500
+    controls = configure_iterations(spro, 10)
+    assert controls == {"requested_iterations": 10, "save_result_interval": 10}
+    info = inspect_spro(spro)
+    assert info["iteration"] == 10 and info["save_result_interval"] == 10
+    assert info["mesh_ready"] is True
+
+
+def test_baseline_out_and_integrals_parse_and_mechanical_checks():
+    path = EVIDENCE / "baseline"
+    out = parse_out(path / "baseline.out")
+    assert out["solver_banner"] == "Simerics MP+ 6.1.2"
+    assert out["cells"] == 746555 and out["iteration_count"] == 500
+    assert out["last_iteration"] == 500 and out["completed_marker"] is True
+    assert out["last_residuals"]["res_flow_v"] == 58.0918 or out["last_residuals"]["res_flow_v"] > 0
+    integrals = parse_integrals(path / "baseline_integrals.txt")
+    assert integrals["columns"] == 89 and integrals["data_rows"] == 500
+    result = assess_run(path / "baseline.out", path / "baseline_integrals.txt", path / "stderr.log", 500)
+    assert result["mechanical_ok"] is True and result["issues"] == []
+    assert result["metrics_last"]["H_m"] == 162.648
+    assert result["metrics_last"]["eff_tt"] == 0.868219
+    assert result["metrics_last"]["power_W"] == 265995.0
+    assert result["requested_iterations"] == 500
+
+
+def test_continuation_final_672_matches_golden_baseline():
+    path = EVIDENCE / "baseline"
+    result = assess_run(path / "continuation.out", path / "continuation_integrals.txt", path / "continuation-stderr.log", 1000)
+    assert result["mechanical_ok"] is True
+    assert result["first_iteration"] == 501 and result["last_iteration"] == 672
+    assert result["stopped_before_limit"] is True
+    assert result["metrics_last"]["H_m"] == 162.775
+    assert result["metrics_last"]["eff_tt"] == 0.870594
+    assert result["metrics_last"]["torque_Nm"] == 708.133
+    assert result["metrics_last"]["power_W"] == 265477.0
+    assert result["metrics_last"]["q_m3s"] == 0.145
+    assert result["convergence_status"] == "stopped_before_limit_requires_stability_review"
+    assert result["engineering_performance_claim"] == "not_authorized"
+
+
+def test_nonempty_stderr_mgi_is_rejected_even_with_result_files(tmp_path):
+    bad_stderr = tmp_path / "bad.stderr"
+    shutil.copyfile(EVIDENCE / "simerics-mpplus" / "cp31-10iter-stderr.log", bad_stderr)
+    # A run with only ten rows cannot be paired with the 500-row baseline table.
+    result = assess_run(EVIDENCE / "simerics-mpplus" / "cp31-10iter.out",
+                        EVIDENCE / "simerics-mpplus" / "cp31-10iter_integrals.txt", bad_stderr, 10)
+    assert result["mechanical_ok"] is False
+    assert "solver stderr is not empty" in result["issues"]
+    assert any("MGI" in line for line in bad_stderr.read_text(encoding="utf-8", errors="replace").splitlines())
+
+
+def test_operating_point_alias_conversion_validation_and_whitelist_edit():
+    expressions, echo = normalize_operating_point({"flow_rate_m3h": 504.0, "rotational_speed_rpm": 3580.0, "inlet_total_pressure_pa": 200000.0})
+    assert echo == {"flow_rate_m3h": 504.0, "rotational_speed_rpm": 3580.0, "inlet_total_pressure_pa": 200000.0}
+    assert expressions["vflow_out"] == 0.14 and expressions["Omega2"] == 3580.0 and expressions["pt_in"] == 200000.0
+    import pytest
+    with pytest.raises(ValueError, match="conflicts"):
+        normalize_operating_point({"flow_rate_m3s": 0.14, "flow_rate_m3h": 504.0})
+    with pytest.raises(ValueError, match="greater than zero"):
+        normalize_operating_point({"rotational_speed_rpm": -1})
+    text = "vflow_out = 0.15\n# plot.vflow_out = 7\npt_in = 200000\nOmega2 = 3580\n"
+    updated, count = apply_expression_updates(text, expressions)
+    assert count == 3
+    assert "vflow_out = 0.14\n" in updated and "# plot.vflow_out = 7" in updated
+    assert "Omega2 = 3580" in updated and "pt_in = 200000" in updated
+
+
+def test_baseline_tail_stability_is_review_candidate_not_auto_certified():
+    path = EVIDENCE / "baseline"
+    report = analyze_history(path / "continuation.out", path / "continuation_integrals.txt",
+                             path / "continuation-stderr.log", 1000, recent_window=20)
+    assert report["mechanical_ok"] is True and report["recent_window"] == 20
+    assert report["iterations"] == 672 and report["last_iteration"] == 672
+    assert report["stopped_before_limit"] is True
+    assert report["stability_ok"] is True and report["mass_balance_ok"] is True
+    h = report["stability"]["H_m"]
+    assert abs(h["mean"] - 162.75795) < 1e-9
+    assert abs(h["std"] - 0.013382923132817012) < 1e-12
+    assert abs(h["relative_std_percent"] - 0.0082226) < 0.0001
+    assert report["convergence_status"] == "stable_early_stop_candidate"
+    assert report["engineering_performance_claim"] == "requires_engineering_review"
+
+
+def test_ten_iteration_real_product_run_is_still_unauthorized_smoke():
+    path = EVIDENCE / "milestone4-simerics"
+    report = analyze_history(path / "run-input.out", path / "run-input_integrals.txt",
+                             path / "run-sim.stderr.log", 10, recent_window=10)
+    assert report["mechanical_ok"] is True
+    assert report["convergence_status"] == "smoke_only_not_converged"
+    assert report["engineering_performance_claim"] == "not_authorized"
+    assert "too_few_iterations_for_performance" in report["quality_flags"]

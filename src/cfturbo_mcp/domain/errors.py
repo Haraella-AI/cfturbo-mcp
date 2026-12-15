@@ -45,3 +45,11 @@ class SourceProjectError(CftError):
 
 class WorkflowValidationError(CftError):
     code = "WORKFLOW_VALIDATION_FAILED"
+
+
+class SimericsMeshError(CftError):
+    code = "SIMERICS_MESH_FAILED"
+
+
+class SimericsRunError(CftError):
+    code = "SIMERICS_RUN_FAILED"

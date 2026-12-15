@@ -130,6 +130,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "mcp" },
+    { name = "pywin32" },
 ]
 
 [package.dev-dependencies]
@@ -138,7 +139,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "mcp", specifier = "==2.3.0" }]
+requires-dist = [
+    { name = "mcp", specifier = "==2.3.0" },
+    { name = "pywin32", specifier = ">=306" },
+]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.0" }]
