@@ -17,7 +17,7 @@ from cfturbo_mcp.adapters.simerics.case import (
 )
 from cfturbo_mcp.adapters.simerics.mesh_gui import GuiMeshBuilder
 from cfturbo_mcp.adapters.simerics.controls import apply_expression_updates, normalize_operating_point
-from cfturbo_mcp.adapters.simerics.results import analyze_history, assess_run
+from cfturbo_mcp.adapters.simerics.results import analyze_history_chain, assess_run
 from cfturbo_mcp.adapters.simerics.runner import SimericsRunner
 from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
 from cfturbo_mcp.adapters.windows.resource_lock import ExclusiveFileLock
@@ -101,6 +101,28 @@ class SimericsService:
         return self.launcher.submit("sim_run", "simerics", {
             "source_spro": str(path), "iterations": int(iterations), "timeout_s": int(timeout_s),
         })
+
+    def submit_continue(self, parent_job_id: str, *, total_iterations: int, timeout_s: int = 1200) -> JobRecord:
+        self.jobs.store.recover_stale_jobs(job_id=parent_job_id)
+        parent = self.jobs.store.require_job(parent_job_id)
+        if parent.operation not in {"sim_run", "sim_continue"}:
+            raise SimericsRunError(f"sim_continue parent must be a sim_run or sim_continue job, got {parent.operation}")
+        if parent.state.value != "succeeded" or not isinstance(parent.result, dict):
+            raise SimericsRunError(f"parent job {parent_job_id} is not a succeeded simulation")
+        completed = int(parent.result.get("last_iteration") or 0)
+        previous_limit = int(parent.result.get("requested_iterations") or completed)
+        if completed < 1:
+            raise SimericsRunError("parent simulation has no completed iterations to restart from")
+        if total_iterations <= previous_limit or total_iterations <= completed:
+            raise SimericsRunError(
+                f"total_iterations must exceed both parent's completed iteration {completed} and previous requested limit {previous_limit}"
+            )
+        if total_iterations > 100000:
+            raise SimericsRunError("total_iterations must not exceed 100000")
+        return self.launcher.submit("sim_continue", "simerics", {
+            "parent_job_id": parent_job_id, "from_iteration": completed,
+            "total_iterations": int(total_iterations), "timeout_s": int(timeout_s),
+        }, parent_job_id=parent_job_id)
 
     def set_operating_point(
         self, source_spro: str, *, flow_rate_m3s: float | None = None,
@@ -210,25 +232,43 @@ class SimericsService:
             "note": "Derived from GUI-saved SPRO+SGrd; no remesh needed for an operating-point-only change. Source is unchanged.",
         }
 
-    def analyze_run(self, job_id: str, *, recent_window: int = 20) -> dict[str, Any]:
+    def analyze_run(self, job_id: str, *, recent_window: int = 20, include_parents: bool = True) -> dict[str, Any]:
         self.jobs.store.recover_stale_jobs(job_id=job_id)
         job = self.jobs.store.require_job(job_id)
-        if job.operation != "sim_run":
-            raise SimericsRunError(f"sim_analyze requires a sim_run job, got {job.operation}")
+        if job.operation not in {"sim_run", "sim_continue"}:
+            raise SimericsRunError(f"sim_analyze requires a sim_run/sim_continue job, got {job.operation}")
         if job.state.value != "succeeded" or not isinstance(job.result, dict):
             raise SimericsRunError(f"sim_run job {job_id} is not succeeded; state={job.state.value}")
-        outputs = job.result.get("outputs", {})
-        report = analyze_history(
-            Path(outputs["out"]), Path(outputs["integrals"]), Path(outputs["stderr"]),
-            int(job.result["requested_iterations"]), recent_window=recent_window,
-        )
+        chain: list[JobRecord] = [job]
+        if include_parents:
+            current = job
+            while current.parent_job_id:
+                parent = self.jobs.store.require_job(current.parent_job_id)
+                if parent.operation not in {"sim_run", "sim_continue"}:
+                    raise SimericsRunError(f"analysis chain parent {parent.id} has non-simulation operation {parent.operation}")
+                if parent.state.value != "succeeded" or not isinstance(parent.result, dict):
+                    raise SimericsRunError(f"analysis chain parent {parent.id} is not a succeeded simulation")
+                chain.append(parent)
+                current = parent
+                if len(chain) > 1000:
+                    raise SimericsRunError("analysis chain is unexpectedly deep")
+            chain.reverse()
+        stage_results: list[dict[str, Any]] = []
+        for stage in chain:
+            assert isinstance(stage.result, dict)
+            stage_results.append({
+                **stage.result, "job_id": stage.id, "operation": stage.operation,
+            })
+        report = analyze_history_chain(stage_results, recent_window=recent_window)
         report["job_id"] = job_id
+        report["include_parents"] = include_parents
+        report["history_job_ids"] = [stage.id for stage in chain]
         return report
 
     def get_results(self, job_id: str) -> dict[str, Any]:
         self.jobs.store.recover_stale_jobs(job_id=job_id)
         job = self.jobs.store.require_job(job_id)
-        if job.operation not in {"sim_mesh", "sim_run", "pump_curve_run"}:
+        if job.operation not in {"sim_mesh", "sim_run", "sim_continue", "pump_curve_run"}:
             raise SimericsRunError(f"job {job_id} is not a Simerics mesh/run/curve job")
         data: dict[str, Any] = {
             "job_id": job.id, "operation": job.operation, "state": job.state.value,
@@ -383,6 +423,117 @@ class SimericsService:
             return {
                 "source_spro": str(source), "run_dir": str(work), "run_spro": str(dest),
                 "input_sgrd_sha256": mesh_sgrd_sha, "outputs": {
+                    "out": str(out_path), "integrals": str(integrals_path), "sres": str(sres_path),
+                    "points": str(work / f"{stem}_points.txt"), "stdout": str(stdout_path), "stderr": str(stderr_path),
+                },
+                "runner": run_info, **assessment,
+            }
+
+    def execute_continue(self, job_id: str) -> dict[str, Any]:
+        """Resume a prior solved case from its .sres, raising only the total iteration limit."""
+        job = self.jobs.store.require_job(job_id)
+        if self.config.simerics_plus_exe is None or not self.config.simerics_plus_exe.is_file():
+            raise SimericsRunError("SimericsMP+.exe is not configured or missing")
+        parent_id = str(job.payload["parent_job_id"])
+        parent = self.jobs.store.require_job(parent_id)
+        if parent.state.value != "succeeded" or not isinstance(parent.result, dict):
+            raise SimericsRunError(f"parent job {parent_id} is not a succeeded simulation")
+        previous = parent.result
+        from_iteration = int(previous.get("last_iteration") or 0)
+        total_iterations = int(job.payload["total_iterations"])
+        timeout_s = float(job.payload.get("timeout_s", 1200))
+        source = Path(previous["run_spro"])
+        prior_outputs = previous.get("outputs", {})
+        sres_source = Path(prior_outputs.get("sres", ""))
+        if not sres_source.is_file() or sres_source.stat().st_size <= 0:
+            raise SimericsRunError(f"parent restart file .sres is missing or empty: {sres_source}")
+        info = inspect_spro(source)
+        if not info["mesh_ready"]:
+            raise SimericsRunError(f"parent run_spro is not mesh-ready: {info['mesh_state']}")
+        work = self.config.jobs_dir / job_id / "work"
+        with self.resource_guard(job_id):
+            dest = copy_mesh_case(source, info, work)
+            sres_dest = dest.with_suffix(".sres")
+            shutil.copyfile(sres_source, sres_dest)
+            sgrd_name = str(sole_sgrd_include(info)["name"])
+            sgrd_source = contained_path(source.parent, sgrd_name)
+            mesh_sgrd_sha = sha256_file(sgrd_source)
+            restart_sha = sha256_file(sres_dest)
+            self._attach(job_id, sres_source, "continue.restart.sres")
+            self._attach(job_id, source, "continue.input.case.spro")
+            self._attach(job_id, sgrd_source, "continue.input.sgrd")
+            self.jobs.store.update_job(
+                job_id, stage="continuing", progress=0.03,
+                progress_message=f"Resuming from iteration {from_iteration} toward total limit {total_iterations}",
+                next_poll_ms=2000,
+            )
+            stem = dest.stem
+            out_path = work / f"{stem}.out"
+            integrals_path = work / f"{stem}_integrals.txt"
+            sres_path = work / f"{stem}.sres"
+            stdout_path = work / "sim.stdout.log"
+            stderr_path = work / "sim.stderr.log"
+
+            def on_tick(elapsed: float) -> None:
+                seen = 0
+                try:
+                    if out_path.is_file():
+                        seen = out_path.read_text(encoding="utf-8", errors="replace").count("=== Iteration #")
+                except OSError:
+                    seen = 0
+                progress = min(0.95, max(from_iteration / max(1, total_iterations), (from_iteration + seen) / max(1, total_iterations)))
+                self.jobs.store.update_job(
+                    job_id, progress=progress,
+                    progress_message=f"Continuing: {from_iteration + seen}/{total_iterations} total iterations, elapsed {elapsed:.0f}s",
+                    next_poll_ms=2000,
+                )
+
+            runner = SimericsRunner(self.config.simerics_plus_exe)
+            run_info: dict[str, Any] | None = None
+            run_error: BaseException | None = None
+            # On a .sres restart Simerics' share iteration attribute is the
+            # number of ADDITIONAL iterations for this stage, not an absolute
+            # limit.  The API's total_iterations remains the final iteration
+            # number the caller wants to reach.
+            additional_iterations = total_iterations - from_iteration
+            try:
+                run_info = runner.run(
+                    dest, iterations=additional_iterations, timeout_s=timeout_s,
+                    stdout_path=stdout_path, stderr_path=stderr_path, on_tick=on_tick,
+                    should_cancel=lambda: self.jobs.cancellation_requested(job_id),
+                    on_start=lambda pid: self.jobs.store.update_job(job_id, solver_pid=pid),
+                    restart_from=sres_dest,
+                )
+            except BaseException as exc:
+                run_error = exc
+            finally:
+                for path, role in (
+                    (out_path, "run.out"), (integrals_path, "run.integrals.txt"),
+                    (sres_path, "run.sres"), (work / f"{stem}_points.txt", "run.points.txt"),
+                    (stdout_path, "run.stdout.log"), (stderr_path, "run.stderr.log"),
+                ):
+                    self._attach(job_id, path, role)
+            if run_error is not None:
+                raise run_error
+            assert run_info is not None
+            run_info["stage_added_iteration_limit"] = additional_iterations
+            run_info["total_iterations_requested"] = total_iterations
+            self.jobs.store.update_job(job_id, stage="parsing_results", progress=0.96,
+                                        progress_message="Parsing continuation .out, residuals and integrals")
+            if not out_path.is_file() or not integrals_path.is_file():
+                raise SimericsRunError("Simerics continuation returned but expected result files are missing")
+            assessment = assess_run(out_path, integrals_path, stderr_path, total_iterations)
+            if not assessment["mechanical_ok"]:
+                raise SimericsRunError("Simerics continuation failed integrity checks: " + "; ".join(assessment["issues"]))
+            if assessment["first_iteration"] != from_iteration + 1:
+                raise SimericsRunError(
+                    f"continuation did not resume after iteration {from_iteration}: first output iteration is {assessment['first_iteration']}"
+                )
+            return {
+                "source_spro": str(source), "run_dir": str(work), "run_spro": str(dest),
+                "parent_job_id": parent_id, "restart_from_iteration": from_iteration,
+                "restart_sres_sha256": restart_sha, "input_sgrd_sha256": mesh_sgrd_sha,
+                "outputs": {
                     "out": str(out_path), "integrals": str(integrals_path), "sres": str(sres_path),
                     "points": str(work / f"{stem}_points.txt"), "stdout": str(stdout_path), "stderr": str(stderr_path),
                 },

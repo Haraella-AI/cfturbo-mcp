@@ -108,7 +108,7 @@ def assess_run(out_path: Path, integrals_path: Path, stderr_path: Path | None, r
         for value in mass_imbalances.values()
     )
     flags: list[str] = []
-    if out["iteration_count"] < 50:
+    if (out["last_iteration"] or 0) < 50:
         flags.append("too_few_iterations_for_performance")
     eff = last.get("eff_tt")
     if eff is None:
@@ -119,7 +119,7 @@ def assess_run(out_path: Path, integrals_path: Path, stderr_path: Path | None, r
         flags.append("mass_imbalance_unavailable")
     if any(value is not None and abs(value) > MASS_BALANCE_LIMIT for value in mass_imbalances.values()):
         flags.append("mass_imbalance_above_one_percent")
-    too_few = out["iteration_count"] < 50
+    too_few = (out["last_iteration"] or 0) < 50
     if too_few:
         convergence_status = "smoke_only_not_converged"
     elif out["last_iteration"] is not None and out["last_iteration"] < requested_iterations:
@@ -184,7 +184,7 @@ def analyze_history(
     if not assessment["mechanical_ok"]:
         status = "mechanically_invalid"
         claim = "not_authorized"
-    elif out["iteration_count"] < 50:
+    elif (out["last_iteration"] or 0) < 50:
         status = "smoke_only_not_converged"
         claim = "not_authorized"
     elif "efficiency_outside_zero_to_one" in assessment["quality_flags"]:
@@ -216,4 +216,119 @@ def analyze_history(
         "quality_flags": assessment["quality_flags"], "convergence_status": status,
         "engineering_performance_claim": claim,
         "interpretation": "Tail stability and mass balance are engineering review evidence, not a substitute for mesh-independence or experimental validation.",
+    }
+
+
+def analyze_history_chain(stage_results: list[dict[str, Any]], *, recent_window: int = 20) -> dict[str, Any]:
+    """Merge root solve and successive .sres continuation stages by real iteration numbers."""
+    import statistics
+
+    if not stage_results:
+        raise ValueError("at least one stage result is required")
+    all_rows: list[dict[str, Any]] = []
+    stage_summaries: list[dict[str, Any]] = []
+    issues: list[str] = []
+    warnings: list[str] = []
+    expected_first: int | None = None
+    root_out: dict[str, Any] | None = None
+    last_out: dict[str, Any] | None = None
+    last_assessment: dict[str, Any] | None = None
+    for index, result in enumerate(stage_results):
+        outputs = result.get("outputs", {})
+        out_path, integrals_path = Path(outputs["out"]), Path(outputs["integrals"])
+        stderr_path = Path(outputs["stderr"]) if outputs.get("stderr") else None
+        requested = int(result.get("requested_iterations") or result.get("last_iteration") or 0)
+        assessment = assess_run(out_path, integrals_path, stderr_path, requested)
+        out = parse_out(out_path)
+        integrals = parse_integrals(integrals_path)
+        if not assessment["mechanical_ok"]:
+            issues.extend(f"stage {index + 1}: {item}" for item in assessment["issues"])
+        if len(out["iterations"]) != len(integrals["rows"]):
+            issues.append(f"stage {index + 1}: iteration count and integrals rows disagree")
+        first, last = out["first_iteration"], out["last_iteration"]
+        if expected_first is not None and first != expected_first:
+            issues.append(f"stage {index + 1}: expected first iteration {expected_first}, got {first}")
+        if index == 0:
+            root_out = out
+        last_out = out
+        last_assessment = assessment
+        warnings.extend(assessment["warnings"])
+        for iteration, row in zip(out["iterations"], integrals["rows"]):
+            all_rows.append({"iteration": iteration, **row})
+        stage_summaries.append({
+            "job_id": result.get("job_id"), "operation": result.get("operation"),
+            "first_iteration": first, "last_iteration": last, "iteration_count": len(out["iterations"]),
+            "requested_iterations": requested, "mechanical_ok": assessment["mechanical_ok"],
+            "issues": assessment["issues"],
+        })
+        expected_first = (last + 1) if last is not None else expected_first
+    assert root_out is not None and last_out is not None and last_assessment is not None
+    window = max(2, min(recent_window, len(all_rows)))
+    tail = all_rows[-window:]
+    stability_columns = {
+        "H_m": ("userdef.H", 0.05), "eff_tt": ("userdef.Eff_tt", 0.05),
+        "torque_Nm": ("userdef.Torque2", 0.05), "power_W": ("userdef.PC2", 0.05),
+    }
+    stability: dict[str, dict[str, float | None]] = {}
+    for metric, (column, threshold_percent) in stability_columns.items():
+        numeric = [_number(str(row.get(column, ""))) for row in tail]
+        if any(value is None for value in numeric):
+            stability[metric] = {"mean": None, "std": None, "relative_std_percent": None, "threshold_percent": threshold_percent}
+            continue
+        values = [value for value in numeric if value is not None]
+        mean = statistics.mean(values)
+        std = statistics.stdev(values)
+        stability[metric] = {
+            "mean": mean, "std": std, "relative_std_percent": abs(std / mean) * 100.0 if mean != 0 else None,
+            "threshold_percent": threshold_percent, "min": min(values), "max": max(values),
+        }
+    stability_ok = all(
+        item["relative_std_percent"] is not None and item["relative_std_percent"] <= item["threshold_percent"]
+        for item in stability.values()
+    )
+    total_iterations = last_out["last_iteration"] or 0
+    requested_total = int(stage_results[-1].get("requested_iterations") or total_iterations)
+    last_metrics = last_assessment["metrics_last"]
+    imbalances = last_assessment["mass_imbalances"]
+    mass_balance_ok = bool(not issues and last_assessment["mass_balance_ok"])
+    flags: list[str] = []
+    if total_iterations < 50:
+        flags.append("too_few_iterations_for_performance")
+    eff = last_metrics.get("eff_tt")
+    eff_invalid = eff is None or eff < 0 or eff > 1
+    if eff is None:
+        flags.append("efficiency_unavailable")
+    elif eff < 0 or eff > 1:
+        flags.append("efficiency_outside_zero_to_one")
+    if any(value is None for value in imbalances.values()):
+        flags.append("mass_imbalance_unavailable")
+    if any(value is not None and abs(value) > MASS_BALANCE_LIMIT for value in imbalances.values()):
+        flags.append("mass_imbalance_above_one_percent")
+    if issues:
+        status, claim = "mechanically_invalid", "not_authorized"
+    elif total_iterations < 50:
+        status, claim = "smoke_only_not_converged", "not_authorized"
+    elif eff_invalid:
+        status, claim = "quality_metrics_invalid", "not_authorized"
+    elif not stability_ok:
+        status, claim = "unstable_tail", "not_authorized"
+    elif total_iterations < requested_total and mass_balance_ok:
+        status, claim = "stable_early_stop_candidate", "requires_engineering_review"
+    elif mass_balance_ok:
+        status, claim = "stable_at_iteration_limit", "requires_engineering_review"
+    else:
+        status, claim = "stable_core_mass_balance_unresolved", "not_authorized"
+    return {
+        "mechanical_ok": not issues, "issues": issues, "warnings": list(dict.fromkeys(warnings)),
+        "stage_count": len(stage_results), "stages": stage_summaries,
+        "iterations": total_iterations, "first_iteration": root_out["first_iteration"],
+        "last_iteration": total_iterations, "stage_rows_merged": len(all_rows),
+        "requested_iterations": requested_total, "stopped_before_limit": total_iterations < requested_total,
+        "recent_window": window, "stability": stability, "stability_ok": stability_ok,
+        "mass_balance_ok": mass_balance_ok, "mass_imbalances": imbalances,
+        "last_mass_imbalance_2": imbalances.get("mass_imbalance_2"),
+        "residuals_first": root_out["first_residuals"], "residuals_last": last_out["last_residuals"],
+        "last_metrics": last_metrics, "quality_flags": flags,
+        "convergence_status": status, "engineering_performance_claim": claim,
+        "interpretation": "Merged root+continuation history assesses the final tail across stages. A stable early-stop is still a review candidate, not automatic engineering certification.",
     }

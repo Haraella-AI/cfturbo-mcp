@@ -26,3 +26,4 @@ packages = ["src/cfturbo_mcp"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+norecursedirs = ["_tmp", "*_tmp*", ".venv", ".uv-cache", ".runtime-dsh"]

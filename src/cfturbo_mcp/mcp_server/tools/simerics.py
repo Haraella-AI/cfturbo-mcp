@@ -46,7 +46,18 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
-    @server.tool(name="sim_get_results", description="Read parsed metrics/residuals and convergence flags from a terminal sim_run job, or mesh provenance from a sim_mesh job. Engineering performance claims are not authorized for smoke or unverified runs.")
+    @server.tool(name="sim_continue", description="Submit an asynchronous continuation of a succeeded sim_run/sim_continue job. Copies the parent's final SPRO, SGrd and .sres to a new isolated run directory, raises only the total iteration limit, checks the first output iteration is parent_last+1, empty stderr and parsed results. Requires total_iterations greater than the parent's previous requested limit. Does not authorize engineering claims by itself.")
+    def sim_continue(
+        parent_job_id: Annotated[str, Field(pattern=r"^job_[0-9a-f]{16}$", description="Succeeded sim_run or sim_continue job to extend")],
+        total_iterations: Annotated[int, Field(ge=2, le=20000, description="New total iteration limit, greater than both parent last iteration and previous requested limit")],
+        timeout_s: Annotated[int, Field(ge=10, le=3600, description="Maximum wall time for this continuation stage")] = 1200,
+    ) -> dict[str, Any]:
+        try:
+            return _submitted(runtime.simerics.submit_continue(parent_job_id, total_iterations=total_iterations, timeout_s=timeout_s))
+        except CftError as exc:
+            raise ToolError(f"{exc.code}: {exc.message}") from exc
+
+    @server.tool(name="sim_get_results", description="Read parsed metrics/residuals and convergence flags from a terminal sim_run/sim_continue job, mesh provenance from sim_mesh, or a multi-point curve result from pump_curve_run. Engineering performance claims are not authorized for smoke or unverified runs.")
     def sim_get_results(job_id: Annotated[str, Field(pattern=r"^job_[0-9a-f]{16}$")]) -> dict[str, Any]:
         try:
             return runtime.simerics.get_results(job_id)
@@ -70,12 +81,13 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
-    @server.tool(name="sim_analyze", description="Analyze a succeeded sim_run job's real history: tail mean/std/min/max of head, efficiency, torque and power; residual endpoints; mass balance and convergence status. Smoke runs remain unauthorized as performance claims; stable early-stop is a review candidate, not automatic engineering certification.")
+    @server.tool(name="sim_analyze", description="Analyze a succeeded sim_run/sim_continue job's real history: tail mean/std/min/max of head, efficiency, torque and power; residual endpoints; mass balance and convergence status. By default follows parent_job_id and merges all root+continuation stages by actual iteration numbers, reporting history_job_ids and per-stage summaries. Smoke runs remain unauthorized; stable early-stop is a review candidate, not automatic engineering certification.")
     def sim_analyze(
         job_id: Annotated[str, Field(pattern=r"^job_[0-9a-f]{16}$")],
         recent_window: Annotated[int, Field(ge=2, le=500, description="Number of final iterations used for stability statistics")] = 20,
+        include_parents: Annotated[bool, Field(description="Follow and merge succeeded parent solve/continuation stages; false analyzes only this job stage")] = True,
     ) -> dict[str, Any]:
         try:
-            return runtime.simerics.analyze_run(job_id, recent_window=recent_window)
+            return runtime.simerics.analyze_run(job_id, recent_window=recent_window, include_parents=include_parents)
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc

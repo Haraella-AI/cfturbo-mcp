@@ -15,8 +15,9 @@
 - `mcp__cfturbo__sim_run`：在 GUI 网格上用 SimericsMP+ 后台求解并校验、解析结果。
 - `mcp__cfturbo__sim_get_results`：读取网格或求解结果、残差与收敛/质量标志。
 - `mcp__cfturbo__sim_set_operating_point`：在 GUI 网格副本上白名单修改流量/入口总压/转速并复用同一 SGrd，不改源项目。
-- `mcp__cfturbo__sim_analyze`：末段稳定性统计、残差趋势与质量守恒候选评估；不会将 smoke 自动宣称为工程收敛。
+- `mcp__cfturbo__sim_analyze`：默认合并根求解与后续续算历史，按真实迭代号检查连续性并统计合并尾段稳定性/守恒；`include_parents=false` 可单阶段分析；不会将 smoke 自动宣称为工程收敛。
 - `mcp__cfturbo__pump_curve_run`：同一固定 SGrd 上的多流量性能曲线实验；异步逐点运行并由 `sim_get_results` 返回汇总表/质量门控结果。
+- `mcp__cfturbo__sim_continue`：从父求解最终 `.sres` 续算到更大的总迭代号，隔离保存新阶段并验证从父末次迭代+1接续；不自动等于数值收敛认证。
 
 ## 配置
 

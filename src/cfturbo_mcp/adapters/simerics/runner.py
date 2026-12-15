@@ -34,6 +34,7 @@ class SimericsRunner:
         on_tick: Callable[[float], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
         on_start: Callable[[int], None] | None = None,
+        restart_from: Path | None = None,
     ) -> dict[str, Any]:
         spro_path = spro_path.resolve()
         case = inspect_spro(spro_path)
@@ -45,8 +46,11 @@ class SimericsRunner:
         controls = configure_iterations(spro_path, iterations)
         started = time.monotonic()
         with stdout_path.open("wb") as out_handle, stderr_path.open("wb") as err_handle:
+            # Normal solve targets the SPRO.  A continuation targets the saved
+            # .sres result; Simerics reads the same-stem SPRO alongside it.
+            run_argument = restart_from.name if restart_from is not None else spro_path.name
             proc = subprocess.Popen(
-                [str(self.exe), "-run", spro_path.name], cwd=str(workdir),
+                [str(self.exe), "-run", run_argument], cwd=str(workdir),
                 stdin=subprocess.DEVNULL, stdout=out_handle, stderr=err_handle,
                 creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP,
             )

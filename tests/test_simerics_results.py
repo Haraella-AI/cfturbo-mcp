@@ -5,7 +5,7 @@ from pathlib import Path
 
 from cfturbo_mcp.adapters.simerics.case import inspect_spro
 from cfturbo_mcp.adapters.simerics.controls import apply_expression_updates, normalize_operating_point
-from cfturbo_mcp.adapters.simerics.results import analyze_history, assess_run, parse_integrals, parse_out
+from cfturbo_mcp.adapters.simerics.results import analyze_history, analyze_history_chain, assess_run, parse_integrals, parse_out
 from cfturbo_mcp.adapters.simerics.runner import configure_iterations
 
 EVIDENCE = Path(__file__).resolve().parents[1] / "validation" / "evidence"
@@ -125,3 +125,81 @@ def test_ten_iteration_real_product_run_is_still_unauthorized_smoke():
     assert report["convergence_status"] == "smoke_only_not_converged"
     assert report["engineering_performance_claim"] == "not_authorized"
     assert "too_few_iterations_for_performance" in report["quality_flags"]
+
+
+def _stage(result_dir: Path, prefix: str, *, job_id: str, operation: str, requested: int) -> dict:
+    return {
+        "job_id": job_id, "operation": operation, "requested_iterations": requested,
+        "outputs": {
+            "out": str(result_dir / f"{prefix}-input.out"),
+            "integrals": str(result_dir / f"{prefix}-input_integrals.txt"),
+            "stderr": str(result_dir / f"{prefix}-sim.stderr.log"),
+        },
+    }
+
+
+def test_real_root_plus_continuation_are_merged_by_iteration_number():
+    root = EVIDENCE / "milestone4-simerics"
+    cont = EVIDENCE / "milestone7-continuation"
+    stages = [
+        _stage(root, "run", job_id="job_root", operation="sim_run", requested=10),
+        _stage(cont, "run", job_id="job_cont", operation="sim_continue", requested=20),
+    ]
+    report = analyze_history_chain(stages, recent_window=10)
+    assert report["mechanical_ok"] is True and report["issues"] == []
+    assert report["stage_count"] == 2 and report["stage_rows_merged"] == 20
+    assert report["first_iteration"] == 1 and report["last_iteration"] == 20
+    assert [(s["first_iteration"], s["last_iteration"]) for s in report["stages"]] == [(1, 10), (11, 20)]
+    assert report["requested_iterations"] == 20 and report["stopped_before_limit"] is False
+    assert report["stability_ok"] is False and report["mass_balance_ok"] is False
+    assert report["convergence_status"] == "smoke_only_not_converged"
+    assert report["engineering_performance_claim"] == "not_authorized"
+    assert "too_few_iterations_for_performance" in report["quality_flags"]
+
+
+def test_golden_baseline_root_plus_continuation_merges_to_same_672_step_assessment():
+    root = EVIDENCE / "baseline"
+    stages = [
+        {"job_id": "root", "operation": "sim_run", "requested_iterations": 500, "outputs": {
+            "out": str(root / "baseline.out"), "integrals": str(root / "baseline_integrals.txt"),
+            "stderr": str(root / "stderr.log"),
+        }},
+        {"job_id": "cont", "operation": "sim_continue", "requested_iterations": 1000, "outputs": {
+            "out": str(root / "continuation.out"), "integrals": str(root / "continuation_integrals.txt"),
+            "stderr": str(root / "continuation-stderr.log"),
+        }},
+    ]
+    report = analyze_history_chain(stages, recent_window=20)
+    assert report["mechanical_ok"] is True and report["issues"] == []
+    assert report["stage_rows_merged"] == 672
+    assert report["first_iteration"] == 1 and report["last_iteration"] == 672
+    assert report["stability_ok"] is True and report["mass_balance_ok"] is True
+    assert abs(report["stability"]["H_m"]["mean"] - 162.75795) < 1e-9
+    assert abs(report["stability"]["H_m"]["std"] - 0.013382923132817012) < 1e-12
+    assert report["last_metrics"]["H_m"] == 162.775
+    assert report["last_metrics"]["eff_tt"] == 0.870594
+    assert report["convergence_status"] == "stable_early_stop_candidate"
+    assert report["engineering_performance_claim"] == "requires_engineering_review"
+
+
+def test_merged_history_rejects_gap_between_parent_and_continuation(tmp_path):
+    root = EVIDENCE / "milestone4-simerics"
+    cont = EVIDENCE / "milestone7-continuation"
+    bad_cont = _stage(cont, "run", job_id="job_cont", operation="sim_continue", requested=20)
+    # Pretend the continuation claimed requested=20 but starts only at 12 by removing first data row via temp files.
+    d = tmp_path
+    out_lines = Path(bad_cont["outputs"]["out"]).read_text(encoding="utf-8").splitlines()
+    # Drop the iteration #11 block (marker + 5 residual lines).
+    start = next(i for i, line in enumerate(out_lines) if "=== Iteration #11" in line)
+    end = next(i for i, line in enumerate(out_lines) if "=== Iteration #12" in line)
+    (d / "x.out").write_text("\n".join(out_lines[:start] + out_lines[end:]), encoding="utf-8")
+    integral_lines = Path(bad_cont["outputs"]["integrals"]).read_text(encoding="utf-8").splitlines()
+    (d / "x_integrals.txt").write_text("\n".join([integral_lines[0]] + integral_lines[2:]), encoding="utf-8")
+    (d / "x.stderr").write_text("", encoding="utf-8")
+    bad_cont["outputs"] = {"out": str(d / "x.out"), "integrals": str(d / "x_integrals.txt"), "stderr": str(d / "x.stderr")}
+    report = analyze_history_chain([
+        _stage(root, "run", job_id="job_root", operation="sim_run", requested=10), bad_cont,
+    ], recent_window=5)
+    assert report["mechanical_ok"] is False
+    assert any("expected first iteration 11, got 12" in issue for issue in report["issues"])
+    assert report["convergence_status"] == "mechanically_invalid"
