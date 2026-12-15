@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+
 import pytest
 
 from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
+from cfturbo_mcp.adapters.windows.processes import KillOnCloseJob
 from cfturbo_mcp.adapters.windows.resource_lock import ExclusiveFileLock, LockTimeoutError
 from cfturbo_mcp.adapters.windows.terminal_broker import TerminalBroker
 from cfturbo_mcp.domain.errors import JobCancelled
@@ -41,7 +46,9 @@ def test_terminal_cancel_before_worker_removes_request_and_raises_job_cancelled(
     work.mkdir()
     with pytest.raises(JobCancelled):
         broker.execute(
-            "cfturbo.batch_update", {"working_dir": str(work)}, timeout_s=10,
+            "cfturbo.batch_update",
+            {"working_dir": str(work)},
+            timeout_s=10,
             should_cancel=lambda: True,
         )
     assert list(broker.requests_dir.glob("req_*.json")) == []
@@ -61,3 +68,19 @@ def test_artifact_store_repairs_corrupt_existing_blob(tmp_path):
     replaced = art.put_bytes(b"expected bytes", "three")
     assert art.verify(replaced) is True
     assert path.read_bytes() == b"expected bytes"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows Job Object semantics")
+def test_kill_on_close_job_terminates_child_when_worker_handle_closes():
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    job = KillOnCloseJob()
+    try:
+        assert job.assign(child) is True
+    finally:
+        job.close()
+    try:
+        assert child.wait(timeout=5) is not None
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=5)

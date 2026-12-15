@@ -2,23 +2,26 @@
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass
 from datetime import timedelta
-import shutil
 
-from cfturbo_mcp.adapters.windows.terminal_broker import TerminalBroker
+from cfturbo_mcp.adapters.cfturbo.codec import CfturboCodec
+from cfturbo_mcp.adapters.simerics.platform import SimericsPlatform
 from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
-from cfturbo_mcp.adapters.storage.jobs import SqliteJobStore
+from cfturbo_mcp.adapters.storage.jobs import SqliteJobStore, SqliteStorageDiagnostics
+from cfturbo_mcp.adapters.windows.resource_lock import ExclusiveFileLock
+from cfturbo_mcp.adapters.windows.terminal_broker import TerminalBroker
 from cfturbo_mcp.application.cfturbo_design import CfturboDesignService
-from cfturbo_mcp.application.preflight import PreflightService
-from cfturbo_mcp.application.simerics import SimericsService
 from cfturbo_mcp.application.experiments import PumpCurveService
 from cfturbo_mcp.application.npsh import NpshService
+from cfturbo_mcp.application.preflight import Check, PreflightReport, PreflightService
+from cfturbo_mcp.application.simerics import SimericsService
 from cfturbo_mcp.config import ServerConfig
+from cfturbo_mcp.domain.jobs import utc_now
 from cfturbo_mcp.jobs.launcher import JobLauncher
 from cfturbo_mcp.jobs.service import JobService
 from cfturbo_mcp.logging import configure_logging
-from cfturbo_mcp.domain.jobs import utc_now
 
 
 @dataclass(slots=True)
@@ -44,14 +47,54 @@ def build_runtime(config: ServerConfig) -> Runtime:
     jobs = JobService(job_store)
     terminal = TerminalBroker(config.state_dir, cfturbo_exe=config.cfturbo_exe)
     launcher = JobLauncher(jobs, config)
-    cfturbo = CfturboDesignService(config, jobs, artifact_store, terminal, launcher)
-    simerics = SimericsService(config, jobs, artifact_store, launcher)
-    experiments = PumpCurveService(config, jobs, artifact_store, simerics)
-    npsh = NpshService(config, jobs, artifact_store, simerics)
-    preflight = PreflightService(config, terminal)
-    return Runtime(config=config, job_store=job_store, artifact_store=artifact_store,
-                   jobs=jobs, preflight=preflight, terminal=terminal, launcher=launcher, cfturbo=cfturbo,
-                   simerics=simerics, experiments=experiments, npsh=npsh)
+    simerics_platform = SimericsPlatform(config.simerics_plus_exe)
+    cfturbo = CfturboDesignService(
+        config,
+        jobs,
+        artifact_store,
+        terminal,
+        launcher,
+        CfturboCodec(),
+        simerics_platform,
+    )
+    simerics = SimericsService(
+        config,
+        jobs,
+        artifact_store,
+        launcher,
+        simerics_platform,
+        ExclusiveFileLock,
+    )
+    experiments = PumpCurveService(
+        config,
+        jobs,
+        artifact_store,
+        launcher,
+        simerics,
+        simerics_platform,
+    )
+    npsh = NpshService(
+        config,
+        jobs,
+        artifact_store,
+        launcher,
+        simerics,
+        simerics_platform,
+    )
+    preflight = PreflightService(config, terminal, SqliteStorageDiagnostics(config.db_path))
+    return Runtime(
+        config=config,
+        job_store=job_store,
+        artifact_store=artifact_store,
+        jobs=jobs,
+        preflight=preflight,
+        terminal=terminal,
+        launcher=launcher,
+        cfturbo=cfturbo,
+        simerics=simerics,
+        experiments=experiments,
+        npsh=npsh,
+    )
 
 
 def cleanup_expired_state(runtime: Runtime) -> int:
@@ -76,7 +119,27 @@ def cleanup_expired_state(runtime: Runtime) -> int:
     if removed_jobs:
         runtime.job_store.delete_jobs(removed_jobs)
     runtime.artifact_store.gc_unreferenced(
-        runtime.job_store.referenced_artifact_paths(), cutoff.timestamp(),
+        runtime.job_store.referenced_artifact_paths(),
+        cutoff.timestamp(),
     )
-    runtime.simerics._prune_expired_derived()
+    runtime.simerics.prune_expired_derived()
     return len(removed_jobs)
+
+
+def fallback_preflight_report(config: ServerConfig, bootstrap_error: Exception) -> PreflightReport:
+    """Produce a structured blocked report even when storage cannot initialize."""
+    report = PreflightService(
+        config,
+        diagnostics=SqliteStorageDiagnostics(config.db_path),
+    ).run()
+    report.overall = "blocked"
+    report.checks.append(
+        Check(
+            id="runtime.bootstrap",
+            status="error",
+            summary="Full runtime bootstrap failed before serving",
+            detail=f"{type(bootstrap_error).__name__}: {bootstrap_error}",
+        )
+    )
+    report.notes.append("Preflight ran in diagnostics-only mode because full runtime bootstrap failed.")
+    return report

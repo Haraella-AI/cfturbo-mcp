@@ -1,9 +1,20 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { test } from 'node:test'
 
 import { DEFAULTS, SERVER, buildEntry, normalizeConfig } from '../entry.js'
 const { apply } = await import('../index.js')
+const PYTHON = 'C:/venv/python.exe'
+const TEST_CONFIG = {
+  ...DEFAULTS,
+  pythonExe: PYTHON,
+  serverRoot: '',
+  stateDir: 'C:/state',
+  cfturboExe: 'C:/apps/CFturbo.exe',
+  simericsPlusExe: 'C:/apps/SimericsMP+.exe',
+  simericsMpExe: 'C:/apps/SimericsMP.exe',
+}
 
 test('server namespace and package identity are stable', () => {
   assert.equal(SERVER, 'cfturbo')
@@ -17,15 +28,15 @@ test('server namespace and package identity are stable', () => {
 })
 
 test('defaults produce one local stdio registration', () => {
-  const entry = buildEntry(DEFAULTS)
+  const entry = buildEntry(TEST_CONFIG)
   assert.equal(entry.transport, 'stdio')
-  assert.equal(entry.command, DEFAULTS.pythonExe)
+  assert.equal(entry.command, PYTHON)
   assert.ok(entry.args.includes('serve'))
   assert.ok(entry.args.includes('--stdio'))
   assert.ok(entry.args.includes('--state-dir'))
-  assert.ok(entry.args.includes(DEFAULTS.stateDir))
+  assert.ok(entry.args.includes(resolve('C:/state')))
   assert.equal(entry.env.PYTHONUTF8, '1')
-  assert.equal(entry.env.PYTHONPATH, DEFAULTS.serverRoot)
+  assert.equal(entry.env.PYTHONPATH, undefined)
   assert.equal(entry.env.CFTURBO_TOKEN, undefined)
   assert.equal(entry.startupTimeoutMs, DEFAULTS.startupTimeoutMs)
   assert.equal(entry.toolCallTimeoutMs, DEFAULTS.toolCallTimeoutMs)
@@ -36,6 +47,9 @@ test('volatile refs are read and values are normalized', () => {
     pythonExe: { get: () => ' C:/venv/python.exe ' },
     stateDir: { get: () => 'C:/state' },
     serverRoot: { get: () => '' },
+    cfturboExe: { get: () => ' C:/apps/CFturbo.exe ' },
+    simericsPlusExe: { get: () => ' C:/apps/SimericsMP+.exe ' },
+    simericsMpExe: { get: () => ' C:/apps/SimericsMP.exe ' },
     startupTimeoutMs: { get: () => 9000 },
     toolCallTimeoutMs: { get: () => 45000 },
     logLevel: { get: () => 'debug' },
@@ -44,9 +58,10 @@ test('volatile refs are read and values are normalized', () => {
   assert.equal(entry.command, 'C:/venv/python.exe')
   assert.equal(entry.env.PYTHONPATH, undefined)
   assert.equal(entry.args[entry.args.indexOf('--log-level') + 1], 'DEBUG')
-  assert.equal(entry.cwd, 'C:/state')
+  assert.equal(entry.cwd, resolve('C:/state'))
   assert.equal(entry.startupTimeoutMs, 9000)
-  assert.equal(entry.args[entry.args.indexOf('--simerics-mp-exe') + 1], DEFAULTS.simericsMpExe)
+  assert.equal(entry.args[entry.args.indexOf('--simerics-mp-exe') + 1], 'C:/apps/SimericsMP.exe')
+  assert.equal(entry.args[entry.args.indexOf('--cfturbo-exe') + 1], 'C:/apps/CFturbo.exe')
 })
 
 test('blank python interpreter disables registration', () => {
@@ -59,7 +74,7 @@ test('timeouts are bounded and the ineffective threads option is gone', () => {
   assert.equal(c.toolCallTimeoutMs, DEFAULTS.toolCallTimeoutMs)
   assert.equal(c.logLevel, 'INFO')
   assert.equal(c.threads, undefined)
-  assert.equal(buildEntry(DEFAULTS).args.includes('--threads'), false)
+  assert.equal(buildEntry(TEST_CONFIG).args.includes('--threads'), false)
 })
 
 test('host and client source are syntactically valid and client does not request credentials', () => {
@@ -86,12 +101,12 @@ test('apply registers through mcpManager and disposes before re-registration', (
     on(event, callback) { listeners.set(event, callback) },
     effect(factory) { cleanup = factory() },
   }
-  const config = { ...DEFAULTS }
+  const config = { ...TEST_CONFIG }
   apply(ctx, config)
   assert.equal(calls.length, 1)
   assert.equal(calls[0].server, 'cfturbo')
   assert.equal(calls[0].entry.transport, 'stdio')
-  assert.equal(calls[0].entry.command, DEFAULTS.pythonExe)
+  assert.equal(calls[0].entry.command, PYTHON)
   assert.ok(listeners.has('loader/volatile-update'))
 
   // Unrelated event re-evaluates to the same snapshot and must not reconnect.
@@ -126,7 +141,7 @@ test('a failed re-registration can recover by reverting to the old config', () =
     on(event, callback) { listeners.set(event, callback) },
     effect(factory) { cleanup = factory() },
   }
-  const config = { ...DEFAULTS }
+  const config = { ...TEST_CONFIG }
   apply(ctx, config)
   failNext = true
   config.startupTimeoutMs = 9000
@@ -135,8 +150,25 @@ test('a failed re-registration can recover by reverting to the old config', () =
 
   // Reverting to the old config must actually call register again; the old
   // registration was disposed even though the failed snapshot equals `last`.
-  config.startupTimeoutMs = DEFAULTS.startupTimeoutMs
+  config.startupTimeoutMs = TEST_CONFIG.startupTimeoutMs
   listeners.get('loader/volatile-update')()
   assert.deepEqual(calls.slice(3).map((item) => item.kind), ['register'])
   cleanup()
+})
+
+test('defaults are portable and blank app paths omit machine-specific arguments', () => {
+  const entry = buildEntry({ ...TEST_CONFIG, cfturboExe: '', simericsPlusExe: '', simericsMpExe: '' })
+  assert.equal(entry.args.includes('--cfturbo-exe'), false)
+  assert.equal(entry.args.includes('--simerics-plus-exe'), false)
+  assert.equal(entry.args.includes('--simerics-mp-exe'), false)
+  for (const file of ['entry.js', 'client.js', 'cordis.patch.yml']) {
+    const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+    assert.doesNotMatch(source, /D:[\\/]Documents[\\/]Workspace/)
+  }
+})
+
+test('relative stateDir is resolved once to an absolute cwd and argument', () => {
+  const entry = buildEntry({ ...TEST_CONFIG, stateDir: 'relative-state' })
+  assert.equal(entry.cwd, resolve('relative-state'))
+  assert.equal(entry.args[entry.args.indexOf('--state-dir') + 1], entry.cwd)
 })

@@ -25,4 +25,5 @@ def test_head_drop_is_only_arithmetic_against_explicit_reference():
 
 def test_npsh_module_does_not_export_policy_classifier():
     import cfturbo_mcp.application.npsh as npsh
+
     assert not hasattr(npsh, "npsh_screening")

@@ -10,8 +10,8 @@ from __future__ import annotations
 import errno
 import os
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from cfturbo_mcp.domain.errors import JobCancelled
 
@@ -36,7 +36,7 @@ class ExclusiveFileLock:
             else:
                 import fcntl
 
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # type: ignore[attr-defined]
             return True
         except OSError as exc:
             if exc.errno in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}:
@@ -49,7 +49,7 @@ class ExclusiveFileLock:
         wait_timeout_s: float | None = None,
         should_cancel: Callable[[], bool] | None = None,
         on_wait: Callable[[float], None] | None = None,
-    ) -> "ExclusiveFileLock":
+    ) -> ExclusiveFileLock:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
         try:
@@ -90,11 +90,11 @@ class ExclusiveFileLock:
             else:
                 import fcntl
 
-                fcntl.flock(fd, fcntl.LOCK_UN)
+                fcntl.flock(fd, fcntl.LOCK_UN)  # type: ignore[attr-defined]
         finally:
             os.close(fd)
 
-    def __enter__(self) -> "ExclusiveFileLock":
+    def __enter__(self) -> ExclusiveFileLock:
         return self.acquire()
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:

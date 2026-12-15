@@ -9,10 +9,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, overload
 
+from cfturbo_mcp.adapters.windows.processes import process_is_alive
 from cfturbo_mcp.domain.artifacts import ArtifactRef
-from cfturbo_mcp.domain.errors import InvalidJobTransition, JobNotFoundError
+from cfturbo_mcp.domain.errors import InvalidJobTransition, JobCancelled, JobNotFoundError
 from cfturbo_mcp.domain.jobs import TERMINAL_STATES, JobEvent, JobRecord, JobState, utc_now
 
 _SCHEMA = """
@@ -30,6 +31,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     progress REAL,
     progress_message TEXT,
     worker_pid INTEGER,
+    worker_process_start_time REAL,
     solver_pid INTEGER,
     error_code TEXT,
     error_message TEXT,
@@ -69,6 +71,7 @@ _UPDATABLE = {
     "progress",
     "progress_message",
     "worker_pid",
+    "worker_process_start_time",
     "solver_pid",
     "error_code",
     "error_message",
@@ -89,6 +92,18 @@ def _json(value: Any) -> str:
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
+
+
+@overload
+def _dt(value: str) -> datetime: ...
+
+
+@overload
+def _dt(value: None) -> None: ...
+
+
+@overload
+def _dt(value: str | None) -> datetime | None: ...
 
 
 def _dt(value: str | None) -> datetime | None:
@@ -121,13 +136,12 @@ class SqliteJobStore:
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.executescript(_SCHEMA)
-            columns = {
-                row["name"] for row in connection.execute("PRAGMA table_info(jobs)").fetchall()
-            }
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(jobs)").fetchall()}
             for name, declaration in {
                 "lease_owner": "TEXT",
                 "lease_expires_at": "TEXT",
                 "heartbeat_at": "TEXT",
+                "worker_process_start_time": "REAL",
             }.items():
                 if name not in columns:
                     connection.execute(f"ALTER TABLE jobs ADD COLUMN {name} {declaration}")
@@ -156,6 +170,7 @@ class SqliteJobStore:
             progress=row["progress"],
             progress_message=row["progress_message"],
             worker_pid=row["worker_pid"],
+            worker_process_start_time=row["worker_process_start_time"],
             solver_pid=row["solver_pid"],
             error_code=row["error_code"],
             error_message=row["error_message"],
@@ -190,8 +205,17 @@ class SqliteJobStore:
                                   created_at, updated_at, payload_json)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (job_id, operation, resource, JobState.QUEUED.value, "submitted", parent_job_id,
-                 _iso(now), _iso(now), _json(body)),
+                (
+                    job_id,
+                    operation,
+                    resource,
+                    JobState.QUEUED.value,
+                    "submitted",
+                    parent_job_id,
+                    _iso(now),
+                    _iso(now),
+                    _json(body),
+                ),
             )
             connection.execute(
                 "INSERT INTO job_events (job_id, at, state, stage, message) VALUES (?, ?, ?, ?, ?)",
@@ -199,9 +223,10 @@ class SqliteJobStore:
             )
         job_dir = self.state_dir / "jobs" / job_id
         job_dir.mkdir(parents=True, exist_ok=True)
-        (job_dir / "request.json").write_text(_json({"id": job_id, "operation": operation,
-                                                    "resource": resource, "payload": body}) + "\n",
-                                              encoding="utf-8")
+        (job_dir / "request.json").write_text(
+            _json({"id": job_id, "operation": operation, "resource": resource, "payload": body}) + "\n",
+            encoding="utf-8",
+        )
         return self.get_job(job_id)  # type: ignore[return-value]
 
     def get_job(self, job_id: str) -> JobRecord | None:
@@ -238,22 +263,34 @@ class SqliteJobStore:
             ).fetchall()
         return [
             JobEvent(
-                seq=row["seq"], job_id=row["job_id"], at=_dt(row["at"]), state=JobState(row["state"]),
-                stage=row["stage"], message=row["message"],
+                seq=row["seq"],
+                job_id=row["job_id"],
+                at=_dt(row["at"]),
+                state=JobState(row["state"]),
+                stage=row["stage"],
+                message=row["message"],
                 data=json.loads(row["data_json"]) if row["data_json"] else None,
             )
             for row in rows
         ]
 
-    def _event(self, connection: sqlite3.Connection, job_id: str, state: JobState, stage: str,
-               message: str | None = None, data: dict[str, Any] | None = None) -> None:
+    def _event(
+        self,
+        connection: sqlite3.Connection,
+        job_id: str,
+        state: JobState,
+        stage: str,
+        message: str | None = None,
+        data: dict[str, Any] | None = None,
+    ) -> None:
         connection.execute(
             "INSERT INTO job_events (job_id, at, state, stage, message, data_json) VALUES (?, ?, ?, ?, ?, ?)",
             (job_id, _iso(utc_now()), state.value, stage, message, _json(data) if data else None),
         )
 
-    def transition(self, job_id: str, state: JobState, stage: str, message: str | None = None,
-                   **fields: Any) -> JobRecord:
+    def transition(
+        self, job_id: str, state: JobState, stage: str, message: str | None = None, **fields: Any
+    ) -> JobRecord:
         state = JobState(state)
         now = utc_now()
         with self._connect() as connection:
@@ -269,11 +306,22 @@ class SqliteJobStore:
                 raise InvalidJobTransition(f"job {job_id} is already {current.value}")
             allowed = {
                 JobState.QUEUED: {JobState.QUEUED, JobState.RUNNING, JobState.CANCELLED, JobState.INTERRUPTED},
-                JobState.RUNNING: {JobState.RUNNING, JobState.SUCCEEDED, JobState.FAILED,
-                                   JobState.CANCELLED, JobState.INTERRUPTED},
+                JobState.RUNNING: {
+                    JobState.RUNNING,
+                    JobState.SUCCEEDED,
+                    JobState.FAILED,
+                    JobState.CANCELLED,
+                    JobState.INTERRUPTED,
+                },
             }
             if current in allowed and state not in allowed[current]:
                 raise InvalidJobTransition(f"cannot move job {job_id} from {current.value} to {state.value}")
+            # A cancel request accepted while the job is RUNNING must win if
+            # it commits before this completion transaction starts. The check
+            # and the terminal update share BEGIN IMMEDIATE, so a cancel that
+            # arrives after this commit observes a terminal job instead.
+            if current == JobState.RUNNING and state == JobState.SUCCEEDED and row["cancel_requested"]:
+                raise JobCancelled("job cancellation was requested before completion was committed")
             assignments = ["state = ?", "stage = ?", "updated_at = ?"]
             values: list[Any] = [state.value, stage, _iso(now)]
             if state == JobState.RUNNING and row["started_at"] is None:
@@ -324,9 +372,7 @@ class SqliteJobStore:
             if row is None:
                 raise JobNotFoundError(f"job not found: {job_id}")
             if JobState(row["state"]) in TERMINAL_STATES:
-                raise InvalidJobTransition(
-                    f"cannot update terminal job {job_id} ({row['state']})"
-                )
+                raise InvalidJobTransition(f"cannot update terminal job {job_id} ({row['state']})")
             connection.execute(f"UPDATE jobs SET {', '.join(assignments)} WHERE id = ?", values)
         return self.require_job(job_id)
 
@@ -343,8 +389,7 @@ class SqliteJobStore:
                     """UPDATE jobs
                        SET state = ?, stage = ?, updated_at = ?, finished_at = ?, next_poll_ms = NULL
                        WHERE id = ? AND state = ?""",
-                    (JobState.CANCELLED.value, "cancelled", _iso(now), _iso(now), job_id,
-                     JobState.QUEUED.value),
+                    (JobState.CANCELLED.value, "cancelled", _iso(now), _iso(now), job_id, JobState.QUEUED.value),
                 )
                 self._event(connection, job_id, JobState.CANCELLED, "cancelled", "Cancelled before start")
             elif current not in TERMINAL_STATES:
@@ -355,8 +400,15 @@ class SqliteJobStore:
                 self._event(connection, job_id, current, row["stage"], "Cancellation requested")
         return self.require_job(job_id)
 
-    def claim(self, job_id: str, owner: str, *, lease_seconds: float = 30.0,
-              worker_pid: int | None = None) -> JobRecord | None:
+    def claim(
+        self,
+        job_id: str,
+        owner: str,
+        *,
+        lease_seconds: float = 30.0,
+        worker_pid: int | None = None,
+        worker_process_start_time: float | None = None,
+    ) -> JobRecord | None:
         """Atomically turn one queued job into this worker's running lease."""
         now = utc_now()
         expires = now + timedelta(seconds=lease_seconds)
@@ -368,15 +420,32 @@ class SqliteJobStore:
                        started_at = COALESCE(started_at, ?),
                        lease_owner = ?, lease_expires_at = ?, heartbeat_at = ?,
                        worker_pid = COALESCE(?, worker_pid),
+                       worker_process_start_time = COALESCE(?, worker_process_start_time),
                        progress_message = ?, next_poll_ms = ?
                    WHERE id = ? AND state = ?""",
-                (JobState.RUNNING.value, _iso(now), _iso(now), owner, _iso(expires), _iso(now),
-                 worker_pid, "Detached worker claimed job", 1000, job_id, JobState.QUEUED.value),
+                (
+                    JobState.RUNNING.value,
+                    _iso(now),
+                    _iso(now),
+                    owner,
+                    _iso(expires),
+                    _iso(now),
+                    worker_pid,
+                    worker_process_start_time,
+                    "Detached worker claimed job",
+                    1000,
+                    job_id,
+                    JobState.QUEUED.value,
+                ),
             )
             if changed.rowcount != 1:
                 return None
             self._event(
-                connection, job_id, JobState.RUNNING, "starting", "Detached worker claimed job",
+                connection,
+                job_id,
+                JobState.RUNNING,
+                "starting",
+                "Detached worker claimed job",
                 {"owner": owner},
             )
         return self.require_job(job_id)
@@ -393,8 +462,7 @@ class SqliteJobStore:
             )
             return cursor.rowcount == 1
 
-    def recover_stale_jobs(self, *, job_id: str | None = None,
-                           max_queued_age_seconds: float = 300.0) -> list[str]:
+    def recover_stale_jobs(self, *, job_id: str | None = None, max_queued_age_seconds: float = 300.0) -> list[str]:
         """Mark abandoned queued/running work as interrupted.
 
         This is deliberately conservative: a job is only interrupted when its
@@ -418,7 +486,15 @@ class SqliteJobStore:
                 if state == JobState.RUNNING:
                     expires = _dt(row["lease_expires_at"])
                     if expires is not None and expires <= now:
-                        reason = "WORKER_LEASE_EXPIRED"
+                        # A long-running worker may lose several heartbeats
+                        # (sleep/resume, transient SQLite contention). Never
+                        # declare it dead while its recorded OS process is
+                        # still alive with the same creation timestamp.
+                        if not process_is_alive(
+                            row["worker_pid"],
+                            row["worker_process_start_time"],
+                        ):
+                            reason = "WORKER_LEASE_EXPIRED"
                     elif expires is None:
                         updated = _dt(row["updated_at"])
                         if updated is not None and (now - updated).total_seconds() > max_queued_age_seconds:
@@ -434,15 +510,25 @@ class SqliteJobStore:
                        SET state = ?, stage = 'interrupted', updated_at = ?, finished_at = ?,
                            error_code = ?, error_message = ?, next_poll_ms = NULL
                        WHERE id = ? AND state = ?""",
-                    (JobState.INTERRUPTED.value, _iso(now), _iso(now), reason,
-                     "The job worker lease expired or its worker never started.",
-                     row["id"], state.value),
+                    (
+                        JobState.INTERRUPTED.value,
+                        _iso(now),
+                        _iso(now),
+                        reason,
+                        "The job worker lease expired or its worker never started.",
+                        row["id"],
+                        state.value,
+                    ),
                 )
                 if cursor.rowcount == 1:
                     recovered.append(row["id"])
                     self._event(
-                        connection, row["id"], JobState.INTERRUPTED, "interrupted",
-                        "Worker lease expired or worker never started", {"reason": reason},
+                        connection,
+                        row["id"],
+                        JobState.INTERRUPTED,
+                        "interrupted",
+                        "Worker lease expired or worker never started",
+                        {"reason": reason},
                     )
         return recovered
 
@@ -468,7 +554,8 @@ class SqliteJobStore:
             deleted = 0
             for job_id in job_ids:
                 deleted += connection.execute(
-                    "DELETE FROM jobs WHERE id = ?", (job_id,),
+                    "DELETE FROM jobs WHERE id = ?",
+                    (job_id,),
                 ).rowcount
             return deleted
 
@@ -485,8 +572,16 @@ class SqliteJobStore:
                 """INSERT OR IGNORE INTO job_artifacts
                    (job_id, sha256, role, path, size_bytes, media_type, original_name, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (job_id, ref.sha256, ref.role, ref.path, ref.size_bytes, ref.media_type,
-                 ref.original_name, _iso(utc_now())),
+                (
+                    job_id,
+                    ref.sha256,
+                    ref.role,
+                    ref.path,
+                    ref.size_bytes,
+                    ref.media_type,
+                    ref.original_name,
+                    _iso(utc_now()),
+                ),
             )
 
     def artifacts(self, job_id: str) -> list[ArtifactRef]:
@@ -496,8 +591,31 @@ class SqliteJobStore:
                 "SELECT * FROM job_artifacts WHERE job_id = ? ORDER BY created_at, role", (job_id,)
             ).fetchall()
         return [
-            ArtifactRef(role=row["role"], path=row["path"], sha256=row["sha256"],
-                        size_bytes=row["size_bytes"], media_type=row["media_type"],
-                        original_name=row["original_name"])
+            ArtifactRef(
+                role=row["role"],
+                path=row["path"],
+                sha256=row["sha256"],
+                size_bytes=row["size_bytes"],
+                media_type=row["media_type"],
+                original_name=row["original_name"],
+            )
             for row in rows
         ]
+
+
+class SqliteStorageDiagnostics:
+    """Read-only SQLite health probe used before a full runtime exists."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = Path(db_path)
+
+    def inspect(self) -> dict[str, Any]:
+        try:
+            connection = sqlite3.connect(self.db_path, timeout=5.0)
+            try:
+                job_count = int(connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0])
+            finally:
+                connection.close()
+        except (sqlite3.Error, OSError) as exc:
+            return {"ok": False, "job_count": 0, "error": str(exc)}
+        return {"ok": True, "job_count": job_count, "error": None}

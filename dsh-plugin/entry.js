@@ -3,18 +3,29 @@
  *
  * Kept free of DSH imports so the contract can be tested with plain Node.
  */
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 
 /** Frozen DSH namespace: renaming it would rename every mcp__cfturbo__* tool. */
 export const SERVER = 'cfturbo'
 export const PLUGIN_NAME = 'cfturbo-mcp'
 
+const ENV = process.env
+const programFiles = ENV.ProgramFiles || ENV.PROGRAMFILES || ''
+
 export const DEFAULTS = {
-  pythonExe: 'D:\\Documents\\Workspace\\cfturbo-mcp\\.venv\\Scripts\\python.exe',
-  serverRoot: 'D:\\Documents\\Workspace\\cfturbo-mcp\\src',
-  stateDir: 'D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh',
-  cfturboExe: 'C:\\Program Files\\CFturbo 2026.2.2\\CFturbo.exe',
-  simericsPlusExe: 'C:\\Program Files\\Simerics\\SimericsMP+.exe',
-  simericsMpExe: 'C:\\Program Files\\Simerics\\SimericsMP.exe',
+  // There is no portable way to guess which interpreter can import this
+  // package. Leave it blank so installation is visible in config/preflight
+  // instead of silently pointing at another checkout's virtual environment.
+  pythonExe: ENV.CFTURBO_MCP_PYTHON || '',
+  serverRoot: ENV.CFTURBO_MCP_SERVER_ROOT || '',
+  stateDir: ENV.CFTURBO_MCP_STATE_DIR || join(homedir(), '.cfturbo-mcp'),
+  cfturboExe: ENV.CFTURBO_MCP_CFTURBO_EXE || (programFiles
+    ? join(programFiles, 'CFturbo 2026.2.2', 'CFturbo.exe') : ''),
+  simericsPlusExe: ENV.CFTURBO_MCP_SIMERICS_PLUS_EXE || (programFiles
+    ? join(programFiles, 'Simerics', 'SimericsMP+.exe') : ''),
+  simericsMpExe: ENV.CFTURBO_MCP_SIMERICS_MP_EXE || (programFiles
+    ? join(programFiles, 'Simerics', 'SimericsMP.exe') : ''),
   startupTimeoutMs: 30000,
   toolCallTimeoutMs: 60000,
   logLevel: 'INFO',
@@ -41,14 +52,20 @@ export function normalizeConfig(config = {}) {
     const raw = config[key]
     return raw && typeof raw.get === 'function' ? raw.get() : raw
   }
+  const rawStateDir = text(read('stateDir'), DEFAULTS.stateDir)
+  const expandedStateDir = rawStateDir === '~' || rawStateDir.startsWith('~/') || rawStateDir.startsWith('~\\')
+    ? join(homedir(), rawStateDir.slice(1)) : rawStateDir
   return {
     // Unlike optional paths, an explicitly blank interpreter disables registration.
     pythonExe: text(read('pythonExe')),
     serverRoot: text(read('serverRoot')),
-    stateDir: text(read('stateDir'), DEFAULTS.stateDir),
-    cfturboExe: text(read('cfturboExe'), DEFAULTS.cfturboExe),
-    simericsPlusExe: text(read('simericsPlusExe'), DEFAULTS.simericsPlusExe),
-    simericsMpExe: text(read('simericsMpExe'), DEFAULTS.simericsMpExe),
+    // Resolve once on the host. Passing a relative path as both cwd and
+    // --state-dir would otherwise make Python resolve it a second time below
+    // the already-changed working directory.
+    stateDir: resolve(expandedStateDir),
+    cfturboExe: text(read('cfturboExe')),
+    simericsPlusExe: text(read('simericsPlusExe')),
+    simericsMpExe: text(read('simericsMpExe')),
     startupTimeoutMs: positiveInt(read('startupTimeoutMs'), DEFAULTS.startupTimeoutMs, 600000),
     toolCallTimeoutMs: positiveInt(read('toolCallTimeoutMs'), DEFAULTS.toolCallTimeoutMs, 3600000),
     logLevel: ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'].includes(String(read('logLevel')).toUpperCase())
@@ -66,10 +83,10 @@ export function buildEntry(config = {}) {
   const args = [
     '-m', 'cfturbo_mcp', 'serve', '--stdio',
     '--state-dir', c.stateDir,
-    '--cfturbo-exe', c.cfturboExe,
-    '--simerics-plus-exe', c.simericsPlusExe,
     '--log-level', c.logLevel,
   ]
+  if (c.cfturboExe) args.push('--cfturbo-exe', c.cfturboExe)
+  if (c.simericsPlusExe) args.push('--simerics-plus-exe', c.simericsPlusExe)
   if (c.simericsMpExe) args.push('--simerics-mp-exe', c.simericsMpExe)
   const env = { PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
   if (c.serverRoot) env.PYTHONPATH = c.serverRoot

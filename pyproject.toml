@@ -15,7 +15,7 @@ dependencies = ["mcp==2.3.0", "pywin32>=306"]
 cfturbo-mcp = "cfturbo_mcp.__main__:main"
 
 [dependency-groups]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "ruff>=0.17.7", "mypy>=2.4.1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cfturbo_mcp"]
@@ -27,3 +27,17 @@ packages = ["src/cfturbo_mcp"]
 testpaths = ["tests"]
 addopts = "-q"
 norecursedirs = ["_tmp", "*_tmp*", ".venv", ".uv-cache", ".runtime-dsh"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true

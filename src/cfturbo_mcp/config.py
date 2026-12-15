@@ -45,12 +45,14 @@ class ServerConfig:
     simerics_mp_exe: Path | None
     log_level: str = "INFO"
     retention_days: int = 30
+    derived_retention_days: int = 30
 
     def __post_init__(self) -> None:
         if self.log_level.upper() not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise ValueError("log_level must be DEBUG, INFO, WARNING, ERROR or CRITICAL")
-        if not 0 <= self.retention_days <= 3650:
-            raise ValueError("retention_days must be between 0 and 3650")
+        for name in ("retention_days", "derived_retention_days"):
+            if not 0 <= getattr(self, name) <= 3650:
+                raise ValueError(f"{name} must be between 0 and 3650")
 
     @property
     def db_path(self) -> Path:
@@ -87,15 +89,19 @@ class ServerConfig:
         simerics_mp_exe: str | os.PathLike[str] | None = None,
         log_level: str = "INFO",
         retention_days: int | str | None = None,
-    ) -> "ServerConfig":
+        derived_retention_days: int | str | None = None,
+    ) -> ServerConfig:
         state = _pick(state_dir, "CFTURBO_MCP_STATE_DIR", _default_state_dir())
         assert state is not None
         simerics_plus = _pick(simerics_plus_exe, "CFTURBO_MCP_SIMERICS_PLUS_EXE", DEFAULT_SIMERICS_PLUS)
         simerics_mp = _pick(simerics_mp_exe, "CFTURBO_MCP_SIMERICS_MP_EXE", DEFAULT_SIMERICS_MP)
         cfturbo = _pick(cfturbo_exe, "CFTURBO_MCP_CFTURBO_EXE", DEFAULT_CFTURBO)
-        retention = (
-            retention_days if retention_days is not None
-            else os.environ.get("CFTURBO_MCP_RETENTION_DAYS", "30")
+        retention = retention_days if retention_days is not None else os.environ.get("CFTURBO_MCP_RETENTION_DAYS", "30")
+        retention_value = int(retention)
+        derived = (
+            derived_retention_days
+            if derived_retention_days is not None
+            else os.environ.get("CFTURBO_MCP_DERIVED_RETENTION_DAYS")
         )
         return cls(
             state_dir=state.resolve(),
@@ -103,5 +109,6 @@ class ServerConfig:
             simerics_plus_exe=simerics_plus.resolve() if simerics_plus else None,
             simerics_mp_exe=simerics_mp.resolve() if simerics_mp else None,
             log_level=log_level.upper(),
-            retention_days=int(retention),
+            retention_days=retention_value,
+            derived_retention_days=int(derived) if derived is not None else retention_value,
         )

@@ -22,9 +22,7 @@ class JobState(StrEnum):
     INTERRUPTED = "interrupted"
 
 
-TERMINAL_STATES = frozenset(
-    {JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED, JobState.INTERRUPTED}
-)
+TERMINAL_STATES = frozenset({JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED, JobState.INTERRUPTED})
 
 
 class JobRecord(BaseModel):
@@ -45,6 +43,7 @@ class JobRecord(BaseModel):
     progress: float | None = Field(default=None, ge=0, le=1)
     progress_message: str | None = None
     worker_pid: int | None = None
+    worker_process_start_time: float | None = None
     solver_pid: int | None = None
     error_code: str | None = None
     error_message: str | None = None

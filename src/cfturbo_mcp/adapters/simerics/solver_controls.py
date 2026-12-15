@@ -26,7 +26,15 @@ def inspect_solver_settings(text: str) -> dict[str, Any]:
         except ValueError:
             continue
         attrs = {}
-        for key in ("iteration", "save_result_interval", "relaxation", "numeric_scheme", "model", "converge_criterion", "state"):
+        for key in (
+            "iteration",
+            "save_result_interval",
+            "relaxation",
+            "numeric_scheme",
+            "model",
+            "converge_criterion",
+            "state",
+        ):
             match = re.search(rf'\b{key}\s*=\s*"([^"]*)"', tag)
             if match:
                 attrs[key] = match.group(1)
@@ -37,10 +45,10 @@ def inspect_solver_settings(text: str) -> dict[str, Any]:
 def _set_attribute(tag: str, key: str, value: str) -> str:
     pattern = re.compile(rf'(\b{re.escape(key)}\s*=\s*")([^"]*)(")')
     if pattern.search(tag):
-        return pattern.sub(rf'\g<1>{value}\g<3>', tag, count=1)
+        return pattern.sub(rf"\g<1>{value}\g<3>", tag, count=1)
     # Insert before the closing > or />.
     closing = "/>" if tag.rstrip().endswith("/>") else ">"
-    body = tag.rstrip()[:-len(closing)]
+    body = tag.rstrip()[: -len(closing)]
     return f'{body} {key}="{value}"{closing}'
 
 
@@ -51,7 +59,15 @@ def apply_solver_updates(text: str, updates: dict[str, Any]) -> tuple[str, dict[
         raise ValueError("at least one solver setting is required")
     current = inspect_solver_settings(text)
     flow = current.get("flow", {})
-    if any(key in updates for key in ("flow_relaxation_velocity", "flow_relaxation_pressure", "flow_numeric_velocity", "flow_numeric_pressure")):
+    if any(
+        key in updates
+        for key in (
+            "flow_relaxation_velocity",
+            "flow_relaxation_pressure",
+            "flow_numeric_velocity",
+            "flow_numeric_pressure",
+        )
+    ):
         _, _, flow_tag = _module_tag(text, "flow")
         relaxation = str(flow.get("relaxation", "0 0")).split()
         schemes = str(flow.get("numeric_scheme", "upwind upwind")).split()
@@ -78,7 +94,7 @@ def apply_solver_updates(text: str, updates: dict[str, Any]) -> tuple[str, dict[
         # Replace the original module tag precisely.
         original = re.search(r'<module\b[^>]*\btype\s*=\s*"flow"[^>]*>', text, re.S)
         assert original is not None
-        text = text[:original.start()] + flow_tag + text[original.end():]
+        text = text[: original.start()] + flow_tag + text[original.end() :]
     if updates.get("cavitation_model") is not None:
         model = updates["cavitation_model"]
         if model not in CAVITATION_MODELS:
@@ -87,5 +103,5 @@ def apply_solver_updates(text: str, updates: dict[str, Any]) -> tuple[str, dict[
         new_tag = _set_attribute(cav_tag, "model", model)
         match = re.search(r'<module\b[^>]*\btype\s*=\s*"cavitation"[^>]*>', text, re.S)
         assert match is not None
-        text = text[:match.start()] + new_tag + text[match.end():]
+        text = text[: match.start()] + new_tag + text[match.end() :]
     return text, inspect_solver_settings(text)

@@ -35,3 +35,13 @@ def test_invalid_retention_days_rejected(tmp_path, monkeypatch):
         assert "retention_days" in str(exc)
     else:
         raise AssertionError("negative retention should fail")
+
+
+def test_derived_retention_is_frozen_in_config(tmp_path, monkeypatch):
+    monkeypatch.setenv("CFTURBO_MCP_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("CFTURBO_MCP_DERIVED_RETENTION_DAYS", "7")
+    cfg = ServerConfig.from_values(retention_days=30)
+    assert cfg.retention_days == 30
+    assert cfg.derived_retention_days == 7
+    monkeypatch.setenv("CFTURBO_MCP_DERIVED_RETENTION_DAYS", "99")
+    assert cfg.derived_retention_days == 7

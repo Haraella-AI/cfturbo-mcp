@@ -74,12 +74,12 @@ window.__ModuleLoader__.load({
     }
 
     const DEFAULTS = {
-      pythonExe: 'D:\\Documents\\Workspace\\cfturbo-mcp\\.venv\\Scripts\\python.exe',
-      serverRoot: 'D:\\Documents\\Workspace\\cfturbo-mcp\\src',
-      stateDir: 'D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh',
-      cfturboExe: 'C:\\Program Files\\CFturbo 2026.2.2\\CFturbo.exe',
-      simericsPlusExe: 'C:\\Program Files\\Simerics\\SimericsMP+.exe',
-      simericsMpExe: 'C:\\Program Files\\Simerics\\SimericsMP.exe',
+      pythonExe: '',
+      serverRoot: '',
+      stateDir: '',
+      cfturboExe: '',
+      simericsPlusExe: '',
+      simericsMpExe: '',
       startupTimeoutMs: 30000,
       toolCallTimeoutMs: 60000,
       logLevel: 'INFO',

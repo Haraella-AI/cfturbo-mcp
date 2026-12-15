@@ -2,16 +2,18 @@ import hashlib
 import os
 import sqlite3
 import threading
-import time
 
 import pytest
 
-from cfturbo_mcp.composition import build_runtime
-from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
 from cfturbo_mcp.adapters.storage.jobs import SqliteJobStore
+from cfturbo_mcp.adapters.windows.processes import process_start_time
+from cfturbo_mcp.composition import build_runtime
+from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.domain.errors import (
-    InvalidJobTransition, JobCancelled, JobNotFoundError,
+    InvalidJobTransition,
+    JobCancelled,
+    JobNotFoundError,
 )
 from cfturbo_mcp.domain.jobs import TERMINAL_STATES, JobState
 from cfturbo_mcp.jobs.runner import run_job
@@ -35,8 +37,7 @@ def test_job_lifecycle_persists_and_hides_payload(tmp_path):
     running = store.transition(job.id, JobState.RUNNING, "launching", "started", worker_pid=1234)
     assert running.started_at is not None
     assert running.worker_pid == 1234
-    done = store.transition(job.id, JobState.SUCCEEDED, "verified", "result verified",
-                            result={"H_m": 162.775})
+    done = store.transition(job.id, JobState.SUCCEEDED, "verified", "result verified", result={"H_m": 162.775})
     assert done.finished_at is not None and done.result == {"H_m": 162.775}
     assert service.get_view(job.id)["terminal"] is True
     with pytest.raises(InvalidJobTransition):
@@ -139,6 +140,7 @@ def test_expired_lease_and_unstarted_queue_recover_as_interrupted(tmp_path):
     done = store.require_job(expired.id)
     assert done.state == JobState.INTERRUPTED
     assert done.error_code == "WORKER_LEASE_EXPIRED"
+    assert JobService(store).cancellation_requested(expired.id) is False
     with pytest.raises(InvalidJobTransition):
         store.transition(expired.id, JobState.SUCCEEDED, "late", "must not overwrite")
 
@@ -147,15 +149,75 @@ def test_expired_lease_and_unstarted_queue_recover_as_interrupted(tmp_path):
     assert store.require_job(never_started.id).error_code == "WORKER_NOT_STARTED"
 
 
+def test_expired_lease_does_not_interrupt_a_live_recorded_worker(tmp_path):
+    store = SqliteJobStore(tmp_path)
+    job = store.create_job("sim_run", "simerics")
+    claimed = store.claim(
+        job.id,
+        "live-worker",
+        lease_seconds=-1,
+        worker_pid=os.getpid(),
+        worker_process_start_time=process_start_time(os.getpid()),
+    )
+    assert claimed is not None
+    assert store.recover_stale_jobs(job_id=job.id) == []
+    assert store.require_job(job.id).state == JobState.RUNNING
+
+
+def test_success_transition_cannot_overwrite_a_committed_cancel_request(tmp_path):
+    store = SqliteJobStore(tmp_path)
+    job = store.create_job("sim_run", "simerics")
+    assert store.claim(job.id, "owner") is not None
+    store.cancel(job.id)
+    with pytest.raises(JobCancelled, match="cancellation was requested"):
+        store.transition(job.id, JobState.SUCCEEDED, "verified", "late success")
+    assert store.require_job(job.id).state == JobState.RUNNING
+
+
+def test_cancel_requested_between_final_check_and_commit_settles_as_cancelled(tmp_path):
+    apps = tmp_path / "apps"
+    apps.mkdir()
+    for name in ("SimericsMP+.exe", "CFturbo.exe", "x.exe"):
+        (apps / name).write_bytes(b"MZ")
+    runtime = build_runtime(
+        ServerConfig.from_values(
+            state_dir=tmp_path / "state",
+            cfturbo_exe=apps / "CFturbo.exe",
+            simerics_plus_exe=apps / "SimericsMP+.exe",
+        )
+    )
+    job = runtime.job_store.create_job("sim_run", "simerics", {})
+    runtime.simerics.execute_run = lambda _job_id: {"ok": True}
+    original = runtime.jobs.cancellation_requested
+    calls = [0]
+
+    def race(job_id):
+        calls[0] += 1
+        decision = original(job_id)
+        if calls[0] == 2:
+            runtime.job_store.cancel(job_id)
+        return decision
+
+    runtime.jobs.cancellation_requested = race
+    assert run_job(runtime, job.id) == 1
+    final = runtime.job_store.require_job(job.id)
+    assert final.state == JobState.CANCELLED
+    assert final.cancel_requested is True
+
+
 def test_run_job_turns_jobcancelled_into_cancelled_and_duplicate_worker_runs_once(tmp_path):
     apps = tmp_path / "apps"
     apps.mkdir()
     exe = apps / "CFturbo.exe"
     exe.write_bytes(b"MZ")
-    runtime = build_runtime(ServerConfig.from_values(
-        state_dir=tmp_path / "state", cfturbo_exe=exe,
-        simerics_plus_exe=apps / "plus.exe", simerics_mp_exe=apps / "mp.exe",
-    ))
+    runtime = build_runtime(
+        ServerConfig.from_values(
+            state_dir=tmp_path / "state",
+            cfturbo_exe=exe,
+            simerics_plus_exe=apps / "plus.exe",
+            simerics_mp_exe=apps / "mp.exe",
+        )
+    )
     job = runtime.job_store.create_job("cft_apply_updates", "cfturbo", {"source_cft": "x"})
 
     def cancel_handler(_job_id):
@@ -216,9 +278,12 @@ def test_worker_verifies_attached_artifacts_before_reporting_success(tmp_path):
     apps.mkdir()
     for name in ("SimericsMP+.exe", "x.exe"):
         (apps / name).write_bytes(b"MZ")
-    runtime = build_runtime(ServerConfig.from_values(
-        state_dir=tmp_path / "state", simerics_plus_exe=apps / "SimericsMP+.exe",
-    ))
+    runtime = build_runtime(
+        ServerConfig.from_values(
+            state_dir=tmp_path / "state",
+            simerics_plus_exe=apps / "SimericsMP+.exe",
+        )
+    )
     job = runtime.job_store.create_job("sim_run", "simerics", {"source_spro": "x"})
 
     def handler(_job_id):
@@ -239,9 +304,11 @@ def test_worker_verifies_attached_artifacts_before_reporting_success(tmp_path):
 def test_existing_database_is_migrated_with_lease_columns(tmp_path):
     from cfturbo_mcp.adapters.storage.jobs import _SCHEMA
 
-    legacy = _SCHEMA.replace("    lease_owner TEXT,\n", "").replace(
-        "    lease_expires_at TEXT,\n", ""
-    ).replace("    heartbeat_at TEXT,\n", "")
+    legacy = (
+        _SCHEMA.replace("    lease_owner TEXT,\n", "")
+        .replace("    lease_expires_at TEXT,\n", "")
+        .replace("    heartbeat_at TEXT,\n", "")
+    )
     db = tmp_path / "mcp.sqlite3"
     connection = sqlite3.connect(db)
     try:
@@ -261,9 +328,13 @@ def test_retention_cleanup_removes_old_terminal_jobs_work_and_unreferenced_blobs
     apps.mkdir()
     exe = apps / "SimericsMP+.exe"
     exe.write_bytes(b"MZ")
-    runtime = build_runtime(ServerConfig.from_values(
-        state_dir=tmp_path / "state", simerics_plus_exe=exe, retention_days=30,
-    ))
+    runtime = build_runtime(
+        ServerConfig.from_values(
+            state_dir=tmp_path / "state",
+            simerics_plus_exe=exe,
+            retention_days=30,
+        )
+    )
     job = runtime.job_store.create_job("sim_run", "simerics", {"source_spro": "x"})
 
     def handler(_job_id):

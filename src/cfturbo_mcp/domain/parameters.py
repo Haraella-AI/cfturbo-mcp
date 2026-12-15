@@ -75,9 +75,7 @@ PARAMETERS: tuple[CftParameterSpec, ...] = (
 
 PARAMETERS_BY_ID = {item.id: item for item in PARAMETERS}
 # XML metadata describes the canonical internal-unit element (m³/s for QFlow).
-PARAMETERS_BY_ELEMENT = {
-    (item.parent, item.xml_tag): item for item in PARAMETERS if item.scale_to_internal == 1.0
-}
+PARAMETERS_BY_ELEMENT = {(item.parent, item.xml_tag): item for item in PARAMETERS if item.scale_to_internal == 1.0}
 
 
 def canonicalize_updates(updates: dict[str, float]) -> tuple[dict[tuple[tuple[str, ...], str], float], list[str]]:
@@ -101,9 +99,7 @@ def canonicalize_updates(updates: dict[str, float]) -> tuple[dict[tuple[tuple[st
     return canonical, list(updates)
 
 
-def realize_requested(
-    requested_keys: list[str], realized_internal: dict[str, float]
-) -> dict[str, float]:
+def realize_requested(requested_keys: list[str], realized_internal: dict[str, float]) -> dict[str, float]:
     realized: dict[str, float] = {}
     for key in requested_keys:
         spec = PARAMETERS_BY_ID[key]

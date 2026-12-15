@@ -5,11 +5,20 @@ from __future__ import annotations
 from typing import Any
 
 # Keys emitted by pre-boundary versions that encoded policy/judgment rather than facts.
-LEGACY_MODEL_VERDICT_KEYS = frozenset({
-    "convergence_status", "engineering_performance_claim", "quality_flags",
-    "stability_ok", "mass_balance_ok", "curve_status", "npsh_screening",
-    "npsh_point_status", "threshold_percent", "engineering_converged",
-})
+LEGACY_MODEL_VERDICT_KEYS = frozenset(
+    {
+        "convergence_status",
+        "engineering_performance_claim",
+        "quality_flags",
+        "stability_ok",
+        "mass_balance_ok",
+        "curve_status",
+        "npsh_screening",
+        "npsh_point_status",
+        "threshold_percent",
+        "engineering_converged",
+    }
+)
 
 
 def strip_legacy_model_verdicts(value: Any) -> Any:

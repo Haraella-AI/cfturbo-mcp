@@ -23,8 +23,18 @@ def _common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--simerics-plus-exe", default=None)
     parser.add_argument("--simerics-mp-exe", default=None)
     parser.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
-    parser.add_argument("--retention-days", type=int, default=None,
-                        help="Days to keep terminal jobs, work directories and unreferenced artifacts; 0 disables (default 30)")
+    parser.add_argument(
+        "--retention-days",
+        type=int,
+        default=None,
+        help="Days to keep terminal jobs, work directories and unreferenced artifacts; 0 disables (default 30)",
+    )
+    parser.add_argument(
+        "--derived-retention-days",
+        type=int,
+        default=None,
+        help="Days to keep standalone derived cases; 0 disables (default follows --retention-days)",
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -49,17 +59,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{SERVICE_NAME} {__version__}")
         return 0
     config = ServerConfig.from_values(
-        state_dir=args.state_dir, cfturbo_exe=args.cfturbo_exe,
-        simerics_plus_exe=args.simerics_plus_exe, simerics_mp_exe=args.simerics_mp_exe,
-        log_level=args.log_level, retention_days=args.retention_days,
+        state_dir=args.state_dir,
+        cfturbo_exe=args.cfturbo_exe,
+        simerics_plus_exe=args.simerics_plus_exe,
+        simerics_mp_exe=args.simerics_mp_exe,
+        log_level=args.log_level,
+        retention_days=args.retention_days,
+        derived_retention_days=args.derived_retention_days,
     )
-    runtime = build_runtime(config)
-    if args.command == "worker":
-        from cfturbo_mcp.jobs.runner import run_job
-
-        return run_job(runtime, args.job_id)
     if args.command == "preflight":
-        report = runtime.preflight.run()
+        from cfturbo_mcp.composition import fallback_preflight_report
+
+        try:
+            runtime = build_runtime(config)
+        except Exception as exc:
+            report = fallback_preflight_report(config, exc)
+        else:
+            report = runtime.preflight.run()
         if args.as_json:
             print(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2))
         else:
@@ -67,6 +83,19 @@ def main(argv: list[str] | None = None) -> int:
             for check in report.checks:
                 print(f"[{check.status:7}] {check.id}: {check.summary}")
         return 0 if report.overall != "blocked" else 2
+    try:
+        runtime = build_runtime(config)
+    except Exception as exc:
+        if args.command != "serve":
+            raise
+        from cfturbo_mcp.mcp_server.server import create_diagnostics_server
+
+        create_diagnostics_server(config, exc).run(transport="stdio")
+        return 0
+    if args.command == "worker":
+        from cfturbo_mcp.jobs.runner import run_job
+
+        return run_job(runtime, args.job_id)
     if not args.stdio:
         print("Only --stdio transport is implemented. Use: python -m cfturbo_mcp serve --stdio", file=sys.stderr)
         return 2
@@ -75,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
 
     runtime.job_store.recover_stale_jobs()
     from cfturbo_mcp.composition import cleanup_expired_state
+
     cleanup_expired_state(runtime)
     create_server(runtime).run(transport="stdio")
     return 0

@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import subprocess
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from cfturbo_mcp.adapters.simerics.case import contained_path, inspect_spro, sole_sgrd_include
 from cfturbo_mcp.adapters.simerics.runner import _kill_process_tree
+from cfturbo_mcp.adapters.windows.processes import KillOnCloseJob
 from cfturbo_mcp.domain.errors import JobCancelled, SimericsMeshError
 
 
@@ -93,6 +95,7 @@ class GuiMeshBuilder:
             try:
                 import win32con
                 import win32gui
+
                 win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
             except Exception:
                 pass
@@ -105,10 +108,9 @@ class GuiMeshBuilder:
             except subprocess.TimeoutExpired:
                 pass
 
-    def build(self, spro_path: Path, *, timeout_s: float = 600.0,
-              should_cancel: Callable[[], bool] | None = None) -> dict[str, Any]:
-        import win32con
-        import win32gui
+    def build(
+        self, spro_path: Path, *, timeout_s: float = 600.0, should_cancel: Callable[[], bool] | None = None
+    ) -> dict[str, Any]:
 
         spro_path = spro_path.resolve()
         before = inspect_spro(spro_path)
@@ -123,13 +125,20 @@ class GuiMeshBuilder:
         deadline = started + timeout_s
         hwnd: int | None = None
         proc: subprocess.Popen[bytes] | None = None
+        job_guard: KillOnCloseJob | None = None
         try:
             with stdout_path.open("wb") as out_handle, stderr_path.open("wb") as err_handle:
                 proc = subprocess.Popen(
-                    [str(self.exe), str(spro_path)], cwd=str(workdir),
-                    stdin=subprocess.DEVNULL, stdout=out_handle, stderr=err_handle,
+                    [str(self.exe), str(spro_path)],
+                    cwd=str(workdir),
+                    stdin=subprocess.DEVNULL,
+                    stdout=out_handle,
+                    stderr=err_handle,
                     creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
                 )
+            job_guard = KillOnCloseJob()
+            if not job_guard.assign(proc):
+                raise SimericsMeshError("could not bind SimericsMP+ GUI to a kill-on-close Windows Job Object")
             # Phase 1: wait for the project window (not the initial splash).
             title = ""
             while time.monotonic() < deadline:
@@ -206,14 +215,24 @@ class GuiMeshBuilder:
                 raise SimericsMeshError("timed out waiting for GUI-built SGrd and rewritten include-SPRO")
             sgrd_path = contained_path(workdir, str(sole_sgrd_include(saved)["name"]))
             return {
-                "gui_pid": proc.pid, "gui_title": title,
+                "gui_pid": proc.pid,
+                "gui_title": title,
                 "duration_ms": int((time.monotonic() - started) * 1000),
-                "before_spro_sha256": before["sha256"], "after_spro_sha256": saved["sha256"],
-                "sgrd": str(sgrd_path), "sgrd_bytes": sgrd_path.stat().st_size,
-                "stdout_log": str(stdout_path), "stderr_log": str(stderr_path),
-                "mesh_state": saved["mesh_state"], "stl_count": before["stl_count"],
-                "note": "First volume mesh built and saved by user-visible SimericsMP+ GUI; SGrd is required for clean CLI runs.",
+                "before_spro_sha256": before["sha256"],
+                "after_spro_sha256": saved["sha256"],
+                "sgrd": str(sgrd_path),
+                "sgrd_bytes": sgrd_path.stat().st_size,
+                "stdout_log": str(stdout_path),
+                "stderr_log": str(stderr_path),
+                "mesh_state": saved["mesh_state"],
+                "stl_count": before["stl_count"],
+                "note": (
+                    "First volume mesh built and saved by user-visible SimericsMP+ GUI; "
+                    "SGrd is required for clean CLI runs."
+                ),
             }
         finally:
             if proc is not None:
                 self._close(proc, hwnd)
+            if job_guard is not None:
+                job_guard.close()

@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.2
 <#
 Interactive Windows Terminal worker for CFturbo.
 
@@ -112,7 +112,12 @@ function Write-Heartbeat([switch]$Force) {
 
 function Get-SafeName($Payload, [string]$Key, [string[]]$Suffixes) {
     $value = [string]$Payload[$Key]
-    if ([string]::IsNullOrWhiteSpace($value) -or [IO.Path]::GetFileName($value) -ne $value) {
+    $reserved = @('CON','PRN','AUX','NUL','COM1','COM2','COM3','COM4','COM5','COM6','COM7','COM8','COM9',
+                  'LPT1','LPT2','LPT3','LPT4','LPT5','LPT6','LPT7','LPT8','LPT9')
+    $stem = [IO.Path]::GetFileNameWithoutExtension($value).ToUpperInvariant()
+    if ([string]::IsNullOrWhiteSpace($value) -or [IO.Path]::GetFileName($value) -ne $value -or
+        $value.Contains(':') -or $value.EndsWith('.') -or $value.EndsWith(' ') -or
+        $value.IndexOfAny([char[]]'<>"|?*') -ge 0 -or $stem -in $reserved) {
         throw "$Key must be a plain filename"
     }
     $ok = $false
@@ -152,6 +157,16 @@ function Invoke-CFturboRequest($Request) {
             throw 'working_dir is outside the MCP job directories'
         }
         if (-not [IO.Directory]::Exists($workdir)) { throw "working_dir does not exist: $workdir" }
+        # Reject junctions/symlinks below the job root so lexical containment
+        # cannot be redirected to a directory outside $jobsRoot.
+        $cursor = [IO.DirectoryInfo]::new($workdir)
+        while ($null -ne $cursor -and $cursor.FullName.StartsWith($jobsRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            if (($cursor.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw 'working_dir must not traverse a junction or symlink'
+            }
+            if ($cursor.FullName.Equals($jobsRoot, [StringComparison]::OrdinalIgnoreCase)) { break }
+            $cursor = $cursor.Parent
+        }
         $logFile = Get-SafeName $p 'log_file' @('.log')
         $args = [Collections.Generic.List[string]]::new()
         [void]$args.Add('-batch')

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any
 
 # API id -> (expression, multiplicative conversion to the expression's unit)
 OPERATING_POINT = {
@@ -24,7 +23,7 @@ def apply_expression_updates(text: str, updates: dict[str, float]) -> tuple[str,
             raise ValueError(f"operating-point expression could not be located exactly once: {expression}")
         match = matches[0]
         replacement = f"{match.group(1)}{format(float(value), '.15g')}"
-        text = text[:match.start()] + replacement + text[match.end():]
+        text = text[: match.start()] + replacement + text[match.end() :]
         changed += 1
     return text, changed
 

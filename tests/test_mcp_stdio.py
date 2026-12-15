@@ -18,8 +18,14 @@ class Rpc:
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
         self.process = subprocess.Popen(
             [sys.executable, "-m", "cfturbo_mcp", "serve", "--stdio", "--state-dir", str(state_dir)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, encoding="utf-8", errors="replace", env=env, bufsize=1,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            bufsize=1,
         )
         self.next_id = 0
 
@@ -55,23 +61,36 @@ class Rpc:
 def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
     rpc = Rpc(tmp_path / "state")
     try:
-        init = rpc.call("initialize", {
-            "protocolVersion": "2025-06-18", "capabilities": {},
-            "clientInfo": {"name": "pytest", "version": "1"},
-        })
+        init = rpc.call(
+            "initialize",
+            {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "pytest", "version": "1"},
+            },
+        )
         assert init["result"]["serverInfo"]["name"] == "cfturbo-mcp"
         rpc.send("notifications/initialized", {}, notification=True)
 
         tools = rpc.call("tools/list", {})
         by_name = {tool["name"]: tool for tool in tools["result"]["tools"]}
         assert set(by_name) == {
-            "env_preflight", "job_get", "job_cancel",
-            "cft_parameters", "cft_apply_updates", "cft_export_simerics",
-            "sim_inspect_case", "sim_mesh", "sim_run", "sim_get_results",
-            "sim_set_operating_point", "sim_analyze",
+            "env_preflight",
+            "job_get",
+            "job_cancel",
+            "cft_parameters",
+            "cft_apply_updates",
+            "cft_export_simerics",
+            "sim_inspect_case",
+            "sim_mesh",
+            "sim_run",
+            "sim_get_results",
+            "sim_set_operating_point",
+            "sim_analyze",
             "pump_curve_run",
             "sim_continue",
-            "sim_prepare_case", "sim_set_solver",
+            "sim_prepare_case",
+            "sim_set_solver",
             "pump_npsh_run",
         }
         assert "capability flags" in by_name["env_preflight"]["description"]
@@ -91,7 +110,9 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
         parameters = rpc.call("tools/call", {"name": "cft_parameters", "arguments": {}})
         param_payload = json.loads(parameters["result"]["content"][0]["text"])
         assert {item["id"] for item in param_payload["parameters"]} == {
-            "design.flow_rate_m3s", "design.flow_rate_m3h", "design.head_m",
+            "design.flow_rate_m3s",
+            "design.flow_rate_m3h",
+            "design.head_m",
         }
 
         # A syntactically valid but unknown id must become a visible tool error.
@@ -103,3 +124,33 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
     # The SDK reports the expected ToolError on stderr; stdout stayed pure JSON-RPC.
     assert "Traceback" not in stderr
     assert "JOB_NOT_FOUND" in stderr
+
+
+def test_mcp_starts_in_diagnostics_only_mode_for_unusable_state_dir(tmp_path):
+    state_file = tmp_path / "occupied"
+    state_file.write_text("not a directory", encoding="utf-8")
+    rpc = Rpc(state_file)
+    try:
+        init = rpc.call(
+            "initialize",
+            {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "pytest", "version": "1"},
+            },
+        )
+        assert init["result"]["serverInfo"]["name"] == "cfturbo-mcp"
+        rpc.send("notifications/initialized", {}, notification=True)
+        tools = rpc.call("tools/list", {})
+        assert [tool["name"] for tool in tools["result"]["tools"]] == ["env_preflight"]
+        called = rpc.call("tools/call", {"name": "env_preflight", "arguments": {}})
+        assert not called["result"].get("isError")
+        payload = json.loads(called["result"]["content"][0]["text"])
+        assert payload["overall"] == "blocked"
+        checks = {item["id"]: item["status"] for item in payload["checks"]}
+        assert checks["runtime.bootstrap"] == "error"
+        assert checks["state_dir"] == "error"
+        assert payload["capabilities"]["simerics.run"] is False
+    finally:
+        stderr = rpc.close()
+    assert "Traceback" not in stderr

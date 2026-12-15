@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
 from cfturbo_mcp.adapters.windows.terminal_broker import (
-    TerminalBroker, read_json, utc_iso, write_json_atomic,
+    TerminalBroker,
+    read_json,
+    utc_iso,
+    write_json_atomic,
 )
-from cfturbo_mcp.domain.errors import JobCancelled, TerminalUnavailableError
+from cfturbo_mcp.domain.errors import JobCancelled, TerminalRequestError, TerminalUnavailableError
 
 
 def test_missing_and_stale_worker_are_not_ready(tmp_path):
@@ -17,7 +21,9 @@ def test_missing_and_stale_worker_are_not_ready(tmp_path):
     write_json_atomic(broker.worker_file, {"state": "idle", "pid": 1, "worker_id": "old", "updated_at": utc_iso()})
     assert broker.health().status == "ready"
     time.sleep(0.01)
-    write_json_atomic(broker.worker_file, {"state": "idle", "pid": 1, "worker_id": "old", "updated_at": "2000-01-01T00:00:00+00:00"})
+    write_json_atomic(
+        broker.worker_file, {"state": "idle", "pid": 1, "worker_id": "old", "updated_at": "2000-01-01T00:00:00+00:00"}
+    )
     assert broker.health().status == "stale"
     with pytest.raises(TerminalUnavailableError):
         broker.execute("cfturbo.batch_update", {}, timeout_s=1)
@@ -35,10 +41,17 @@ def test_spool_request_receives_typed_receipt(tmp_path):
             if requests:
                 req = read_json(requests[0])
                 seen.append(req)
-                write_json_atomic(broker.responses_dir / f"{req['request_id']}.json", {
-                    "schema_version": 1, "request_id": req["request_id"], "kind": req["kind"],
-                    "status": "process_returned", "returncode": -1073741510, "duration_ms": 2500,
-                })
+                write_json_atomic(
+                    broker.responses_dir / f"{req['request_id']}.json",
+                    {
+                        "schema_version": 1,
+                        "request_id": req["request_id"],
+                        "kind": req["kind"],
+                        "status": "process_returned",
+                        "returncode": -1073741510,
+                        "duration_ms": 2500,
+                    },
+                )
                 requests[0].unlink()
                 return
             time.sleep(0.01)
@@ -53,7 +66,7 @@ def test_spool_request_receives_typed_receipt(tmp_path):
     assert receipt["status"] == "process_returned"
     assert receipt["returncode"] == -1073741510
     assert len(seen) == 1 and seen[0]["payload"]["timeout_s"] == 5.0
-    with pytest.raises(Exception):
+    with pytest.raises(TerminalRequestError):
         broker.execute("not.allowed", {}, timeout_s=1)
 
 
@@ -68,8 +81,13 @@ def test_on_demand_mode_exposes_manual_one_shot_command_without_worker(tmp_path)
     assert broker.worker_file.exists() is False
     command = health.manual_command
     assert command is not None
+    assert command.startswith("pwsh -NoProfile -File ")
     assert str(script) in command and str(exe) in command and str(tmp_path) in command
     assert "-Once" in command and "-ExitHost" in command
+    worker_source = (Path(__file__).resolve().parents[1] / "scripts" / "terminal_worker.ps1").read_text(
+        encoding="utf-8"
+    )
+    assert "#requires -Version 7.2" in worker_source
 
 
 def test_claimed_request_cancellation_waits_for_cancelled_receipt(tmp_path):
@@ -78,9 +96,15 @@ def test_claimed_request_cancellation_waits_for_cancelled_receipt(tmp_path):
     work.mkdir()
     processing = broker.root / "processing"
     processing.mkdir()
-    write_json_atomic(broker.worker_file, {
-        "state": "idle", "pid": 42, "worker_id": "fake", "updated_at": utc_iso(),
-    })
+    write_json_atomic(
+        broker.worker_file,
+        {
+            "state": "idle",
+            "pid": 42,
+            "worker_id": "fake",
+            "updated_at": utc_iso(),
+        },
+    )
     claimed = threading.Event()
 
     def fake_worker():
@@ -96,10 +120,16 @@ def test_claimed_request_cancellation_waits_for_cancelled_receipt(tmp_path):
                 until = time.time() + 5
                 while time.time() < until and not cancel_file.exists():
                     time.sleep(0.01)
-                write_json_atomic(broker.responses_dir / f"{req['request_id']}.json", {
-                    "schema_version": 1, "request_id": req["request_id"],
-                    "kind": req["kind"], "status": "cancelled", "error": "cancelled fake process",
-                })
+                write_json_atomic(
+                    broker.responses_dir / f"{req['request_id']}.json",
+                    {
+                        "schema_version": 1,
+                        "request_id": req["request_id"],
+                        "kind": req["kind"],
+                        "status": "cancelled",
+                        "error": "cancelled fake process",
+                    },
+                )
                 claim.unlink(missing_ok=True)
                 return
             time.sleep(0.01)
@@ -109,10 +139,40 @@ def test_claimed_request_cancellation_waits_for_cancelled_receipt(tmp_path):
     try:
         with pytest.raises(JobCancelled, match="cancelled"):
             broker.execute(
-                "cfturbo.batch_update", {"working_dir": str(work)}, timeout_s=10,
+                "cfturbo.batch_update",
+                {"working_dir": str(work)},
+                timeout_s=10,
                 should_cancel=claimed.is_set,
             )
     finally:
         thread.join(timeout=2)
     assert claimed.is_set()
     assert list(broker.requests_dir.glob("req_*.json")) == []
+
+
+def test_unexpected_wait_error_cancels_and_removes_pending_request(tmp_path):
+    broker = TerminalBroker(tmp_path)
+    work = tmp_path / "work"
+    work.mkdir()
+    write_json_atomic(
+        broker.worker_file,
+        {"state": "idle", "pid": 42, "worker_id": "fake", "updated_at": utc_iso()},
+    )
+
+    calls = [0]
+
+    def broken_cancel_probe():
+        calls[0] += 1
+        if calls[0] >= 2:
+            raise RuntimeError("database temporarily unavailable")
+        return False
+
+    with pytest.raises(RuntimeError, match="database temporarily"):
+        broker.execute(
+            "cfturbo.batch_update",
+            {"working_dir": str(work)},
+            timeout_s=5,
+            should_cancel=broken_cancel_probe,
+        )
+    assert list(broker.requests_dir.glob("req_*.json")) == []
+    assert list(work.glob("req_*.cancel"))

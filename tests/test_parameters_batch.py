@@ -30,7 +30,9 @@ def test_convert_flow_and_reject_alias_conflict_and_unknown():
 def test_render_batch_uses_internal_units_and_parses_returned_values(tmp_path):
     canonical, _ = canonicalize_updates({"design.flow_rate_m3h": 540.0, "design.head_m": 162.5})
     text = render_update_batch(
-        input_file="input.cft", output_file="updated.cft", updates_internal=canonical,
+        input_file="input.cft",
+        output_file="updated.cft",
+        updates_internal=canonical,
         version="2026.2",
     )
     root = ET.fromstring(text)
@@ -46,9 +48,7 @@ def test_render_batch_uses_internal_units_and_parses_returned_values(tmp_path):
     source.write_text('<CFturboFile Version="2026.2.0.0"><CFturboProject/></CFturboFile>', encoding="utf-8")
     assert read_version(source) == "2026.2"
 
-    result_text = text.replace(
-        "<Updates>", '<Updates><DoneState>ignored</DoneState>', 1
-    ).replace(
+    result_text = text.replace("<Updates>", "<Updates><DoneState>ignored</DoneState>", 1).replace(
         "</BatchAction>", '<State Type="Enum">success</State></BatchAction>', 1
     )
     result_path = tmp_path / "input.cft-res"

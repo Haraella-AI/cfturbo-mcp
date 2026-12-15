@@ -5,14 +5,24 @@ from __future__ import annotations
 import re
 import subprocess
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
-from cfturbo_mcp.adapters.simerics.case import inspect_spro
+from cfturbo_mcp.adapters.simerics.case import (
+    inspect_spro,
+    refresh_mesh_manifest_spro_hash,
+    verify_mesh_binding,
+)
+from cfturbo_mcp.adapters.windows.processes import KillOnCloseJob
 from cfturbo_mcp.domain.errors import JobCancelled, SimericsRunError
 
 
-def configure_iterations(spro_path: Path, iterations: int, save_result_interval: int | None = None) -> dict[str, int]:
+def configure_iterations(
+    spro_path: Path,
+    iterations: int,
+    save_result_interval: int | None = None,
+) -> dict[str, int | None]:
     """Change only explicitly requested controls; never infer save frequency from iterations."""
     if not 1 <= iterations <= 100000:
         raise SimericsRunError("iterations must be between 1 and 100000")
@@ -32,9 +42,10 @@ def configure_iterations(spro_path: Path, iterations: int, save_result_interval:
         )
         if count != 1:
             raise SimericsRunError("could not locate save_result_interval in the share module")
-    updated = text[:tag.start()] + changed_tag + text[tag.end():]
+    updated = text[: tag.start()] + changed_tag + text[tag.end() :]
+    actual_match = re.search(r'\bsave_result_interval\s*="(\d+)"', changed_tag)
+    actual = int(actual_match.group(1)) if actual_match else None
     spro_path.write_text(updated, encoding="utf-8", newline="\n")
-    actual = int(re.search(r'\bsave_result_interval\s*=\s*"(\d+)"', changed_tag).group(1))
     return {"requested_iterations": iterations, "save_result_interval": actual}
 
 
@@ -43,8 +54,13 @@ class SimericsRunner:
         self.exe = simerics_exe
 
     def run(
-        self, spro_path: Path, *, iterations: int, timeout_s: float,
-        stdout_path: Path, stderr_path: Path,
+        self,
+        spro_path: Path,
+        *,
+        iterations: int,
+        timeout_s: float,
+        stdout_path: Path,
+        stderr_path: Path,
         save_result_interval: int | None = None,
         on_tick: Callable[[float], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
@@ -57,65 +73,98 @@ class SimericsRunner:
             raise SimericsRunError(
                 f"case is not a GUI-saved mesh-ready SPRO (state={case['mesh_state']}); run sim_mesh first"
             )
+        try:
+            verify_mesh_binding(spro_path, case)
+        except ValueError as exc:
+            raise SimericsRunError(f"mesh binding check failed: {exc}") from exc
         workdir = spro_path.parent
         controls = configure_iterations(spro_path, iterations, save_result_interval)
+        refresh_mesh_manifest_spro_hash(spro_path)
         started = time.monotonic()
         with stdout_path.open("wb") as out_handle, stderr_path.open("wb") as err_handle:
             # Normal solve targets the SPRO.  A continuation targets the saved
             # .sres result; Simerics reads the same-stem SPRO alongside it.
             run_argument = restart_from.name if restart_from is not None else spro_path.name
             proc = subprocess.Popen(
-                [str(self.exe), "-run", run_argument], cwd=str(workdir),
-                stdin=subprocess.DEVNULL, stdout=out_handle, stderr=err_handle,
+                [str(self.exe), "-run", run_argument],
+                cwd=str(workdir),
+                stdin=subprocess.DEVNULL,
+                stdout=out_handle,
+                stderr=err_handle,
                 creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP,
             )
-            if on_start is not None:
-                try:
-                    on_start(proc.pid)
-                except Exception:
-                    _kill_process_tree(proc)
-                    try:
-                        proc.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        pass
-                    raise
-            last_tick = 0.0
-            timed_out = False
-            cancelled = False
-            while proc.poll() is None:
-                elapsed = time.monotonic() - started
-                if should_cancel is not None and should_cancel():
-                    cancelled = True
-                    _kill_process_tree(proc)
-                    break
-                if elapsed > timeout_s:
-                    timed_out = True
-                    _kill_process_tree(proc)
-                    break
-                if on_tick is not None and elapsed - last_tick >= 2.0:
-                    try:
-                        on_tick(elapsed)
-                    except Exception:
-                        pass
-                    last_tick = elapsed
-                time.sleep(0.25)
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
+            job_guard = KillOnCloseJob()
+            if not job_guard.assign(proc):
                 _kill_process_tree(proc)
                 try:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     pass
+                raise SimericsRunError("could not bind SimericsMP+ to a kill-on-close Windows Job Object")
+            try:
+                if on_start is not None:
+                    try:
+                        on_start(proc.pid)
+                    except Exception:
+                        _kill_process_tree(proc)
+                        try:
+                            proc.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            pass
+                        raise
+                last_tick = 0.0
+                timed_out = False
+                cancelled = False
+                while proc.poll() is None:
+                    elapsed = time.monotonic() - started
+                    if should_cancel is not None and should_cancel():
+                        cancelled = True
+                        _kill_process_tree(proc)
+                        break
+                    if elapsed > timeout_s:
+                        timed_out = True
+                        _kill_process_tree(proc)
+                        break
+                    if on_tick is not None and elapsed - last_tick >= 2.0:
+                        try:
+                            on_tick(elapsed)
+                        except Exception:
+                            pass
+                        last_tick = elapsed
+                    time.sleep(0.25)
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    _kill_process_tree(proc)
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+            except BaseException:
+                # A callback/database failure must never release the shared
+                # resource lock while its solver keeps running.
+                if proc.poll() is None:
+                    _kill_process_tree(proc)
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+                raise
+            finally:
+                job_guard.close()
         duration_ms = int((time.monotonic() - started) * 1000)
         if cancelled:
             raise JobCancelled(f"SimericsMP+ run cancelled after {duration_ms / 1000:.0f}s")
         if timed_out:
             raise SimericsRunError(f"SimericsMP+ exceeded its {timeout_s:.0f}s wall-time limit and was killed")
         return {
-            "solver_pid": proc.pid, "returncode_diagnostic_only": proc.returncode,
-            "duration_ms": duration_ms, "timed_out": False,
-            "stdout_log": str(stdout_path), "stderr_log": str(stderr_path), **controls,
+            "solver_pid": proc.pid,
+            "returncode_diagnostic_only": proc.returncode,
+            "duration_ms": duration_ms,
+            "timed_out": False,
+            "stdout_log": str(stdout_path),
+            "stderr_log": str(stderr_path),
+            **controls,
         }
 
 
@@ -125,8 +174,12 @@ def _kill_process_tree(proc: subprocess.Popen[bytes]) -> None:
         try:
             subprocess.run(
                 ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                timeout=15, creationflags=subprocess.CREATE_NO_WINDOW, check=False,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                check=False,
             )
         except (OSError, subprocess.TimeoutExpired):
             pass

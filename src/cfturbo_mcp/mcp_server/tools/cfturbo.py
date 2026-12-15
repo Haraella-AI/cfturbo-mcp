@@ -29,19 +29,31 @@ def _submitted(job: JobRecord, runtime: Runtime) -> dict[str, Any]:
 def register_cfturbo_tools(server: MCPServer, runtime: Runtime) -> None:
     @server.tool(
         name="cft_parameters",
-        description="List the unit-explicit CFturbo design parameters accepted by cft_apply_updates for this server version.",
+        description=(
+            "List the unit-explicit CFturbo design parameters accepted by cft_apply_updates for this server version."
+        ),
     )
     def cft_parameters() -> dict[str, Any]:
         return runtime.cfturbo.parameters()
 
     @server.tool(
         name="cft_apply_updates",
-        description="Submit a CFturbo batch update of design-point parameters. Copies the source project into an isolated job and returns a job_id plus terminal_command immediately. Open Windows Terminal and run terminal_command to execute the one-shot worker; the window closes after the job. Validates realized values in .cft-res.",
+        description=(
+            "Submit a CFturbo batch update of design-point parameters. Pins the source project's "
+            "hash, copies it into an isolated job and returns a job_id plus terminal_command "
+            "immediately. Open Windows Terminal and run terminal_command to execute the one-shot "
+            "worker; the window closes after the job. Validates realized values in .cft-res."
+        ),
     )
     def cft_apply_updates(
         source_cft: Annotated[str, Field(description="Absolute path to an existing CFturbo .cft project")],
-        updates: Annotated[dict[str, float], Field(description="Map of semantic parameter ids from cft_parameters to values in each id's declared unit")],
-        timeout_s: Annotated[int, Field(ge=5, le=900, description="Maximum wall time for the CFturbo batch process")] = 120,
+        updates: Annotated[
+            dict[str, float],
+            Field(description="Map of semantic parameter ids from cft_parameters to values in each id's declared unit"),
+        ],
+        timeout_s: Annotated[
+            int, Field(ge=5, le=900, description="Maximum wall time for the CFturbo batch process")
+        ] = 120,
     ) -> dict[str, Any]:
         try:
             job = runtime.cfturbo.submit_update(source_cft, updates, timeout_s=timeout_s)
@@ -51,11 +63,17 @@ def register_cfturbo_tools(server: MCPServer, runtime: Runtime) -> None:
 
     @server.tool(
         name="cft_export_simerics",
-        description="Submit a CFturbo Simerics export and return a job_id plus terminal_command immediately. Run terminal_command in a manually opened Windows Terminal; the one-shot worker exits after the job. Validates the completion log and generated .spro/.sdsp/STL files.",
+        description=(
+            "Submit a CFturbo Simerics export and return a job_id plus terminal_command immediately. "
+            "Run terminal_command in a manually opened Windows Terminal; the one-shot worker exits "
+            "after the job. Validates the pinned source, completion log and generated .spro/.sdsp/STL files."
+        ),
     )
     def cft_export_simerics(
         source_cft: Annotated[str, Field(description="Absolute path to an existing CFturbo .cft project to export")],
-        timeout_s: Annotated[int, Field(ge=5, le=900, description="Maximum wall time for the CFturbo export process")] = 240,
+        timeout_s: Annotated[
+            int, Field(ge=5, le=900, description="Maximum wall time for the CFturbo export process")
+        ] = 240,
     ) -> dict[str, Any]:
         try:
             job = runtime.cfturbo.submit_export(source_cft, timeout_s=timeout_s)

@@ -8,22 +8,24 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-from cfturbo_mcp.adapters.cfturbo.batch import (
-    parse_project_values, parse_result, read_version, render_update_batch,
-)
-from cfturbo_mcp.adapters.simerics.case import inspect_spro
-from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
-from cfturbo_mcp.adapters.windows.terminal_broker import TerminalBroker
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.domain.errors import (
-    ParameterError, SourceProjectError, WorkflowValidationError,
+    ParameterError,
+    SourceProjectError,
+    WorkflowValidationError,
 )
 from cfturbo_mcp.domain.jobs import JobRecord
 from cfturbo_mcp.domain.parameters import (
-    PARAMETERS, canonicalize_updates, realize_requested,
+    PARAMETERS,
+    canonicalize_updates,
+    realize_requested,
 )
-from cfturbo_mcp.jobs.launcher import JobLauncher
 from cfturbo_mcp.jobs.service import JobService
+from cfturbo_mcp.ports.cfturbo import CfturboCodecPort
+from cfturbo_mcp.ports.desktop import TerminalPort
+from cfturbo_mcp.ports.jobs import JobSubmitterPort
+from cfturbo_mcp.ports.simerics import SimericsPlatformPort
+from cfturbo_mcp.ports.storage import ArtifactStorePort
 
 
 def _source_path(value: str) -> Path:
@@ -39,14 +41,22 @@ def _source_path(value: str) -> Path:
 
 class CfturboDesignService:
     def __init__(
-        self, config: ServerConfig, jobs: JobService, artifacts: ArtifactStore,
-        terminal: TerminalBroker, launcher: JobLauncher,
+        self,
+        config: ServerConfig,
+        jobs: JobService,
+        artifacts: ArtifactStorePort,
+        terminal: TerminalPort,
+        launcher: JobSubmitterPort,
+        codec: CfturboCodecPort,
+        platform: SimericsPlatformPort,
     ) -> None:
         self.config = config
         self.jobs = jobs
         self.artifacts = artifacts
         self.terminal = terminal
         self.launcher = launcher
+        self.codec = codec
+        self.platform = platform
 
     def parameters(self) -> dict[str, Any]:
         return {
@@ -63,13 +73,21 @@ class CfturboDesignService:
             canonicalize_updates(updates)
         except (TypeError, ValueError) as exc:
             raise ParameterError(str(exc)) from exc
-        payload = {"source_cft": str(source), "updates": {k: float(v) for k, v in updates.items()},
-                   "timeout_s": int(timeout_s)}
+        payload = {
+            "source_cft": str(source),
+            "updates": {k: float(v) for k, v in updates.items()},
+            "timeout_s": int(timeout_s),
+            "source_cft_sha256": self.platform.sha256_file(source),
+        }
         return self.launcher.submit("cft_apply_updates", "cfturbo", payload)
 
     def submit_export(self, source_cft: str, *, timeout_s: int = 240) -> JobRecord:
         source = _source_path(source_cft)
-        payload = {"source_cft": str(source), "timeout_s": int(timeout_s)}
+        payload = {
+            "source_cft": str(source),
+            "timeout_s": int(timeout_s),
+            "source_cft_sha256": self.platform.sha256_file(source),
+        }
         return self.launcher.submit("cft_export_simerics", "cfturbo", payload)
 
     def _work_dir(self, job_id: str) -> Path:
@@ -90,23 +108,34 @@ class CfturboDesignService:
         work = self._work_dir(job_id)
         input_copy = work / "input.cft"
         shutil.copyfile(source, input_copy)
-        version = read_version(input_copy)
+        expected_source = payload.get("source_cft_sha256")
+        if expected_source is not None and self.platform.sha256_file(input_copy) != expected_source:
+            raise WorkflowValidationError("source .cft changed after this job was submitted")
+        version = self.codec.read_version(input_copy)
         output_name = "updated.cft"
-        batch_text = render_update_batch(
-            input_file="input.cft", output_file=output_name,
-            updates_internal=canonical, version=version,
+        batch_text = self.codec.render_update_batch(
+            input_file="input.cft",
+            output_file=output_name,
+            updates_internal=canonical,
+            version=version,
         )
         (work / "update.cft-batch").write_text(batch_text, encoding="utf-8", newline="\n")
-        source_artifact = self.artifacts.put_file(source, "input.source.cft")
+        source_artifact = self.artifacts.put_file(input_copy, "input.source.cft")
         self.job_store().attach_artifact(job_id, source_artifact)
-        self.job_store().update_job(job_id, stage="dispatching_cfturbo", progress=0.1,
-                                    progress_message="Waiting for interactive Windows Terminal worker",
-                                    next_poll_ms=1000)
+        self.job_store().update_job(
+            job_id,
+            stage="dispatching_cfturbo",
+            progress=0.1,
+            progress_message="Waiting for interactive Windows Terminal worker",
+            next_poll_ms=1000,
+        )
         response = self.terminal.execute(
             "cfturbo.batch_update",
             {
-                "working_dir": str(work), "batch_file": "update.cft-batch",
-                "log_file": "cf-turbo-cli.log", "stdout_file": "cf-turbo.stdout.log",
+                "working_dir": str(work),
+                "batch_file": "update.cft-batch",
+                "log_file": "cf-turbo-cli.log",
+                "stdout_file": "cf-turbo.stdout.log",
                 "stderr_file": "cf-turbo.stderr.log",
             },
             timeout_s=timeout_s,
@@ -114,23 +143,30 @@ class CfturboDesignService:
         )
         if response.get("status") == "timeout":
             raise WorkflowValidationError(str(response.get("error") or "CFturbo update timed out"))
-        self.job_store().update_job(job_id, stage="validating_result", progress=0.75,
-                                    progress_message="Parsing .cft-res and validating artifacts")
+        self.job_store().update_job(
+            job_id,
+            stage="validating_result",
+            progress=0.75,
+            progress_message="Parsing .cft-res and validating artifacts",
+        )
         result_file = work / "input.cft-res"
         output_file = work / output_name
         if not result_file.is_file():
             raise WorkflowValidationError("CFturbo did not produce the expected .cft-res file")
         try:
-            parsed = parse_result(result_file)
+            parsed = self.codec.parse_result(result_file)
         except Exception as exc:
             raise WorkflowValidationError(f"cannot parse .cft-res: {exc}") from exc
         if parsed["state"] != "success":
             raise WorkflowValidationError(f"CFturbo Save action state is {parsed['state']!r}, not 'success'")
         if not output_file.is_file() or output_file.stat().st_size == 0:
             raise WorkflowValidationError("CFturbo did not write a non-empty updated .cft file")
-        realized_internal = dict(parsed["values"])  # tag -> internal value
+        raw_values = parsed.get("values")
+        if not isinstance(raw_values, dict):
+            raise WorkflowValidationError("CFturbo .cft-res has no realized-value mapping")
+        realized_internal = {str(key): float(value) for key, value in raw_values.items()}
         try:
-            project = parse_project_values(output_file)
+            project = self.codec.parse_project_values(output_file)
         except ValueError as exc:
             raise WorkflowValidationError(f"cannot parse saved CFturbo project: {exc}") from exc
         project_version = str(project.get("version") or "")
@@ -143,7 +179,10 @@ class CfturboDesignService:
         for tag, expected_value in realized_internal.items():
             actual_value = project_values.get(tag)
             if actual_value is None or not math.isclose(
-                float(actual_value), float(expected_value), rel_tol=1e-9, abs_tol=1e-12,
+                float(actual_value),
+                float(expected_value),
+                rel_tol=1e-9,
+                abs_tol=1e-12,
             ):
                 raise WorkflowValidationError(
                     f"saved project value for {tag} ({actual_value!r}) does not match "
@@ -188,16 +227,25 @@ class CfturboDesignService:
         work = self._work_dir(job_id)
         input_copy = work / "input.cft"
         shutil.copyfile(source, input_copy)
-        source_artifact = self.artifacts.put_file(source, "input.source.cft")
+        expected_source = job.payload.get("source_cft_sha256")
+        if expected_source is not None and self.platform.sha256_file(input_copy) != expected_source:
+            raise WorkflowValidationError("source .cft changed after this export was submitted")
+        source_artifact = self.artifacts.put_file(input_copy, "input.source.cft")
         self.job_store().attach_artifact(job_id, source_artifact)
-        self.job_store().update_job(job_id, stage="dispatching_cfturbo", progress=0.05,
-                                    progress_message="Waiting for interactive Windows Terminal worker",
-                                    next_poll_ms=1000)
+        self.job_store().update_job(
+            job_id,
+            stage="dispatching_cfturbo",
+            progress=0.05,
+            progress_message="Waiting for interactive Windows Terminal worker",
+            next_poll_ms=1000,
+        )
         response = self.terminal.execute(
             "cfturbo.export",
             {
-                "working_dir": str(work), "project_file": "input.cft",
-                "log_file": "cf-turbo-export-cli.log", "stdout_file": "cf-turbo-export.stdout.log",
+                "working_dir": str(work),
+                "project_file": "input.cft",
+                "log_file": "cf-turbo-export-cli.log",
+                "stdout_file": "cf-turbo-export.stdout.log",
                 "stderr_file": "cf-turbo-export.stderr.log",
             },
             timeout_s=timeout_s,
@@ -205,8 +253,12 @@ class CfturboDesignService:
         )
         if response.get("status") == "timeout":
             raise WorkflowValidationError(str(response.get("error") or "CFturbo export timed out"))
-        self.job_store().update_job(job_id, stage="validating_export", progress=0.85,
-                                    progress_message="Checking export success marker and generated files")
+        self.job_store().update_job(
+            job_id,
+            stage="validating_export",
+            progress=0.85,
+            progress_message="Checking export success marker and generated files",
+        )
         spro = work / "input.spro"
         sdsp = work / "input.sdsp"
         stl_files = sorted(work.glob("input_*.stl"))
@@ -231,7 +283,7 @@ class CfturboDesignService:
         if any(stl.stat().st_size == 0 for stl in stl_files):
             raise WorkflowValidationError("CFturbo export contains an empty STL file")
         try:
-            exported = inspect_spro(spro)
+            exported = self.platform.inspect_spro(spro)
         except ValueError as exc:
             raise WorkflowValidationError(f"exported .spro cannot be inspected: {exc}") from exc
         if (
@@ -240,11 +292,8 @@ class CfturboDesignService:
             or exported["invalid_references"]
             or exported["stl_count"] < 1
         ):
-            raise WorkflowValidationError(
-                "exported .spro is not a complete fresh GUI-mesh-ready export"
-            )
-        artifacts = [self.artifacts.put_file(spro, "simerics.spro"),
-                     self.artifacts.put_file(sdsp, "simerics.sdsp")]
+            raise WorkflowValidationError("exported .spro is not a complete fresh GUI-mesh-ready export")
+        artifacts = [self.artifacts.put_file(spro, "simerics.spro"), self.artifacts.put_file(sdsp, "simerics.sdsp")]
         for index, stl in enumerate(stl_files, 1):
             artifacts.append(self.artifacts.put_file(stl, f"simerics.stl.{index:02d}"))
         for artifact in artifacts:

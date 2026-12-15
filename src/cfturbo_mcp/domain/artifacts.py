@@ -21,5 +21,6 @@ class ArtifactRef(BaseModel):
     media_type: str | None = None
     original_name: str | None = None
 
+
 def is_sha256(value: str) -> bool:
     return bool(re.fullmatch(SHA256_PATTERN, value))

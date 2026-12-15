@@ -14,19 +14,30 @@ from pathlib import Path
 from typing import Any
 
 METRIC_COLUMNS = {
-    "H_m": "userdef.H", "eff_tt": "userdef.Eff_tt", "torque_Nm": "userdef.Torque2",
-    "power_W": "userdef.PC2", "q_m3s": "userdef.v", "m_outlet_kg_s": "userdef.m",
-    "mass_imbalance_1": "userdef.mImbalance1", "mass_imbalance_2": "userdef.mImbalance2",
-    "mass_imbalance_3": "userdef.mImbalance3", "DPtt_Pa": "userdef.DPtt",
+    "H_m": "userdef.H",
+    "eff_tt": "userdef.Eff_tt",
+    "torque_Nm": "userdef.Torque2",
+    "power_W": "userdef.PC2",
+    "q_m3s": "userdef.v",
+    "m_outlet_kg_s": "userdef.m",
+    "mass_imbalance_1": "userdef.mImbalance1",
+    "mass_imbalance_2": "userdef.mImbalance2",
+    "mass_imbalance_3": "userdef.mImbalance3",
+    "DPtt_Pa": "userdef.DPtt",
 }
 RESIDUAL_KEYS = {
-    "Flow:V": "res_flow_v", "Flow:P": "res_flow_p", "Turbulence:tke": "res_tke",
-    "Turbulence:ted": "res_ted", "Cavitation:Fvap": "res_fvap",
+    "Flow:V": "res_flow_v",
+    "Flow:P": "res_flow_p",
+    "Turbulence:tke": "res_tke",
+    "Turbulence:ted": "res_ted",
+    "Cavitation:Fvap": "res_fvap",
 }
 MASS_IMBALANCE_KEYS = ("mass_imbalance_1", "mass_imbalance_2", "mass_imbalance_3")
 STABILITY_COLUMNS = {
-    "H_m": "userdef.H", "eff_tt": "userdef.Eff_tt",
-    "torque_Nm": "userdef.Torque2", "power_W": "userdef.PC2",
+    "H_m": "userdef.H",
+    "eff_tt": "userdef.Eff_tt",
+    "torque_Nm": "userdef.Torque2",
+    "power_W": "userdef.PC2",
 }
 
 
@@ -59,20 +70,27 @@ def parse_out(path: Path) -> dict[str, Any]:
                     value = _number(m.group(1))
                     if value is not None:
                         residuals_by_iteration[current_iteration][key] = value
-    finished = re.search(r"Steady simulation total time\s+([0-9.]+)\s*sec\s*x\s*([0-9.]+)\s*\(CPU:\s*([0-9.]+)\s*sec\)", text)
+    finished = re.search(
+        r"Steady simulation total time\s+([0-9.]+)\s*sec\s*x\s*([0-9.]+)\s*\(CPU:\s*([0-9.]+)\s*sec\)", text
+    )
     errors = [line.strip() for line in lines if re.search(r"\b(FATAL|ERROR)\b", line)]
     warnings = [line.strip() for line in lines if re.search(r"\bWARNING\b", line)]
     return {
         "solver_banner": version_match.group(1).strip() if version_match else None,
-        "cells": int(cells.group(1)) if cells else None, "faces": int(cells.group(2)) if cells else None,
-        "iterations": iterations, "iteration_count": len(iterations),
-        "first_iteration": iterations[0] if iterations else None, "last_iteration": iterations[-1] if iterations else None,
-        "completed_marker": bool(finished), "wall_seconds_reported": float(finished.group(1)) if finished else None,
+        "cells": int(cells.group(1)) if cells else None,
+        "faces": int(cells.group(2)) if cells else None,
+        "iterations": iterations,
+        "iteration_count": len(iterations),
+        "first_iteration": iterations[0] if iterations else None,
+        "last_iteration": iterations[-1] if iterations else None,
+        "completed_marker": bool(finished),
+        "wall_seconds_reported": float(finished.group(1)) if finished else None,
         "solver_threads_factor": float(finished.group(2)) if finished else None,
         "cpu_seconds_reported": float(finished.group(3)) if finished else None,
         "last_residuals": residuals_by_iteration.get(iterations[-1], {}) if iterations else {},
         "first_residuals": residuals_by_iteration.get(iterations[0], {}) if iterations else {},
-        "errors": errors, "warnings": warnings,
+        "errors": errors,
+        "warnings": warnings,
     }
 
 
@@ -92,11 +110,17 @@ def parse_integrals(path: Path) -> dict[str, Any]:
     return {"columns": len(header), "data_rows": len(parsed_rows), "last": last_metrics, "rows": parsed_rows}
 
 
-def assess_run(out_path: Path, integrals_path: Path, stderr_path: Path | None, requested_iterations: int) -> dict[str, Any]:
+def assess_run(
+    out_path: Path, integrals_path: Path, stderr_path: Path | None, requested_iterations: int
+) -> dict[str, Any]:
     """Mechanical integrity + raw parsed output. No convergence verdict or thresholds."""
     out = parse_out(out_path)
     integrals = parse_integrals(integrals_path)
-    stderr_text = stderr_path.read_text(encoding="utf-8", errors="replace").strip() if stderr_path and stderr_path.is_file() else ""
+    stderr_text = (
+        stderr_path.read_text(encoding="utf-8", errors="replace").strip()
+        if stderr_path and stderr_path.is_file()
+        else ""
+    )
     stderr_lines = [line.strip() for line in stderr_text.splitlines() if line.strip()]
     issues: list[str] = []
     if out["errors"]:
@@ -114,22 +138,37 @@ def assess_run(out_path: Path, integrals_path: Path, stderr_path: Path | None, r
     last = integrals["last"]
     mass_imbalances = {key: last.get(key) for key in MASS_IMBALANCE_KEYS}
     return {
-        "mechanical_ok": not issues, "issues": issues, "warnings": out["warnings"],
-        "completed_marker": out["completed_marker"], "requested_iterations": requested_iterations,
-        "iteration_count": out["iteration_count"], "first_iteration": out["first_iteration"],
+        "mechanical_ok": not issues,
+        "issues": issues,
+        "warnings": out["warnings"],
+        "completed_marker": out["completed_marker"],
+        "requested_iterations": requested_iterations,
+        "iteration_count": out["iteration_count"],
+        "first_iteration": out["first_iteration"],
         "last_iteration": out["last_iteration"],
-        "stopped_before_limit": out["last_iteration"] < requested_iterations if out["last_iteration"] is not None else False,
-        "solver": out["solver_banner"], "cells": out["cells"], "faces": out["faces"],
-        "integrals_columns": integrals["columns"], "integrals_rows": integrals["data_rows"],
-        "metrics_last": last, "mass_imbalances": mass_imbalances,
-        "residuals_first": out["first_residuals"], "residuals_last": out["last_residuals"],
-        "wall_seconds_reported": out["wall_seconds_reported"], "cpu_seconds_reported": out["cpu_seconds_reported"],
-        "solver_errors": out["errors"], "stderr_bytes": len(stderr_text.encode("utf-8")),
+        "stopped_before_limit": out["last_iteration"] < requested_iterations
+        if out["last_iteration"] is not None
+        else False,
+        "solver": out["solver_banner"],
+        "cells": out["cells"],
+        "faces": out["faces"],
+        "integrals_columns": integrals["columns"],
+        "integrals_rows": integrals["data_rows"],
+        "metrics_last": last,
+        "mass_imbalances": mass_imbalances,
+        "residuals_first": out["first_residuals"],
+        "residuals_last": out["last_residuals"],
+        "wall_seconds_reported": out["wall_seconds_reported"],
+        "cpu_seconds_reported": out["cpu_seconds_reported"],
+        "solver_errors": out["errors"],
+        "stderr_bytes": len(stderr_text.encode("utf-8")),
     }
 
 
 def _tail_statistics(rows: list[dict[str, Any]], recent_window: int) -> tuple[int, dict[str, dict[str, float | None]]]:
-    window = max(2, min(recent_window, len(rows)))
+    if not rows:
+        raise ValueError("at least one result row is required for tail statistics")
+    window = max(1, min(recent_window, len(rows)))
     tail = rows[-window:]
     result: dict[str, dict[str, float | None]] = {}
     for metric, column in STABILITY_COLUMNS.items():
@@ -139,17 +178,24 @@ def _tail_statistics(rows: list[dict[str, Any]], recent_window: int) -> tuple[in
             continue
         values = [value for value in numeric if value is not None]
         mean = statistics.mean(values)
-        std = statistics.stdev(values)
+        std = statistics.stdev(values) if len(values) >= 2 else None
         result[metric] = {
-            "mean": mean, "std": std, "relative_std_percent": abs(std / mean) * 100.0 if mean != 0 else None,
-            "min": min(values), "max": max(values),
+            "mean": mean,
+            "std": std,
+            "relative_std_percent": abs(std / mean) * 100.0 if std is not None and mean != 0 else None,
+            "min": min(values),
+            "max": max(values),
         }
     return window, result
 
 
 def analyze_history(
-    out_path: Path, integrals_path: Path, stderr_path: Path | None,
-    requested_iterations: int, *, recent_window: int = 20,
+    out_path: Path,
+    integrals_path: Path,
+    stderr_path: Path | None,
+    requested_iterations: int,
+    *,
+    recent_window: int = 20,
 ) -> dict[str, Any]:
     """Raw stage measurements + tail statistics. The model decides what they mean."""
     assessment = assess_run(out_path, integrals_path, stderr_path, requested_iterations)
@@ -157,14 +203,22 @@ def analyze_history(
     integrals = parse_integrals(integrals_path)
     window, stability = _tail_statistics(integrals["rows"], recent_window)
     return {
-        "mechanical_ok": assessment["mechanical_ok"], "issues": assessment["issues"],
-        "warnings": assessment["warnings"], "iterations": out["last_iteration"],
-        "stage_iteration_count": out["iteration_count"], "first_iteration": out["first_iteration"],
-        "last_iteration": out["last_iteration"], "requested_iterations": requested_iterations,
-        "stopped_before_limit": assessment["stopped_before_limit"], "recent_window": window,
-        "stability": stability, "mass_imbalances": assessment["mass_imbalances"],
-        "metrics_last": assessment["metrics_last"], "residuals_first": out["first_residuals"],
-        "residuals_last": out["last_residuals"], "wall_seconds_reported": assessment["wall_seconds_reported"],
+        "mechanical_ok": assessment["mechanical_ok"],
+        "issues": assessment["issues"],
+        "warnings": assessment["warnings"],
+        "iterations": out["last_iteration"],
+        "stage_iteration_count": out["iteration_count"],
+        "first_iteration": out["first_iteration"],
+        "last_iteration": out["last_iteration"],
+        "requested_iterations": requested_iterations,
+        "stopped_before_limit": assessment["stopped_before_limit"],
+        "recent_window": window,
+        "stability": stability,
+        "mass_imbalances": assessment["mass_imbalances"],
+        "metrics_last": assessment["metrics_last"],
+        "residuals_first": out["first_residuals"],
+        "residuals_last": out["last_residuals"],
+        "wall_seconds_reported": assessment["wall_seconds_reported"],
         "cpu_seconds_reported": assessment["cpu_seconds_reported"],
     }
 
@@ -201,28 +255,42 @@ def analyze_history_chain(stage_results: list[dict[str, Any]], *, recent_window:
         last_out = out
         last_assessment = assessment
         warnings.extend(assessment["warnings"])
-        for iteration, row in zip(out["iterations"], integrals["rows"]):
+        for iteration, row in zip(out["iterations"], integrals["rows"], strict=True):
             all_rows.append({"iteration": iteration, **row})
-        stage_summaries.append({
-            "job_id": result.get("job_id"), "operation": result.get("operation"),
-            "first_iteration": first, "last_iteration": last, "iteration_count": len(out["iterations"]),
-            "requested_iterations": requested, "mechanical_ok": assessment["mechanical_ok"],
-            "issues": assessment["issues"],
-        })
+        stage_summaries.append(
+            {
+                "job_id": result.get("job_id"),
+                "operation": result.get("operation"),
+                "first_iteration": first,
+                "last_iteration": last,
+                "iteration_count": len(out["iterations"]),
+                "requested_iterations": requested,
+                "mechanical_ok": assessment["mechanical_ok"],
+                "issues": assessment["issues"],
+            }
+        )
         expected_first = (last + 1) if last is not None else expected_first
     assert root_out is not None and last_out is not None and last_assessment is not None
     window, stability = _tail_statistics(all_rows, recent_window)
     total_iterations = last_out["last_iteration"] or 0
     requested_total = int(stage_results[-1].get("requested_iterations") or total_iterations)
     return {
-        "mechanical_ok": not issues, "issues": issues, "warnings": list(dict.fromkeys(warnings)),
-        "stage_count": len(stage_results), "stages": stage_summaries,
-        "iterations": total_iterations, "first_iteration": root_out["first_iteration"],
-        "last_iteration": total_iterations, "stage_rows_merged": len(all_rows),
-        "requested_iterations": requested_total, "stopped_before_limit": total_iterations < requested_total,
-        "recent_window": window, "stability": stability,
+        "mechanical_ok": not issues,
+        "issues": issues,
+        "warnings": list(dict.fromkeys(warnings)),
+        "stage_count": len(stage_results),
+        "stages": stage_summaries,
+        "iterations": total_iterations,
+        "first_iteration": root_out["first_iteration"],
+        "last_iteration": total_iterations,
+        "stage_rows_merged": len(all_rows),
+        "requested_iterations": requested_total,
+        "stopped_before_limit": total_iterations < requested_total,
+        "recent_window": window,
+        "stability": stability,
         "mass_imbalances": last_assessment["mass_imbalances"],
-        "residuals_first": root_out["first_residuals"], "residuals_last": last_out["last_residuals"],
+        "residuals_first": root_out["first_residuals"],
+        "residuals_last": last_out["last_residuals"],
         "last_metrics": last_assessment["metrics_last"],
         "wall_seconds_reported_last_stage": last_assessment["wall_seconds_reported"],
         "cpu_seconds_reported_last_stage": last_assessment["cpu_seconds_reported"],

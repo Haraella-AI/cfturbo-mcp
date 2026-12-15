@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from cfturbo_mcp.domain.parameters import PARAMETERS_BY_ELEMENT, PARAMETERS_BY_ID
+from cfturbo_mcp.domain.parameters import PARAMETERS_BY_ELEMENT
 
 
 def render_update_batch(
@@ -44,20 +44,22 @@ def render_update_batch(
             lines.append(
                 f'\t\t\t\t\t<{tag} Type="{spec.xml_type}" Caption="{escape(spec.caption)}" '
                 f'Desc="{escape(spec.description)}" Alias="" Unit="{escape(spec.unit)}">'
-                f'{float(value):.17g}</{tag}>'
+                f"{float(value):.17g}</{tag}>"
             )
         lines.append("\t\t\t\t</DesignPoint_Pump>")
-    lines.extend([
-        "\t\t\t</CFturboProject>",
-        "\t\t</Updates>",
-        '\t\t<BatchAction Type="Object" Name="Save" Desc="CFT file name of modified project">',
-        f"\t\t\t<OutputFile>{escape(output_file)}</OutputFile>",
-        "\t\t</BatchAction>",
-        "\t\t<Output/>",
-        "\t</CFturboBatchProject>",
-        "</CFturboFile>",
-        "",
-    ])
+    lines.extend(
+        [
+            "\t\t\t</CFturboProject>",
+            "\t\t</Updates>",
+            '\t\t<BatchAction Type="Object" Name="Save" Desc="CFT file name of modified project">',
+            f"\t\t\t<OutputFile>{escape(output_file)}</OutputFile>",
+            "\t\t</BatchAction>",
+            "\t\t<Output/>",
+            "\t</CFturboBatchProject>",
+            "</CFturboFile>",
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 

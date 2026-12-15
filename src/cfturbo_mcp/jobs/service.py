@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from cfturbo_mcp.domain.jobs import JobRecord
-from cfturbo_mcp.domain.presentation import strip_legacy_model_verdicts
 from cfturbo_mcp.ports.storage import JobStore
 
 
@@ -33,8 +32,6 @@ class JobService:
         self.store.recover_stale_jobs(job_id=job_id)
         job = self.store.require_job(job_id)
         view = job.model_dump(mode="json", exclude={"payload"})
-        if view.get("result") is not None:
-            view["result"] = strip_legacy_model_verdicts(view["result"])
         view["terminal"] = job.terminal
         view["artifacts"] = [item.model_dump(mode="json") for item in self.store.artifacts(job_id)]
         if include_events:
@@ -61,4 +58,7 @@ class JobService:
 
     def cancellation_requested(self, job_id: str) -> bool:
         job = self.store.require_job(job_id)
-        return job.cancel_requested or job.state.value != "running"
+        # Only an explicit user/service cancellation may terminate a child
+        # process. A lease-recovery INTERRUPTED state must not make a still
+        # running worker kill its own solver behind the user's back.
+        return job.cancel_requested
