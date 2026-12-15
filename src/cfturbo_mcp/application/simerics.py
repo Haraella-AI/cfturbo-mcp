@@ -17,6 +17,7 @@ from cfturbo_mcp.adapters.simerics.case import (
 )
 from cfturbo_mcp.adapters.simerics.mesh_gui import GuiMeshBuilder
 from cfturbo_mcp.adapters.simerics.controls import apply_expression_updates, normalize_operating_point
+from cfturbo_mcp.adapters.simerics.solver_controls import apply_solver_updates
 from cfturbo_mcp.adapters.simerics.results import analyze_history_chain, assess_run
 from cfturbo_mcp.adapters.simerics.runner import SimericsRunner
 from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
@@ -139,6 +140,99 @@ class SimericsService:
             inlet_total_pressure_pa=inlet_total_pressure_pa,
             rotational_speed_rpm=rotational_speed_rpm,
         )
+
+    def prepare_case(self, source_spro: str) -> dict[str, Any]:
+        """Create an immutable working snapshot and report the next valid operation."""
+        path = _absolute_spro(source_spro)
+        info = inspect_spro(path)
+        case_id = f"case_{time.time_ns()}_{secrets.token_hex(4)}"
+        target_dir = self.config.state_dir / "cases" / case_id
+        target_dir.mkdir(parents=True, exist_ok=False)
+        try:
+            if info["mesh_ready"]:
+                target_spro = copy_mesh_case(path, info, target_dir)
+                after = inspect_spro(target_spro)
+                if not after["mesh_ready"]:
+                    raise SimericsRunError("prepared case is unexpectedly not mesh-ready")
+                sgrd = contained_path(target_dir, str(sole_sgrd_include(after)["name"]))
+                return {
+                    "case_id": case_id, "source_spro": str(path), "case_dir": str(target_dir),
+                    "case_spro": str(target_spro), "mesh_state": after["mesh_state"],
+                    "mesh_ready": True, "mesh_sgrd": str(sgrd), "sgrd_sha256": sha256_file(sgrd),
+                    "case_spro_sha256": after["sha256"], "next_step": "sim_run",
+                    "note": "Immutable mesh-ready snapshot copied from a GUI-saved case; source is unchanged.",
+                }
+            if info["mesh_state"] == "needs_gui_first_mesh":
+                if info["missing_stls"] or info["invalid_references"]:
+                    raise SimericsMeshError("export has missing or unsafe STL references")
+                target_spro = target_dir / path.name
+                shutil.copyfile(path, target_spro)
+                stls = []
+                for name in info["stl_files"]:
+                    source_file = contained_path(path.parent, name)
+                    target_file = contained_path(target_dir, name)
+                    shutil.copyfile(source_file, target_file)
+                    stls.append(target_file)
+                optional = path.with_suffix(".sdsp")
+                if optional.is_file():
+                    shutil.copyfile(optional, target_dir / optional.name)
+                after = inspect_spro(target_spro)
+                return {
+                    "case_id": case_id, "source_spro": str(path), "case_dir": str(target_dir),
+                    "case_spro": str(target_spro), "mesh_state": after["mesh_state"],
+                    "mesh_ready": False, "stl_count": len(stls),
+                    "geometry_sha256": geometry_digest(stls), "next_step": "sim_mesh",
+                    "note": "Immutable fresh-export snapshot including all referenced STLs; next run sim_mesh.",
+                }
+            raise SimericsRunError(f"cannot prepare a case in state {info['mesh_state']}")
+        except Exception:
+            shutil.rmtree(target_dir, ignore_errors=True)
+            raise
+
+    def set_solver(
+        self, source_spro: str, *, flow_relaxation_velocity: float | None = None,
+        flow_relaxation_pressure: float | None = None, flow_numeric_velocity: str | None = None,
+        flow_numeric_pressure: str | None = None, cavitation_model: str | None = None,
+    ) -> dict[str, Any]:
+        path = _absolute_spro(source_spro)
+        info = inspect_spro(path)
+        if not info["mesh_ready"]:
+            raise SimericsRunError(f"sim_set_solver requires a GUI-saved mesh-ready SPRO; current state={info['mesh_state']}")
+        updates = {
+            "flow_relaxation_velocity": flow_relaxation_velocity,
+            "flow_relaxation_pressure": flow_relaxation_pressure,
+            "flow_numeric_velocity": flow_numeric_velocity,
+            "flow_numeric_pressure": flow_numeric_pressure,
+            "cavitation_model": cavitation_model,
+        }
+        updates = {key: value for key, value in updates.items() if value is not None}
+        if not updates:
+            raise SimericsRunError("sim_set_solver requires at least one setting to change")
+        self._prune_expired_derived()
+        derived_id = f"case_{time.time_ns()}_{secrets.token_hex(4)}"
+        target_dir = self.config.state_dir / "derived" / derived_id
+        try:
+            target_spro = copy_mesh_case(path, info, target_dir)
+            text = target_spro.read_text(encoding="utf-8")
+            try:
+                updated, settings_after = apply_solver_updates(text, updates)
+            except ValueError as exc:
+                raise SimericsRunError(str(exc)) from exc
+            target_spro.write_text(updated, encoding="utf-8", newline="\n")
+            after = inspect_spro(target_spro)
+            if not after["mesh_ready"]:
+                raise SimericsRunError("solver-derived case unexpectedly lost mesh readiness")
+            sgrd = contained_path(target_dir, str(sole_sgrd_include(after)["name"]))
+            return {
+                "derived_id": derived_id, "source_spro": str(path), "case_spro": str(target_spro),
+                "case_sgrd": str(sgrd), "requested_solver_changes": updates,
+                "solver_settings_after": settings_after, "mesh_reused": True,
+                "mesh_sgrd_sha256": sha256_file(sgrd), "case_spro_sha256": after["sha256"],
+                "note": "Derived solver-configuration case on the same GUI mesh; source is unchanged. The values are written/verified in SPRO, not yet proof of improved convergence.",
+            }
+        except Exception:
+            shutil.rmtree(target_dir, ignore_errors=True)
+            raise
 
     def _prune_expired_derived(self) -> None:
         """Best-effort TTL cleanup for standalone derived cases.
@@ -268,8 +362,8 @@ class SimericsService:
     def get_results(self, job_id: str) -> dict[str, Any]:
         self.jobs.store.recover_stale_jobs(job_id=job_id)
         job = self.jobs.store.require_job(job_id)
-        if job.operation not in {"sim_mesh", "sim_run", "sim_continue", "pump_curve_run"}:
-            raise SimericsRunError(f"job {job_id} is not a Simerics mesh/run/curve job")
+        if job.operation not in {"sim_mesh", "sim_run", "sim_continue", "pump_curve_run", "pump_npsh_run"}:
+            raise SimericsRunError(f"job {job_id} is not a Simerics mesh/run/experiment job")
         data: dict[str, Any] = {
             "job_id": job.id, "operation": job.operation, "state": job.state.value,
             "available": job.state.value == "succeeded" and job.result is not None,

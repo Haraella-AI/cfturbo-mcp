@@ -11,12 +11,15 @@
 - `mcp__cfturbo__cft_apply_updates`：提交 CFturbo 设计点批处理更新作业；返回实际生效值、调整项和工件。
 - `mcp__cfturbo__cft_export_simerics`：提交 Simerics 导出作业；校验成功日志与 `.spro/.sdsp/STL`。
 - `mcp__cfturbo__sim_inspect_case`：检查 `.spro` 是待建网格导出物还是 GUI 保存的网格就绪项目。
+- `mcp__cfturbo__sim_prepare_case`：复制为不可变隔离快照并指出下一可用操作，源文件不改。
+- `mcp__cfturbo__sim_set_solver`：相同网格上白名单设置松弛/数值格式/空化模型并回读校验。
 - `mcp__cfturbo__sim_mesh`：打开 Simerics GUI 首次自动建网格、保存并验证 `.sgrd` 与 include-SPRO。
 - `mcp__cfturbo__sim_run`：在 GUI 网格上用 SimericsMP+ 后台求解并校验、解析结果。
 - `mcp__cfturbo__sim_get_results`：读取网格或求解结果、残差与收敛/质量标志。
 - `mcp__cfturbo__sim_set_operating_point`：在 GUI 网格副本上白名单修改流量/入口总压/转速并复用同一 SGrd，不改源项目。
 - `mcp__cfturbo__sim_analyze`：默认合并根求解与后续续算历史，按真实迭代号检查连续性并统计合并尾段稳定性/守恒；`include_parents=false` 可单阶段分析；不会将 smoke 自动宣称为工程收敛。
 - `mcp__cfturbo__pump_curve_run`：同一固定 SGrd 上的多流量性能曲线实验；可配置每个点有界自动续算（`max_continuations` / `continuation_increment`），合并完整阶段历史后由 `sim_get_results` 返回汇总表/质量门控结果。
+- `mcp__cfturbo__pump_npsh_run`：固定网格/流量的 NPSHa 筛选，改变入口总压并可选自动续算；仅稳定/守恒点才能进入 NPSH3 候选区间判断。
 - `mcp__cfturbo__sim_continue`：从父求解最终 `.sres` 续算到更大的总迭代号，隔离保存新阶段并验证从父末次迭代+1接续；不自动等于数值收敛认证。
 
 ## 配置

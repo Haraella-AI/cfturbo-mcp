@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -77,6 +77,34 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
                 source_spro, flow_rate_m3s=flow_rate_m3s, flow_rate_m3h=flow_rate_m3h,
                 inlet_total_pressure_pa=inlet_total_pressure_pa,
                 rotational_speed_rpm=rotational_speed_rpm,
+            )
+        except CftError as exc:
+            raise ToolError(f"{exc.code}: {exc.message}") from exc
+
+    @server.tool(name="sim_prepare_case", description="Prepare an immutable isolated case snapshot. For a GUI-saved mesh-ready SPRO, copies SPRO+SGrd to <stateDir>/cases and returns next_step=sim_run. For a fresh CFturbo export, copies SPRO+all referenced STLs+SDSP and returns next_step=sim_mesh. Verifies paths/hashes; source is unchanged.")
+    def sim_prepare_case(
+        source_spro: Annotated[str, Field(description="Absolute path to an exported or GUI-saved .spro")],
+    ) -> dict[str, Any]:
+        try:
+            return runtime.simerics.prepare_case(source_spro)
+        except CftError as exc:
+            raise ToolError(f"{exc.code}: {exc.message}") from exc
+
+    @server.tool(name="sim_set_solver", description="Create an isolated derived case on the same GUI mesh with whitelisted solver-setting changes only: flow velocity/pressure relaxation (0..1), flow numeric schemes (upwind or 2ndorderupwind), cavitation model (const_gas_mass_frac or var_gas_mass_frac). Source SPRO/SGrd unchanged; returns written and verified settings. Setting changes are not automatically proof of better convergence.")
+    def sim_set_solver(
+        source_spro: Annotated[str, Field(description="Absolute path to GUI-saved mesh-ready SPRO")],
+        flow_relaxation_velocity: Annotated[float | None, Field(ge=0, le=1, description="Flow velocity relaxation factor; 0 retains Simerics auto/default behavior")] = None,
+        flow_relaxation_pressure: Annotated[float | None, Field(ge=0, le=1, description="Flow pressure relaxation factor; 0 retains Simerics auto/default behavior")] = None,
+        flow_numeric_velocity: Annotated[Literal["upwind", "2ndorderupwind"] | None, Field(description="Flow velocity convection scheme")] = None,
+        flow_numeric_pressure: Annotated[Literal["upwind", "2ndorderupwind"] | None, Field(description="Flow pressure scheme")] = None,
+        cavitation_model: Annotated[Literal["const_gas_mass_frac", "var_gas_mass_frac"] | None, Field(description="Cavitation model")] = None,
+    ) -> dict[str, Any]:
+        try:
+            return runtime.simerics.set_solver(
+                source_spro, flow_relaxation_velocity=flow_relaxation_velocity,
+                flow_relaxation_pressure=flow_relaxation_pressure,
+                flow_numeric_velocity=flow_numeric_velocity, flow_numeric_pressure=flow_numeric_pressure,
+                cavitation_model=cavitation_model,
             )
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc

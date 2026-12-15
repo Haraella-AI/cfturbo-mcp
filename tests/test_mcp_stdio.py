@@ -71,6 +71,8 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
             "sim_set_operating_point", "sim_analyze",
             "pump_curve_run",
             "sim_continue",
+            "sim_prepare_case", "sim_set_solver",
+            "pump_npsh_run",
         }
         assert "capability flags" in by_name["env_preflight"]["description"]
         assert "job_id" in by_name["job_get"]["inputSchema"]["properties"]

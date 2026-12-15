@@ -12,6 +12,7 @@ from cfturbo_mcp.composition import Runtime
 from cfturbo_mcp.mcp_server.tools.cfturbo import register_cfturbo_tools
 from cfturbo_mcp.mcp_server.tools.simerics import register_simerics_tools
 from cfturbo_mcp.mcp_server.tools.experiments import register_experiment_tools
+from cfturbo_mcp.mcp_server.tools.npsh import register_npsh_tools
 from cfturbo_mcp.mcp_server.tools.system import register_system_tools
 from cfturbo_mcp.version import SERVICE_NAME, __version__
 
@@ -32,4 +33,5 @@ def create_server(runtime: Runtime) -> MCPServer:
     register_cfturbo_tools(server, runtime)
     register_simerics_tools(server, runtime)
     register_experiment_tools(server, runtime)
+    register_npsh_tools(server, runtime)
     return server

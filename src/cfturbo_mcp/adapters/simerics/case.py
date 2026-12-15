@@ -138,6 +138,7 @@ def inspect_spro(path: Path) -> dict[str, Any]:
         mesh_state = "needs_gui_first_mesh"
     else:
         mesh_state = "incomplete_or_unknown"
+    from cfturbo_mcp.adapters.simerics.solver_controls import inspect_solver_settings
     return {
         "path": str(path), "bytes": path.stat().st_size, "sha256": sha256_file(path),
         "program": attr("program"), "version": attr("version"),
@@ -150,6 +151,7 @@ def inspect_spro(path: Path) -> dict[str, Any]:
         "modules": modules, "iteration": iteration, "save_result_interval": save_interval,
         "has_mgi": "MGI" in text, "expression_count": len(expressions),
         "design_expressions": {key: expressions[key] for key in ("vflow_out", "pt_in", "rho", "mu", "g", "gas_mf", "p_vap", "Omega2") if key in expressions},
+        "solver_settings": inspect_solver_settings(text),
     }
 
 

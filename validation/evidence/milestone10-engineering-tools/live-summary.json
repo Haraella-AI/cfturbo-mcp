@@ -1,0 +1,206 @@
+{
+  "solver_changed_smoke": {
+    "job_id": "job_17dff37dbe0404f9",
+    "operation": "sim_run",
+    "state": "succeeded",
+    "result": {
+      "source_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\derived\\case_1797316277782630700_de67bbcc\\input.spro",
+      "run_dir": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_17dff37dbe0404f9\\work",
+      "run_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_17dff37dbe0404f9\\work\\input.spro",
+      "input_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+      "outputs": {
+        "out": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_17dff37dbe0404f9\\work\\input.out",
+        "integrals": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_17dff37dbe0404f9\\work\\input_integrals.txt",
+        "sres": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_17dff37dbe0404f9\\work\\input.sres",
+        "points": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_17dff37dbe0404f9\\work\\input_points.txt",
+        "stdout": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_17dff37dbe0404f9\\work\\sim.stdout.log",
+        "stderr": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_17dff37dbe0404f9\\work\\sim.stderr.log"
+      },
+      "runner": {
+        "solver_pid": 8756,
+        "returncode_diagnostic_only": 0,
+        "duration_ms": 19843,
+        "timed_out": false,
+        "stdout_log": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_17dff37dbe0404f9\\work\\sim.stdout.log",
+        "stderr_log": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_17dff37dbe0404f9\\work\\sim.stderr.log",
+        "requested_iterations": 2,
+        "save_result_interval": 2
+      },
+      "mechanical_ok": true,
+      "issues": [],
+      "warnings": [
+        "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+      ],
+      "completed_marker": true,
+      "requested_iterations": 2,
+      "iteration_count": 2,
+      "first_iteration": 1,
+      "last_iteration": 2,
+      "stopped_before_limit": false,
+      "solver": "Simerics MP+ 6.1.2",
+      "cells": 746555,
+      "faces": 2618278,
+      "integrals_columns": 89,
+      "integrals_rows": 2,
+      "metrics_last": {
+        "H_m": 19.7957,
+        "eff_tt": 0.140871,
+        "torque_Nm": 550.574,
+        "power_W": 206408.0,
+        "q_m3s": 0.15,
+        "m_outlet_kg_s": 148.802,
+        "mass_imbalance_1": 0.00990601,
+        "mass_imbalance_2": 0.0430993,
+        "mass_imbalance_3": 0.0648567,
+        "DPtt_Pa": 193846.0
+      },
+      "residuals_first": {
+        "res_flow_v": 4135.59,
+        "res_flow_p": 2547.97,
+        "res_tke": 2841.35,
+        "res_ted": 18427.7,
+        "res_fvap": 0.000307548
+      },
+      "residuals_last": {
+        "res_flow_v": 72978.9,
+        "res_flow_p": 2398.76,
+        "res_tke": 3833.92,
+        "res_ted": 20163.5,
+        "res_fvap": 0.00379221
+      },
+      "wall_seconds_reported": 4.067,
+      "cpu_seconds_reported": 43.156,
+      "solver_errors": [],
+      "stderr_bytes": 0,
+      "convergence_status": "smoke_only_not_converged",
+      "quality_flags": [
+        "too_few_iterations_for_performance",
+        "mass_imbalance_above_one_percent"
+      ],
+      "engineering_performance_claim": "not_authorized",
+      "mass_balance_ok": false,
+      "mass_imbalances": {
+        "mass_imbalance_1": 0.00990601,
+        "mass_imbalance_2": 0.0430993,
+        "mass_imbalance_3": 0.0648567
+      }
+    }
+  },
+  "npsh_smoke": {
+    "job_id": "job_b14f5a6d854b22c0",
+    "operation": "pump_npsh_run",
+    "state": "succeeded",
+    "result": {
+      "source_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_ae389e2f1a683bf9\\work\\input.spro",
+      "source_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+      "flow_rate_m3s": 0.15,
+      "rho": 998.2,
+      "g": 9.81,
+      "p_vap": 2340.0,
+      "requested_iterations": 10,
+      "recent_window": 5,
+      "max_continuations": 0,
+      "continuation_increment": 250,
+      "points": [
+        {
+          "npsha_m": 20.0,
+          "inlet_total_pressure_pa": 198186.84,
+          "derived_id": "point_01",
+          "case_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_b14f5a6d854b22c0\\work\\point_01\\input.spro",
+          "flow_rate_m3s": 0.15,
+          "mechanical_ok": true,
+          "iterations": 10,
+          "continuations_used": 0,
+          "stage_count": 1,
+          "metrics": {
+            "H_m": 58.417,
+            "eff_tt": 0.246954,
+            "torque_Nm": 926.808,
+            "power_W": 347457.0,
+            "q_m3s": 0.15,
+            "m_outlet_kg_s": 149.438,
+            "mass_imbalance_1": 0.0202562,
+            "mass_imbalance_2": 0.221928,
+            "mass_imbalance_3": 0.103576,
+            "DPtt_Pa": 572039.0
+          },
+          "convergence_status": "smoke_only_not_converged",
+          "stability_ok": false,
+          "mass_balance_ok": false,
+          "quality_flags": [
+            "too_few_iterations_for_performance",
+            "mass_imbalance_above_one_percent"
+          ],
+          "warnings": [
+            "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+          ],
+          "runner_duration_ms": 32389,
+          "mesh_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+          "head_drop_fraction": 0.0,
+          "npsh_point_status": "not_assessed_not_engineering_stable"
+        },
+        {
+          "npsha_m": 15.0,
+          "inlet_total_pressure_pa": 149225.13,
+          "derived_id": "point_02",
+          "case_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_b14f5a6d854b22c0\\work\\point_02\\input.spro",
+          "flow_rate_m3s": 0.15,
+          "mechanical_ok": true,
+          "iterations": 10,
+          "continuations_used": 0,
+          "stage_count": 1,
+          "metrics": {
+            "H_m": 58.3489,
+            "eff_tt": 0.259825,
+            "torque_Nm": 879.869,
+            "power_W": 329860.0,
+            "q_m3s": 0.15,
+            "m_outlet_kg_s": 149.409,
+            "mass_imbalance_1": 0.013044,
+            "mass_imbalance_2": 0.181491,
+            "mass_imbalance_3": 0.14997,
+            "DPtt_Pa": 571372.0
+          },
+          "convergence_status": "smoke_only_not_converged",
+          "stability_ok": false,
+          "mass_balance_ok": false,
+          "quality_flags": [
+            "too_few_iterations_for_performance",
+            "mass_imbalance_above_one_percent"
+          ],
+          "warnings": [
+            "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+          ],
+          "runner_duration_ms": 31875,
+          "mesh_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+          "head_drop_fraction": 0.0011657565434719543,
+          "npsh_point_status": "not_assessed_not_engineering_stable"
+        }
+      ],
+      "reference_npsha_m": 20.0,
+      "reference_head_m": 58.417,
+      "npsh_screening": {
+        "status": "not_authorized_smoke_or_unstable_points",
+        "engineering_performance_claim": "not_authorized",
+        "note": "NPSH3 screening requires every point to pass engineering stability and mass-balance gates; at least one point did not."
+      },
+      "formula": "NPSHa = (pt_in_absolute - p_vap) / (rho * g)"
+    }
+  },
+  "prepare_case_live": {
+    "case_id": "case_1797316275228522600_9846daa4",
+    "mesh_ready": true,
+    "next_step": "sim_run",
+    "sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f"
+  },
+  "solver_derived_live": {
+    "derived_id": "case_1797316277782630700_de67bbcc",
+    "settings": {
+      "relaxation": "0.4 0.3",
+      "numeric_scheme": "2ndorderupwind upwind",
+      "cavitation_model": "const_gas_mass_frac"
+    },
+    "smoke_iterations": 2,
+    "stderr_bytes": 0
+  }
+}

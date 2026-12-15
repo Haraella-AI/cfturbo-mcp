@@ -2,7 +2,7 @@
 
 CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH 连接插件。
 
-当前进度：**Milestone 9 + 正式工程级候选验证完成**。已提供：
+当前进度：**Milestone 10 第一优先级工程能力完成 + 正式工程级候选验证完成**。当前共 **17 个工具**。已提供：
 
 - Python `cfturbo-mcp` MCP Server：stdio 传输，命名空间在 DSH 中为 `mcp__cfturbo__*`；
 - `env_preflight`：运行环境、应用路径、存储、终端 worker 和能力标志诊断；
@@ -13,6 +13,8 @@ CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH �
 - `cft_apply_updates`：异步 CFturbo 批处理更新，返回实际生效值、调整项和 `.cft` 工件；
 - `cft_export_simerics`：异步 Simerics 导出，检查成功标记、`.spro/.sdsp/STL` 并登记工件。
 - `sim_inspect_case`：只读识别待 GUI 首次建网格的导出物或已保存的 SGrd include-SPRO；
+- `sim_prepare_case`：生成不可变隔离快照；网格就绪返回 `next_step=sim_run`，新导出连同 STL/SDSP 复制后返回 `next_step=sim_mesh`；
+- `sim_set_solver`：固定网格副本白名单设置 flow 速度/压力松弛、数值格式、空化模型，并回读校验；
 - `sim_mesh`：异步 SimericsMP+ GUI 首次自动建网格，自动保存并校验改写后的 include-SPRO + `.sgrd`，随后关闭 GUI；
 - `sim_run`：异步后台 `SimericsMP+.exe -run`，隔离复制 GUI 网格、设置迭代并解析 `.out`/残差/积分量表；
 - `sim_get_results`：返回网格来源或求解指标、残差和收敛/质量标志。
@@ -21,6 +23,7 @@ CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH �
 - `sim_analyze` 默认沿 `parent_job_id` 合并整个根求解 + 续算链，按真实迭代号检查连续性，并返回 `history_job_ids`、逐阶段摘要及合并后的尾段稳定性/守恒评估；`include_parents=false` 可只看单阶段。
 - `pump_curve_run`：在一个固定 GUI 网格上异步批量运行多流量点，逐点派生、求解、解析、尾部稳定分析并确认所有点 SGrd 哈希一致；结果由 `sim_get_results` 读取为汇总表和逐点记录。
 - `pump_curve_run` 可选 `max_continuations`（0–5）与 `continuation_increment`：对机械有效但尚未达到稳定审查候选的每个曲线点，从该点最新 `.sres` 自动续算至有界总迭代号，再合并完整阶段历史重新门控；记录 `continuations_used`、`stage_count`、阶段摘要及 root/最新输出路径。
+- `pump_npsh_run`：固定网格/流量的 NPSHa 筛选，逐点仅改入口总压 `pt_in=p_vap+NPSHa*rho*g`，可配有界自动续算；仅全部点通过稳定/守恒门槛才给出3%低头候选区间。
 - `sim_continue`：对已成功的 `sim_run`/`sim_continue` 从最终 `.sres` 续算；独立运行目录只复制 SPRO、SGrd 和重启结果，`total_iterations` 是希望达到的总迭代号；校验首个输出迭代等于父最后迭代+1。
 
 工程级验证：更新到 0.15 m³/s 的 CP nq31 网格真实运行 1–500 步后未达尾稳/守恒门槛，续算 501–803 步正常提前停止。合并 803 步结果达到 `stable_early_stop_candidate`：H=158.702 m、总-总效率=0.865792、轴功率=269.245 kW、转矩=718.183 N·m，末 20 步四核心量相对波动均 <0.009%，最大 MGI 不平衡约 0.419%。详细证据与限制见 [正式工程验证报告](docs/engineering-validation-flow015.md)。

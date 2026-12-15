@@ -13,6 +13,7 @@ from cfturbo_mcp.application.cfturbo_design import CfturboDesignService
 from cfturbo_mcp.application.preflight import PreflightService
 from cfturbo_mcp.application.simerics import SimericsService
 from cfturbo_mcp.application.experiments import PumpCurveService
+from cfturbo_mcp.application.npsh import NpshService
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.jobs.launcher import JobLauncher
 from cfturbo_mcp.jobs.service import JobService
@@ -32,6 +33,7 @@ class Runtime:
     cfturbo: CfturboDesignService
     simerics: SimericsService
     experiments: PumpCurveService
+    npsh: NpshService
 
 
 def build_runtime(config: ServerConfig) -> Runtime:
@@ -45,10 +47,11 @@ def build_runtime(config: ServerConfig) -> Runtime:
     cfturbo = CfturboDesignService(config, jobs, artifact_store, terminal, launcher)
     simerics = SimericsService(config, jobs, artifact_store, launcher)
     experiments = PumpCurveService(config, jobs, artifact_store, simerics)
+    npsh = NpshService(config, jobs, artifact_store, simerics)
     preflight = PreflightService(config, terminal)
     return Runtime(config=config, job_store=job_store, artifact_store=artifact_store,
                    jobs=jobs, preflight=preflight, terminal=terminal, launcher=launcher, cfturbo=cfturbo,
-                   simerics=simerics, experiments=experiments)
+                   simerics=simerics, experiments=experiments, npsh=npsh)
 
 
 def cleanup_expired_state(runtime: Runtime) -> int:

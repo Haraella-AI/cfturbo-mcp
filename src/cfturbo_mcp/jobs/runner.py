@@ -66,6 +66,7 @@ def run_job(runtime: Runtime, job_id: str) -> int:
         "sim_run": runtime.simerics.execute_run,
         "sim_continue": runtime.simerics.execute_continue,
         "pump_curve_run": runtime.experiments.execute_curve,
+        "pump_npsh_run": runtime.npsh.execute_npsh,
     }
     handler = handlers.get(job.operation)
     try:
