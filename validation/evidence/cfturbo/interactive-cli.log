@@ -1,0 +1,27 @@
+2026-12-15 09:18:05 [INFO]    CFturbo - CFturbo 2026.2.2.135  -  2026/9/18
+2026-12-15 09:18:05 [INFO]    CFturbo - Executable: C:\Program Files\CFturbo 2026.2.2\CFturbo.exe
+2026-12-15 09:18:05 [INFO]    CFturbo - Parameters:  -batch .\update-flow.cft-batch -verbose -log .\interactive-cli.log
+2026-12-15 09:18:05 [INFO]    CFturbo - Time:       2026/12/15 9:18:05
+2026-12-15 09:18:05 [INFO]    CFturbo - ***
+2026-12-15 09:18:05 [INFO]    BatchMode - Using Batch processing logfile 'D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\update-flow.log'
+2026-12-15 09:18:05 [INFO]    BatchMode - CFturbo 2026.2.2.135  -  2026/9/18
+2026-12-15 09:18:05 [INFO]    BatchMode - Time:              2026/12/15 9:18:05
+2026-12-15 09:18:05 [INFO]    BatchMode - File:              D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\update-flow.cft-batch
+2026-12-15 09:18:05 [INFO]    BatchMode - Logfile:           D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\update-flow.log
+2026-12-15 09:18:05 [INFO]    BatchMode - Working directory: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\
+2026-12-15 09:18:05 [INFO]    BatchMode - Script parameters: -batch .\update-flow.cft-batch -verbose -log .\interactive-cli.log
+2026-12-15 09:18:05 [INFO]    BatchMode - ***
+2026-12-15 09:18:05 [INFO]    BatchMode - Opening batch file: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\update-flow.cft-batch
+2026-12-15 09:18:05 [INFO]    BatchMode - Starting batchproject for input file: .\base-pump.cft
+2026-12-15 09:18:05 [INFO]    PM - Open input file: .\base-pump.cft
+2026-12-15 09:18:06 [INFO]    BatchMode - Update design parameters...
+2026-12-15 09:18:06 [INFO]    BatchMode - Applying geometry update
+2026-12-15 09:18:07 [INFO]    Cutwater - Run cut-water creation
+2026-12-15 09:18:07 [INFO]    BatchMode - Hints available:
+2026-12-15 09:18:07 [INFO]    BatchMode - Blade properties: 2: Impeller_1: Automated blade angles (βB1, βB2) are active. Values may adapt to changing input parameters.
+2026-12-15 09:18:07 [INFO]    BatchMode - Spiral areas: 3: Volute_1: Automated contour update is active. Cross section sizes are not fixed and adapt to external flow properties.
+2026-12-15 09:18:07 [INFO]    BatchMode - No info parameters contained in Batch project for .\base-pump.cft.
+2026-12-15 09:18:08 [INFO]    BatchMode - Save output file: updated-pump.cft
+2026-12-15 09:18:08 [INFO]    BatchMode - Save resulting parameter file: .\base-pump.cft-res
+2026-12-15 09:18:08 [INFO]    BatchMode - ***
+2026-12-15 09:18:08 [INFO]    BatchMode - Batch mode terminated. (00:02.516 min)

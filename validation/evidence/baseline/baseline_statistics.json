@@ -1,0 +1,75 @@
+{
+  "iterations": 672,
+  "last": {
+    "iteration": 672.0,
+    "H_m": 162.775,
+    "eff_tt": 0.870594,
+    "torque_Nm": 708.133,
+    "power_W": 265477.0,
+    "q_m3s": 0.145,
+    "m_outlet_kg_s": 144.731,
+    "mass_imbalance_1": 2.20068e-05,
+    "mass_imbalance_2": 0.00236601,
+    "mass_imbalance_3": 7.75397e-06,
+    "res_flow_v": 58.0918,
+    "res_flow_p": 2.72566,
+    "res_tke": 10.2675,
+    "res_ted": 4075.43,
+    "res_fvap": 9.0536e-07
+  },
+  "last20_mean": {
+    "iteration": 662.5,
+    "H_m": 162.75795,
+    "eff_tt": 0.87052055,
+    "torque_Nm": 708.1185499999999,
+    "power_W": 265471.3,
+    "q_m3s": 0.145,
+    "m_outlet_kg_s": 144.73099999999994,
+    "mass_imbalance_1": 1.9911660000000002e-05,
+    "mass_imbalance_2": 0.0019714290000000002,
+    "mass_imbalance_3": 1.6160781500000002e-05,
+    "res_flow_v": 67.202825,
+    "res_flow_p": 3.0320375000000004,
+    "res_tke": 11.680740000000002,
+    "res_ted": 5766.5165,
+    "res_fvap": 1.0114959499999999e-06
+  },
+  "last20_std": {
+    "iteration": 5.916079783099616,
+    "H_m": 0.01338292313281701,
+    "eff_tt": 4.9011786981886236e-05,
+    "torque_Nm": 0.019613301072165273,
+    "power_W": 7.406256245833475,
+    "q_m3s": 0.0,
+    "m_outlet_kg_s": 5.832011720969797e-14,
+    "mass_imbalance_1": 3.0263959739180474e-06,
+    "mass_imbalance_2": 0.0002512083658073093,
+    "mass_imbalance_3": 4.1691649893856064e-06,
+    "res_flow_v": 5.455518937820769,
+    "res_flow_p": 0.1762718785188918,
+    "res_tke": 0.8484334396248677,
+    "res_ted": 1163.5743908241716,
+    "res_fvap": 6.953760253763126e-08
+  },
+  "residual_first": {
+    "res_flow_v": 4097.14,
+    "res_flow_p": 2800.15,
+    "res_tke": 2996.49,
+    "res_ted": 39972.0,
+    "res_fvap": 0.000777474
+  },
+  "residual_final": {
+    "res_flow_v": 58.0918,
+    "res_flow_p": 2.72566,
+    "res_tke": 10.2675,
+    "res_ted": 4075.43,
+    "res_fvap": 9.0536e-07
+  },
+  "initial_over_final": {
+    "res_flow_v": 70.52871489607828,
+    "res_flow_p": 1027.3291606436608,
+    "res_tke": 291.84222059897735,
+    "res_ted": 9.808044795273137,
+    "res_fvap": 858.7456923212866
+  }
+}

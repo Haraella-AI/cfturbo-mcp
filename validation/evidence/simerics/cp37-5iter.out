@@ -1,0 +1,37 @@
+INFO(Sim01): Date: Tue Dec 15 09:23:37 2026
+INFO(Sim01): Host: DESKTOP-HUYUNPENG [4]
+INFO(Sim01): Running: Simerics MP 6.1.2
+INFO(Sim01): ----
+INFO(Sim01): Steady simulation start
+INFO(Sim01:0): Total cells number: 1145279, total faces number: 4062458
+INFO(Sim01): === Iteration #1
+INFO(Sim01:Flow:V:CGS):  Residual: 1897.14   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 1097.35   Sweeps = 7
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 1024.08   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12012.3   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.000199319   Sweeps = 2
+INFO(Sim01): === Iteration #2
+INFO(Sim01:Flow:V:CGS):  Residual: 33790.6   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 928.75   Sweeps = 3
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 1313.29   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12512.2   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.000217366   Sweeps = 1
+INFO(Sim01): === Iteration #3
+INFO(Sim01:Flow:V:CGS):  Residual: 17794.4   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 665.623   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 1895.37   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 27561.4   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.000272023   Sweeps = 1
+INFO(Sim01): === Iteration #4
+INFO(Sim01:Flow:V:CGS):  Residual: 13581.7   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 577.779   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 2654.06   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 53577.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.000750783   Sweeps = 1
+INFO(Sim01): === Iteration #5
+INFO(Sim01:Flow:V:CGS):  Residual: 11214.1   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 491.802   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 3601.79   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 128707   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.000834172   Sweeps = 2
+INFO(Sim01): Steady simulation total time 13.854sec x4.1 (CPU: 56.281sec)

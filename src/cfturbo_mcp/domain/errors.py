@@ -1,0 +1,47 @@
+"""Domain error hierarchy mapped to MCP tool errors by the presentation layer."""
+
+
+class CftError(Exception):
+    """Base error for expected, user-actionable failures."""
+
+    code = "CFT_ERROR"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+class ConfigurationError(CftError):
+    code = "CONFIGURATION_ERROR"
+
+
+class JobNotFoundError(CftError):
+    code = "JOB_NOT_FOUND"
+
+
+class InvalidJobTransition(CftError):
+    code = "INVALID_JOB_TRANSITION"
+
+
+class ArtifactError(CftError):
+    code = "ARTIFACT_ERROR"
+
+
+class TerminalUnavailableError(CftError):
+    code = "TERMINAL_UNAVAILABLE"
+
+
+class TerminalRequestError(CftError):
+    code = "TERMINAL_REQUEST_FAILED"
+
+
+class ParameterError(CftError):
+    code = "INVALID_PARAMETER"
+
+
+class SourceProjectError(CftError):
+    code = "INVALID_SOURCE_CFT"
+
+
+class WorkflowValidationError(CftError):
+    code = "WORKFLOW_VALIDATION_FAILED"

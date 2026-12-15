@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "CFturbo design control",
+    "description": "Connects a local stdio MCP server for the CFturbo and SimericsMP pump-design workflow, exposing mcp__cfturbo__*. This milestone provides env_preflight, durable job_get/job_cancel, CFturbo cft_parameters, cft_apply_updates and cft_export_simerics. Python, source and state directories, application paths and timeouts are editable in the plugin row's settings form; saving rebuilds the connection. CFturbo is on-demand: copy the terminal_command returned with a submitted job into a manually opened Windows Terminal. The one-shot worker exits and closes its window after the job; no persistent terminal is needed. Simerics mesh and solver adapters remain later milestones.",
+    "detail": "docs/DETAIL.md"
+  }
+}

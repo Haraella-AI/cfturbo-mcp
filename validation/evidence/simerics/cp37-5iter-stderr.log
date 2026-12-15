@@ -1,0 +1,13 @@
+FATAL(Sim01:MGI): Can't find projection for Mismatch Grid Interface element MGI01!
+FATAL(Sim01:MGI): Can't find projection for Mismatch Grid Interface element MGI02!
+FATAL(Sim01:MGI): Can't find projection for Mismatch Grid Interface element MGI03!
+ERROR(Sim01): Error at line 310 in file direct-pump.spro
+              Unsuported module turbopost!
+ERROR(Sim01): Error at line 323 in file direct-pump.spro
+              Unsuported module turbopost!
+FATAL(Sim01:MGI): Can't find projection for Mismatch Grid Interface element MGI02!
+FATAL(Sim01:MGI): Can't find projection for Mismatch Grid Interface element MGI03!
+FATAL(Sim01:MGI): Can't find projection for Mismatch Grid Interface element MGI02!
+FATAL(Sim01:MGI): Can't find projection for Mismatch Grid Interface element MGI03!
+FATAL(Sim01:MGI): Can't find projection for Mismatch Grid Interface element MGI03!
+FATAL(Sim01:MGI): Can't find projection for Mismatch Grid Interface element MGI03!

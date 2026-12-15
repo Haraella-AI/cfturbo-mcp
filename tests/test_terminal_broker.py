@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+import threading
+import time
+
+import pytest
+
+from cfturbo_mcp.adapters.windows.terminal_broker import (
+    TerminalBroker, read_json, utc_iso, write_json_atomic,
+)
+from cfturbo_mcp.domain.errors import TerminalUnavailableError
+
+
+def test_missing_and_stale_worker_are_not_ready(tmp_path):
+    broker = TerminalBroker(tmp_path, terminal_script=tmp_path / "missing.ps1")
+    assert broker.health().status == "missing"
+    write_json_atomic(broker.worker_file, {"state": "idle", "pid": 1, "worker_id": "old", "updated_at": utc_iso()})
+    assert broker.health().status == "ready"
+    time.sleep(0.01)
+    write_json_atomic(broker.worker_file, {"state": "idle", "pid": 1, "worker_id": "old", "updated_at": "2000-01-01T00:00:00+00:00"})
+    assert broker.health().status == "stale"
+    with pytest.raises(TerminalUnavailableError):
+        broker.execute("cfturbo.batch_update", {}, timeout_s=1)
+
+
+def test_spool_request_receives_typed_receipt(tmp_path):
+    broker = TerminalBroker(tmp_path)
+    write_json_atomic(broker.worker_file, {"state": "idle", "pid": 42, "worker_id": "fake", "updated_at": utc_iso()})
+    seen = []
+    stop = threading.Event()
+
+    def fake_worker():
+        while not stop.is_set():
+            requests = sorted(broker.requests_dir.glob("req_*.json"))
+            if requests:
+                req = read_json(requests[0])
+                seen.append(req)
+                write_json_atomic(broker.responses_dir / f"{req['request_id']}.json", {
+                    "schema_version": 1, "request_id": req["request_id"], "kind": req["kind"],
+                    "status": "process_returned", "returncode": -1073741510, "duration_ms": 2500,
+                })
+                requests[0].unlink()
+                return
+            time.sleep(0.01)
+
+    thread = threading.Thread(target=fake_worker, daemon=True)
+    thread.start()
+    try:
+        receipt = broker.execute("cfturbo.batch_update", {"working_dir": "x"}, timeout_s=5)
+    finally:
+        stop.set()
+        thread.join(timeout=2)
+    assert receipt["status"] == "process_returned"
+    assert receipt["returncode"] == -1073741510
+    assert len(seen) == 1 and seen[0]["payload"]["timeout_s"] == 5.0
+    with pytest.raises(Exception):
+        broker.execute("not.allowed", {}, timeout_s=1)
+
+
+def test_on_demand_mode_exposes_manual_one_shot_command_without_worker(tmp_path):
+    exe = tmp_path / "CFturbo.exe"
+    exe.write_text("MZ", encoding="ascii")
+    script = tmp_path / "terminal_worker.ps1"
+    script.write_text("# fixture", encoding="utf-8")
+    broker = TerminalBroker(tmp_path, terminal_script=script, cfturbo_exe=exe)
+    health = broker.health()
+    assert health.status == "on_demand"
+    assert broker.worker_file.exists() is False
+    command = health.manual_command
+    assert command is not None
+    assert str(script) in command and str(exe) in command and str(tmp_path) in command
+    assert "-Once" in command and "-ExitHost" in command

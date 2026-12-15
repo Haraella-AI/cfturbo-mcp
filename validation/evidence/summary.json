@@ -1,0 +1,375 @@
+{
+  "date": "2026-12-15",
+  "environment": {
+    "os": "Windows",
+    "terminal": "interactive WindowsTerminal PowerShell tab",
+    "cfturbo": "2026.2.2.135",
+    "simerics": "6.1.2"
+  },
+  "cfturbo_batch": {
+    "status": "pass",
+    "input": "CP nq37 (end-suction).cft",
+    "requested_QFlow_m3s": 0.0666666666666667,
+    "realized_QFlow_m3s": 0.0666666666666667,
+    "result_state": "success",
+    "result_file": "cfturbo/base-pump.cft-res",
+    "observed_process_exit_code": null
+  },
+  "cfturbo_export": {
+    "status": "pass",
+    "cp37": {
+      "spro": "cfturbo/cp37-export.spro",
+      "stl_count": 26,
+      "stl_bytes": 25672384,
+      "spro_bytes": 28926,
+      "export_mode": "SimericsMP, steady, 500 iterations, cavitation active, all components; direct -batch project.cft -export Simerics"
+    },
+    "cp31": {
+      "spro": "cfturbo/cp31-export.spro",
+      "stl_count": 19,
+      "stl_bytes": 23573496,
+      "spro_bytes": 22428,
+      "observed_process_exit_code": -1073741510,
+      "note": "Log and artifacts show success despite process exit code 0xC000013A; do not use exit code alone."
+    }
+  },
+  "simerics_stock_tutorial": {
+    "status": "pass",
+    "output": {
+      "reported_iterations": 5,
+      "total_cells": 101186,
+      "solver": "Simerics MP+ 6.1.2",
+      "total_time_line": [
+        "INFO(Sim01): Steady simulation total time 0.936sec x3.9 (CPU: 3.688sec)"
+      ]
+    },
+    "integral": {
+      "rows": 5,
+      "columns": 85,
+      "first": {},
+      "last": {}
+    }
+  },
+  "simerics_cp37_exported_5iter": {
+    "status": "ran_with_diagnostics",
+    "exit_code": 0,
+    "solver_output": {
+      "reported_iterations": 5,
+      "total_cells": 1145279,
+      "solver": "Simerics MP 6.1.2",
+      "total_time_line": [
+        "INFO(Sim01): Steady simulation total time 13.854sec x4.1 (CPU: 56.281sec)"
+      ]
+    },
+    "integral": {
+      "rows": 5,
+      "columns": 128,
+      "first": {
+        "userdef.H": "3.64967",
+        "userdef.Eff_tt": "4.76017",
+        "userdef.Torque2": "1.32769",
+        "userdef.PC2": "500.526",
+        "userdef.v": "0.0666667",
+        "userdef.m": "65.7197"
+      },
+      "last": {
+        "userdef.H": "7.14775",
+        "userdef.Eff_tt": "0.0673034",
+        "userdef.Torque2": "183.906",
+        "userdef.PC2": "69331",
+        "userdef.v": "0.0666667",
+        "userdef.m": "65.8503"
+      }
+    },
+    "stderr": "simerics/cp37-5iter-stderr.log",
+    "sres_bytes": 91476275,
+    "stderr_present": true
+  },
+  "simerics_cp31_exported_10iter": {
+    "status": "ran_with_diagnostics",
+    "exit_code": 0,
+    "solver_output": {
+      "reported_iterations": 10,
+      "total_cells": 746555,
+      "solver": "Simerics MP 6.1.2",
+      "total_time_line": [
+        "INFO(Sim01): Steady simulation total time 15.868sec x4.1 (CPU: 64.641sec)"
+      ]
+    },
+    "integral": {
+      "rows": 10,
+      "columns": 89,
+      "first": {
+        "userdef.H": "17.3652",
+        "userdef.Eff_tt": "18.5807",
+        "userdef.Torque2": "3.53966",
+        "userdef.PC2": "1327.01",
+        "userdef.v": "0.145",
+        "userdef.m": "143.842"
+      },
+      "last": {
+        "userdef.H": "61.3512",
+        "userdef.Eff_tt": "0.24953",
+        "userdef.Torque2": "931.201",
+        "userdef.PC2": "349104",
+        "userdef.v": "0.145",
+        "userdef.m": "144.491"
+      }
+    },
+    "stderr": "simerics/cp31-10iter-stderr.log",
+    "sres_bytes": 59609858,
+    "stderr_present": true
+  },
+  "removed_large_artifacts_note": "STL meshes, SGrd meshes and SRES result binaries were intentionally removed after extracting counts, logs and metrics; descriptors above preserve their counts/sizes.",
+  "sha256": {
+    "baseline/baseline.out": "668a3fd61b5a48e852fd98bf018cfbf555f8eab607ddd27749102f0657d1174c",
+    "baseline/baseline_history.csv": "528689205e176b531a4d028e378195fa11ebee49d3bb2f31b0364e5a3ea29819",
+    "baseline/baseline_integrals.txt": "f54c619c64d7a8bec6d5202e22b8ed286a6734d3c06ad67e9a81178c2efc26c6",
+    "baseline/baseline_statistics.json": "f8f26e3a6514cc23417c61dabd6c6c60bf512f14733355901ef8a39819ffa69d",
+    "baseline/continuation-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "baseline/continuation.out": "20f374566e393fbbb2f62e8bc2cacd2e003e954d128b4a343bd37d8b6380ef84",
+    "baseline/continuation.spro": "cb21a307f9f983ad318e016e93d78580b57d72cc2c29084043a9b41294d382cd",
+    "baseline/continuation_integrals.txt": "a48300c76790d67d990bb655a5382fdf898ccebca03ee9b0c7a8337c27f7dbd6",
+    "baseline/run.spro": "6ae71de50b190efd0e5d1b798a616eb225ebfc7ea00db109658eec227fe5a179",
+    "baseline/stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cfturbo/base-pump.cft-res": "fad3bc560caf578c260c1cc4328e79ee1cb2c29fba857d0c3aee79c97ffd8259",
+    "cfturbo/cp31-export-batch.log": "7b868edcad492f01e0fdc4d804444a9a4598d4956468cfa03e5ddbe1c1771414",
+    "cfturbo/cp31-export.log": "8c7f0f98663c7504481033cff5e7cc84c3c64816d86dc9137111884974f3d204",
+    "cfturbo/cp31-export.spro": "b2d799c2db42aaed30d7333565125f7408b8e1368b47d4a0728d499d9ae8e01a",
+    "cfturbo/cp37-export.log": "f1a3ad055c04e4b0432f373ae57efa6dc24434cd5f0703957c68c4822bbb17ea",
+    "cfturbo/cp37-export.spro": "0bd8695ccb1c73b9e5d2fdf6a8bf38495b84507669dae3a4d6e1dd5e2aaa01e6",
+    "cfturbo/interactive-cli.log": "d707a6fa12762219adc791620ccd445368540424b581705706584f1cd606964b",
+    "cfturbo/update-flow.cft-batch": "b9cdb351040dd46222fd387efa0884932de50bc83215da098abdfcfa0d968f4b",
+    "cfturbo/update-flow.log": "07d0251d95ba05a0e890502597f07de49e650da051614120fdca7edd36ff3891",
+    "cfturbo/updated-pump.cft": "791b69252ad08810816ba24acda04466f6e174b5a0138aa55670ca4d37f6b14e",
+    "mgi/gui-built-cli-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "mgi/gui-built-cli-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "mgi/gui-built-cli.out": "da42e407262b60794869e33f9a35c0444df90f85f7504fdf088c3feae23baa5e",
+    "mgi/gui-built-cli_integrals.txt": "bdf097f36dc0d199b60571600b3b162357517687f24262884dee4f9e2047dcd2",
+    "mgi/gui-saved.spro": "3ff751ce53a5b1480fd98c4e2a18871d75688dff5cee34e29ab925f76d278c1e",
+    "simerics/cp31-10iter-stderr.log": "7c1eac9ffabc45fdfaaf149c319b9414e09b07c163f9b7cbc47d63d562fe43a5",
+    "simerics/cp31-10iter.out": "5e0a52800dbc7cdc22732ba80cdb286bfcaefd539d59df1e140f081810fb9386",
+    "simerics/cp31-10iter_integrals.txt": "e5d9f5773b5620c084faad9fa8ee38d683915143632149012ca097ec86352b21",
+    "simerics/cp37-5iter-stderr.log": "9cf7937221fcaa2e03afce40ed9f21d70b99d26d55b39e5552065f7aae37b6b2",
+    "simerics/cp37-5iter.out": "4da53df76494d668adf1923621f16b985f8dbd8c357ef42d4a54c92272003333",
+    "simerics/cp37-5iter_integrals.txt": "b1b06585d2100f3bff951c8198cd6077713d8bdcf40f212f0f8f4ddbfb99b3a5",
+    "simerics/stock-tutorial-5iter.out": "42415818c3e8b1ec2366c9eb2ace2a19d3a4161050a6306bc85dd5efa051f647",
+    "simerics/stock-tutorial-5iter_integrals.txt": "0e96e4c46fb43d385d21d7236b61f775e9de8f1db959b489f9aeeed9a26a35e5",
+    "simerics-mpplus/cp31-10iter-stderr.log": "129c49c9cd971bd89397940e15ddc0361bb65729a89b16bbfea1f5716d5f5e0f",
+    "simerics-mpplus/cp31-10iter.out": "2c0eb32d228504f565db65f3c82cd7851f23cf6f01986921d683951aefc8344a",
+    "simerics-mpplus/cp31-10iter_integrals.txt": "d5997ec8e63c3c375bc22d33cbceea14ecaa2c1edaae17510e8ab9d2200fcda8"
+  },
+  "simerics_mpplus_cp31_exported_10iter": {
+    "status": "mechanically_ran_with_MGI_diagnostics",
+    "execution": "direct background Start-Process from harness pwsh, no Windows Terminal",
+    "executable": "C:\\Program Files\\Simerics\\SimericsMP+.exe",
+    "solver": "Simerics MP+ 6.1.2",
+    "wall_elapsed_seconds": 48.79,
+    "process_exit_code": null,
+    "note": "Simerics GUI-subsystem process ExitCode was unavailable; completion judged from .out, .sres, integrals and process wait return.",
+    "reported_iterations": 10,
+    "total_cells": 746555,
+    "total_faces": 2599231,
+    "total_time_line": [
+      "INFO(Sim01): Steady simulation total time 15.161sec x4.1 (CPU: 62.406sec)"
+    ],
+    "integral_rows": 10,
+    "integral_columns": 89,
+    "first": {
+      "userdef.H": "17.3652",
+      "userdef.Eff_tt": "18.5807",
+      "userdef.Torque2": "3.53966",
+      "userdef.PC2": "1327.01",
+      "userdef.v": "0.145",
+      "userdef.m": "143.842",
+      "userdef.mImbalance1": "-nan(ind)",
+      "userdef.mImbalance2": "1",
+      "userdef.mImbalance3": "0.994558"
+    },
+    "last": {
+      "userdef.H": "54.5512",
+      "userdef.Eff_tt": "0.225048",
+      "userdef.Torque2": "918.064",
+      "userdef.PC2": "344179",
+      "userdef.v": "0.145",
+      "userdef.m": "144.447",
+      "userdef.mImbalance1": "0.0291262",
+      "userdef.mImbalance2": "0.193755",
+      "userdef.mImbalance3": "0.0639692"
+    },
+    "stderr": "simerics-mpplus/cp31-10iter-stderr.log",
+    "stderr_contains": "FATAL(Sim01:MGI): Can't find projection for Mismatch Grid Interface element MGI01/MGI02; no turbopost error",
+    "sres_bytes": 59588552,
+    "same_export_spro_sha256_as_nonplus_run": true
+  },
+  "mgi_investigation_cp31": {
+    "exported_spro_sha256": "b2d799c2db42aaed30d7333565125f7408b8e1368b47d4a0728d499d9ae8e01a",
+    "headless_autobuild_result": "reproduced MGI01/MGI02 FATAL projection-message lines in stderr; solver still completed",
+    "gui_first_run": "opened exported project in SimericsMP+ GUI, it auto-built mesh; Ctrl+S wrote simple-pump.sgrd and rewrote simple-pump.spro to include the sgrd",
+    "gui_saved_sgrd_bytes": 34619140,
+    "gui_saved_sgrd_sha256": "d9879aa0676d3a34a6e87d2282a0f9d12ac7ea381d747b5bd98a6c92900f1e09",
+    "gui_saved_spro_sha256": "3ff751ce53a5b1480fd98c4e2a18871d75688dff5cee34e29ab925f76d278c1e",
+    "cli_clean_run": {
+      "execution": "SimericsMP+.exe -run in background on copy containing only saved .spro and .sgrd; no STL files present",
+      "wall_elapsed_seconds": 28.77,
+      "reported_iterations": 10,
+      "total_cells": 746555,
+      "total_faces": 2598819,
+      "stderr_bytes": 0,
+      "sres_bytes": 59589110,
+      "rows": 10,
+      "columns": 89,
+      "first": {
+        "userdef.H": "17.3652",
+        "userdef.Eff_tt": "18.5807",
+        "userdef.Torque2": "3.53966",
+        "userdef.PC2": "1327.01",
+        "userdef.v": "0.145",
+        "userdef.m": "143.842",
+        "userdef.mImbalance1": "-nan(ind)",
+        "userdef.mImbalance2": "1",
+        "userdef.mImbalance3": "0.994558"
+      },
+      "last": {
+        "userdef.H": "60.8575",
+        "userdef.Eff_tt": "0.245063",
+        "userdef.Torque2": "940.544",
+        "userdef.PC2": "352607",
+        "userdef.v": "0.145",
+        "userdef.m": "144.492",
+        "userdef.mImbalance1": "0.0318599",
+        "userdef.mImbalance2": "0.211316",
+        "userdef.mImbalance3": "0.0825133"
+      }
+    },
+    "conclusion": "MGI failure is localized to Simerics headless first-run auto-build path, not CFturbo STL geometry or Plus compatibility. GUI-built and saved SGrd removes all stderr diagnostics in subsequent CLI run. Convergence still unverified at 10 iterations."
+  },
+  "convergence_baseline_cp31": {
+    "status": "completed_engineering_baseline",
+    "model": "CFturbo CP nq31 (const TE angle), steady MRF, water 20C, Q=0.145 m3/s, inlet total pressure=200000 Pa, Omega=3580 rpm, cavitation const_gas_mass_frac active, standard k-epsilon, upwind, SimericsMP+ 6.1.2",
+    "preparation": "fresh CFturbo Simerics export, then SimericsMP+ GUI first-run auto-mesh and Ctrl+S; run from 746555-cell, 2598872-face SGrd with stderr empty",
+    "stage1": {
+      "iterations": 500,
+      "max_iterations": 500,
+      "stop": "reached iteration limit",
+      "solver_seconds": 783.409,
+      "cpu_seconds": 3139.234,
+      "threads": 4,
+      "wall_seconds_approx": 823,
+      "stderr_bytes": 0,
+      "artifacts": [
+        "baseline/baseline.out",
+        "baseline/baseline_integrals.txt"
+      ],
+      "last": {
+        "H_m": 162.648,
+        "eff_tt": 0.868219,
+        "torque_Nm": 709.515,
+        "power_W": 265995
+      }
+    },
+    "stage2_continuation": {
+      "iterations": 501,
+      "last_iteration": 672,
+      "configured_max_iterations": 1000,
+      "stop": "normal early termination before configured maximum; no explicit converged keyword in .out, behavior consistent with internal convergence/stopping criterion",
+      "solver_seconds": 262.53,
+      "cpu_seconds": 1058.406,
+      "threads": 4,
+      "wall_seconds_approx": 305,
+      "stderr_bytes": 0,
+      "faces_reported": 2601356,
+      "face_count_change_on_restart": 2484,
+      "artifacts": [
+        "baseline/continuation.out",
+        "baseline/continuation_integrals.txt",
+        "baseline/continuation.spro"
+      ]
+    },
+    "final": {
+      "iteration": 672.0,
+      "H_m": 162.775,
+      "eff_tt": 0.870594,
+      "torque_Nm": 708.133,
+      "power_W": 265477.0,
+      "q_m3s": 0.145,
+      "m_outlet_kg_s": 144.731,
+      "mass_imbalance_1": 2.20068e-05,
+      "mass_imbalance_2": 0.00236601,
+      "mass_imbalance_3": 7.75397e-06,
+      "res_flow_v": 58.0918,
+      "res_flow_p": 2.72566,
+      "res_tke": 10.2675,
+      "res_ted": 4075.43,
+      "res_fvap": 9.0536e-07
+    },
+    "last20_mean": {
+      "iteration": 662.5,
+      "H_m": 162.75795,
+      "eff_tt": 0.87052055,
+      "torque_Nm": 708.1185499999999,
+      "power_W": 265471.3,
+      "q_m3s": 0.145,
+      "m_outlet_kg_s": 144.73099999999994,
+      "mass_imbalance_1": 1.9911660000000002e-05,
+      "mass_imbalance_2": 0.0019714290000000002,
+      "mass_imbalance_3": 1.6160781500000002e-05,
+      "res_flow_v": 67.202825,
+      "res_flow_p": 3.0320375000000004,
+      "res_tke": 11.680740000000002,
+      "res_ted": 5766.5165,
+      "res_fvap": 1.0114959499999999e-06
+    },
+    "last20_std": {
+      "iteration": 5.916079783099616,
+      "H_m": 0.01338292313281701,
+      "eff_tt": 4.9011786981886236e-05,
+      "torque_Nm": 0.019613301072165273,
+      "power_W": 7.406256245833475,
+      "q_m3s": 0.0,
+      "m_outlet_kg_s": 5.832011720969797e-14,
+      "mass_imbalance_1": 3.0263959739180474e-06,
+      "mass_imbalance_2": 0.0002512083658073093,
+      "mass_imbalance_3": 4.1691649893856064e-06,
+      "res_flow_v": 5.455518937820769,
+      "res_flow_p": 0.1762718785188918,
+      "res_tke": 0.8484334396248677,
+      "res_ted": 1163.5743908241716,
+      "res_fvap": 6.953760253763126e-08
+    },
+    "derived": {
+      "hydraulic_power_W": 231122.52801225,
+      "hydraulic_efficiency_from_rho_g_Q_H": 0.8705934149182415,
+      "design_head_m": 152,
+      "head_above_design_percent": 7.088815789473688,
+      "global_outlet_minus_inlet_mass_imbalance_fraction": 0.0023975513193442207,
+      "global_mass_imbalance_percent": 0.23975513193442208,
+      "inlet_mass_flow_kg_s": -145.078,
+      "outlet_mass_flow_kg_s": 144.731
+    },
+    "residuals": {
+      "first": {
+        "res_flow_v": 4097.14,
+        "res_flow_p": 2800.15,
+        "res_tke": 2996.49,
+        "res_ted": 39972.0,
+        "res_fvap": 0.000777474
+      },
+      "final": {
+        "res_flow_v": 58.0918,
+        "res_flow_p": 2.72566,
+        "res_tke": 10.2675,
+        "res_ted": 4075.43,
+        "res_fvap": 9.0536e-07
+      },
+      "initial_over_final": {
+        "res_flow_v": 70.52871489607828,
+        "res_flow_p": 1027.3291606436608,
+        "res_tke": 291.84222059897735,
+        "res_ted": 9.808044795273137,
+        "res_fvap": 858.7456923212866
+      }
+    },
+    "assessment": "Engineering convergence achieved for baseline: stopped early at672/1000, stderr empty, last20 variation below0.009% relative for head and under0.006% for efficiency. Absolute accuracy not yet validated against experiment or mesh independence; global mass imbalance approximately0.24% remains."
+  }
+}

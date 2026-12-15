@@ -1,0 +1,98 @@
+"""End-to-end MCP handshake against the real stdio subprocess.
+
+The test uses synchronous anonymous pipes because asyncio's Windows subprocess
+transport uses named pipes that the development sandbox blocks.  MCP stdio is
+newline-delimited JSON; the real DSH client uses its Node transport.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+
+
+class Rpc:
+    def __init__(self, state_dir):
+        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+        self.process = subprocess.Popen(
+            [sys.executable, "-m", "cfturbo_mcp", "serve", "--stdio", "--state-dir", str(state_dir)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace", env=env, bufsize=1,
+        )
+        self.next_id = 0
+
+    def send(self, method, params=None, *, notification=False):
+        message = {"jsonrpc": "2.0", "method": method}
+        if not notification:
+            self.next_id += 1
+            message["id"] = self.next_id
+        if params is not None:
+            message["params"] = params
+        self.process.stdin.write(json.dumps(message, ensure_ascii=False) + "\n")
+        self.process.stdin.flush()
+
+    def read(self):
+        line = self.process.stdout.readline()
+        assert line, f"MCP server closed stdout; stderr={self.process.stderr.read()}"
+        return json.loads(line)
+
+    def call(self, method, params=None):
+        self.send(method, params)
+        return self.read()
+
+    def close(self):
+        self.process.stdin.close()
+        try:
+            self.process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            raise
+        return self.process.stderr.read()
+
+
+def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
+    rpc = Rpc(tmp_path / "state")
+    try:
+        init = rpc.call("initialize", {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "pytest", "version": "1"},
+        })
+        assert init["result"]["serverInfo"]["name"] == "cfturbo-mcp"
+        rpc.send("notifications/initialized", {}, notification=True)
+
+        tools = rpc.call("tools/list", {})
+        by_name = {tool["name"]: tool for tool in tools["result"]["tools"]}
+        assert set(by_name) == {
+            "env_preflight", "job_get", "job_cancel",
+            "cft_parameters", "cft_apply_updates", "cft_export_simerics",
+        }
+        assert "capability flags" in by_name["env_preflight"]["description"]
+        assert "job_id" in by_name["job_get"]["inputSchema"]["properties"]
+
+        called = rpc.call("tools/call", {"name": "env_preflight", "arguments": {}})
+        assert not called["result"].get("isError")
+        payload = json.loads(called["result"]["content"][0]["text"])
+        assert payload["service_name"] == "cfturbo-mcp"
+        assert payload["capabilities"]["mcp.core"] is True
+        assert payload["capabilities"]["cfturbo.batch"] is True
+        assert payload["capabilities"]["simerics.run"] is False
+        assert payload["terminal_bridge"]["status"] == "on_demand"
+        assert payload["state_dir"] == str((tmp_path / "state").resolve())
+
+        parameters = rpc.call("tools/call", {"name": "cft_parameters", "arguments": {}})
+        param_payload = json.loads(parameters["result"]["content"][0]["text"])
+        assert {item["id"] for item in param_payload["parameters"]} == {
+            "design.flow_rate_m3s", "design.flow_rate_m3h", "design.head_m",
+        }
+
+        # A syntactically valid but unknown id must become a visible tool error.
+        missing = rpc.call("tools/call", {"name": "job_get", "arguments": {"job_id": "job_0000000000000000"}})
+        assert missing["result"]["isError"] is True
+        assert "JOB_NOT_FOUND" in missing["result"]["content"][0]["text"]
+    finally:
+        stderr = rpc.close()
+    # The SDK reports the expected ToolError on stderr; stdout stayed pure JSON-RPC.
+    assert "Traceback" not in stderr
+    assert "JOB_NOT_FOUND" in stderr

@@ -1,0 +1,20 @@
+# CFturbo MCP connection — local stdio server.
+#
+# The row id and code-side server name are stable contracts:
+#   id: cfturbo-mcp, mcpManager name: cfturbo  =>  mcp__cfturbo__*
+# The values below are development defaults for this checkout. They can be
+# changed in Plugins > CFturbo design control without editing this file.
+- insert:
+    - id: cfturbo-mcp
+      name: '@local/cfturbo-mcp-connection'
+      config:
+        pythonExe: 'D:/Documents/Workspace/cfturbo-mcp/.venv/Scripts/python.exe'
+        serverRoot: 'D:/Documents/Workspace/cfturbo-mcp/src'
+        stateDir: 'D:/Documents/Workspace/cfturbo-mcp/.runtime-dsh'
+        cfturboExe: 'C:/Program Files/CFturbo 2026.2.2/CFturbo.exe'
+        simericsPlusExe: 'C:/Program Files/Simerics/SimericsMP+.exe'
+        simericsMpExe: 'C:/Program Files/Simerics/SimericsMP.exe'
+        threads: 4
+        startupTimeoutMs: 30000
+        toolCallTimeoutMs: 60000
+        logLevel: INFO

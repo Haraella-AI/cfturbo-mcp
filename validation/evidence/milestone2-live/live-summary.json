@@ -1,0 +1,240 @@
+{
+  "note": "Includes intentionally failed early experiments; only the listed succeeded jobs are acceptance evidence.",
+  "jobs": [
+    {
+      "id": "job_ba00ed40ecfef1ee",
+      "operation": "milestone1_probe",
+      "state": "cancelled",
+      "stage": "cancelled",
+      "error_code": null,
+      "error_message": null,
+      "result": null,
+      "artifact_count": 0,
+      "artifacts": []
+    },
+    {
+      "id": "job_eb601aadc0553936",
+      "operation": "cft_apply_updates",
+      "state": "failed",
+      "stage": "failed",
+      "error_code": "WORKFLOW_VALIDATION_FAILED",
+      "error_message": "CFturbo did not produce the expected .cft-res file",
+      "result": null,
+      "artifact_count": 1,
+      "artifacts": [
+        {
+          "role": "input.source.cft",
+          "sha256": "fa171010430811a6…",
+          "size_bytes": 183778
+        }
+      ]
+    },
+    {
+      "id": "job_bfba92779df2e57b",
+      "operation": "cft_apply_updates",
+      "state": "failed",
+      "stage": "failed",
+      "error_code": "WORKFLOW_VALIDATION_FAILED",
+      "error_message": "CFturbo did not produce the expected .cft-res file",
+      "result": null,
+      "artifact_count": 1,
+      "artifacts": [
+        {
+          "role": "input.source.cft",
+          "sha256": "fa171010430811a6…",
+          "size_bytes": 183778
+        }
+      ]
+    },
+    {
+      "id": "job_bc7cb0b4cdfa93c6",
+      "operation": "cft_apply_updates",
+      "state": "failed",
+      "stage": "failed",
+      "error_code": "WORKFLOW_VALIDATION_FAILED",
+      "error_message": "CFturbo did not produce the expected .cft-res file",
+      "result": null,
+      "artifact_count": 1,
+      "artifacts": [
+        {
+          "role": "input.source.cft",
+          "sha256": "fa171010430811a6…",
+          "size_bytes": 183778
+        }
+      ]
+    },
+    {
+      "id": "job_cd6a89dcaedc8c5c",
+      "operation": "cft_apply_updates",
+      "state": "succeeded",
+      "stage": "verified",
+      "error_code": null,
+      "error_message": null,
+      "result": {
+        "source_cft": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\inputs\\cp31-source.cft",
+        "output_cft": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_cd6a89dcaedc8c5c\\work\\updated.cft",
+        "result_file": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_cd6a89dcaedc8c5c\\work\\input.cft-res",
+        "requested": {
+          "design.flow_rate_m3h": 540.0
+        },
+        "realized": {
+          "design.flow_rate_m3h": 540.0
+        },
+        "adjusted": {},
+        "cf_fturbo_batch_state": "success",
+        "terminal_duration_ms": 6186,
+        "process_exit_code_is_diagnostic_only": 0
+      },
+      "artifact_count": 5,
+      "artifacts": [
+        {
+          "role": "design.result.cft-res",
+          "sha256": "152cc404232420fb…",
+          "size_bytes": 680
+        },
+        {
+          "role": "design.updated.cft",
+          "sha256": "b02697d5177bdc85…",
+          "size_bytes": 183041
+        },
+        {
+          "role": "input.source.cft",
+          "sha256": "fa171010430811a6…",
+          "size_bytes": 183778
+        },
+        {
+          "role": "log.cf-turbo-cli.log",
+          "sha256": "89d1391b58e3d1ca…",
+          "size_bytes": 2316
+        },
+        {
+          "role": "log.update.log",
+          "sha256": "5f75e24dd7dfac56…",
+          "size_bytes": 1683
+        }
+      ]
+    },
+    {
+      "id": "job_cdf26ad8af8eb2e2",
+      "operation": "cft_apply_updates",
+      "state": "succeeded",
+      "stage": "verified",
+      "error_code": null,
+      "error_message": null,
+      "result": {
+        "source_cft": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\inputs\\cp31-source.cft",
+        "output_cft": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_cdf26ad8af8eb2e2\\work\\updated.cft",
+        "result_file": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_cdf26ad8af8eb2e2\\work\\input.cft-res",
+        "requested": {
+          "design.flow_rate_m3s": 0.15,
+          "design.head_m": 152.0
+        },
+        "realized": {
+          "design.flow_rate_m3s": 0.15,
+          "design.head_m": 152.0
+        },
+        "adjusted": {},
+        "cf_fturbo_batch_state": "success",
+        "terminal_duration_ms": 5919,
+        "process_exit_code_is_diagnostic_only": 0
+      },
+      "artifact_count": 5,
+      "artifacts": [
+        {
+          "role": "design.result.cft-res",
+          "sha256": "b022b126e4bf6bf8…",
+          "size_bytes": 790
+        },
+        {
+          "role": "design.updated.cft",
+          "sha256": "926892bc5c54ae9b…",
+          "size_bytes": 183041
+        },
+        {
+          "role": "input.source.cft",
+          "sha256": "fa171010430811a6…",
+          "size_bytes": 183778
+        },
+        {
+          "role": "log.cf-turbo-cli.log",
+          "sha256": "8f016c075e189168…",
+          "size_bytes": 2316
+        },
+        {
+          "role": "log.update.log",
+          "sha256": "f7ac97f69baa0281…",
+          "size_bytes": 1683
+        }
+      ]
+    },
+    {
+      "id": "job_faca8c62fef32996",
+      "operation": "cft_export_simerics",
+      "state": "succeeded",
+      "stage": "verified",
+      "error_code": null,
+      "error_message": null,
+      "result": {
+        "source_cft": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_cd6a89dcaedc8c5c\\work\\updated.cft",
+        "export_dir": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_faca8c62fef32996\\work",
+        "spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_faca8c62fef32996\\work\\input.spro",
+        "sdsp": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_faca8c62fef32996\\work\\input.sdsp",
+        "stl_count": 19,
+        "stl_bytes": 23573496,
+        "spro_bytes": 22313,
+        "export_completed_marker": true,
+        "terminal_duration_ms": 22050,
+        "process_exit_code_is_diagnostic_only": 0
+      },
+      "artifact_count": 22,
+      "artifacts": [
+        {
+          "role": "input.source.cft",
+          "sha256": "b02697d5177bdc85…",
+          "size_bytes": 183041
+        },
+        {
+          "role": "simerics.sdsp",
+          "sha256": "ffeba6595f8062e0…",
+          "size_bytes": 1151
+        },
+        {
+          "role": "simerics.spro",
+          "sha256": "97a4fece571e7d8c…",
+          "size_bytes": 22313
+        },
+        {
+          "role": "simerics.stl.01",
+          "sha256": "94b67362ecc04020…",
+          "size_bytes": 258034
+        },
+        {
+          "role": "simerics.stl.02",
+          "sha256": "b6509a39b00e20dd…",
+          "size_bytes": 398384
+        }
+      ]
+    }
+  ],
+  "worker_heartbeat_snapshot": {
+    "schema_version": 1,
+    "worker_id": "twp_13248_820666",
+    "pid": 13248,
+    "started_at": "2026-12-15T02:49:15.5987709Z",
+    "updated_at": "2026-12-15T02:50:14.0288323Z",
+    "state": "idle",
+    "busy_request": null,
+    "capabilities": [
+      "cfturbo.batch_update",
+      "cfturbo.export"
+    ],
+    "cfturbo_exe": "C:\\Program Files\\CFturbo 2026.2.2\\CFturbo.exe",
+    "state_dir": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh",
+    "host": "powershell-windows-terminal"
+  },
+  "validated_live_jobs": {
+    "cft_update_job": "job_cd6a89dcaedc8c5c",
+    "cft_update_alias_job": "job_cdf26ad8af8eb2e2",
+    "cft_export_job": "job_faca8c62fef32996"
+  }
+}

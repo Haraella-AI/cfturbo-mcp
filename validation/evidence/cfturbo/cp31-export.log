@@ -1,0 +1,57 @@
+2026-12-15 09:26:27 [INFO]    CFturbo - CFturbo 2026.2.2.135  -  2026/9/18
+2026-12-15 09:26:27 [INFO]    CFturbo - Executable: C:\Program Files\CFturbo 2026.2.2\CFturbo.exe
+2026-12-15 09:26:27 [INFO]    CFturbo - Parameters:  -batch .\simple-pump.cft -export Simerics -verbose -log .\export.log
+2026-12-15 09:26:27 [INFO]    CFturbo - Time:       2026/12/15 9:26:27
+2026-12-15 09:26:27 [INFO]    CFturbo - ***
+2026-12-15 09:26:27 [INFO]    BatchMode - Using Batch processing logfile 'D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump.log'
+2026-12-15 09:26:27 [INFO]    BatchMode - CFturbo 2026.2.2.135  -  2026/9/18
+2026-12-15 09:26:27 [INFO]    BatchMode - Time:              2026/12/15 9:26:27
+2026-12-15 09:26:27 [INFO]    BatchMode - File:              D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump.cft
+2026-12-15 09:26:27 [INFO]    BatchMode - Logfile:           D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump.log
+2026-12-15 09:26:27 [INFO]    BatchMode - Working directory: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\
+2026-12-15 09:26:27 [INFO]    BatchMode - Script parameters: -batch .\simple-pump.cft -export Simerics -verbose -log .\export.log
+2026-12-15 09:26:27 [INFO]    BatchMode - ***
+2026-12-15 09:26:27 [INFO]    PM - Open input file: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump.cft
+2026-12-15 09:26:29 [INFO]    Cutwater - Run cut-water creation
+2026-12-15 09:26:30 [INFO]    BatchMode - No hints.
+2026-12-15 09:26:30 [INFO]    BatchMode - Processing command line...
+2026-12-15 09:26:30 [INFO]    Simerics - 
+2026-12-15 09:26:30 [INFO]    Simerics - ##### Export interface: SIMERICS
+2026-12-15 09:26:30 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump.spro successfully exported
+2026-12-15 09:26:30 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump.sdsp successfully exported
+2026-12-15 09:26:30 [INFO]    Export - 'PipeIn': STL-triangulation of Flow domain (virtual) in progress...
+2026-12-15 09:26:31 [INFO]    Export - Surface elements: 23590
+2026-12-15 09:26:31 [INFO]    Simerics - Export of STL-triangulation in progress...
+2026-12-15 09:26:31 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co1_PipeIn-Flow domain (virtual)-Inflow.stl successfully exported
+2026-12-15 09:26:31 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co1_PipeIn-Flow domain (virtual)-Outflow.stl successfully exported
+2026-12-15 09:26:31 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co1_PipeIn-Flow domain (virtual)-CasingHub.stl successfully exported
+2026-12-15 09:26:31 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co1_PipeIn-Flow domain (virtual)-CasingShroud.stl successfully exported
+2026-12-15 09:26:31 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co1_PipeIn-Flow domain (virtual)-RSIConnectionOutHub.stl successfully exported
+2026-12-15 09:26:31 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co1_PipeIn-Flow domain (virtual)-RSIConnectionOutShroud.stl successfully exported
+2026-12-15 09:26:31 [INFO]    Simerics - 'Impeller': Solid generation in progress...
+2026-12-15 09:26:31 [INFO]    BatchModeFinishing - 2: Impeller: Model finishing: Run blade extension
+2026-12-15 09:26:31 [INFO]    BatchModeFinishing - Run Model finishing for 2: Centrifugal Impeller: Impeller
+2026-12-15 09:26:31 [INFO]    BatchModeFinishing - 2: Impeller: Model finishing: Create solid connection
+2026-12-15 09:26:32 [INFO]    BatchModeFinishing - 2: Impeller: Model finishing: Create fillets
+2026-12-15 09:26:36 [INFO]    Export - 'Impeller': STL-triangulation of Flow domain (virtual) in progress...
+2026-12-15 09:26:42 [INFO]    Export - Surface elements: 392350
+2026-12-15 09:26:42 [INFO]    Simerics - Export of STL-triangulation in progress...
+2026-12-15 09:26:43 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co2_Impeller-Flow domain (virtual)-Inflow.stl successfully exported
+2026-12-15 09:26:43 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co2_Impeller-Flow domain (virtual)-Outflow.stl successfully exported
+2026-12-15 09:26:43 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co2_Impeller-Flow domain (virtual)-Hub.stl successfully exported
+2026-12-15 09:26:43 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co2_Impeller-Flow domain (virtual)-Shroud.stl successfully exported
+2026-12-15 09:26:43 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co2_Impeller-Flow domain (virtual)-BladeSides.stl successfully exported
+2026-12-15 09:26:43 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co2_Impeller-Flow domain (virtual)-BladeFillets.stl successfully exported
+2026-12-15 09:26:43 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co2_Impeller-Flow domain (virtual)-BladeLE.stl successfully exported
+2026-12-15 09:26:43 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co2_Impeller-Flow domain (virtual)-BladeTE.stl successfully exported
+2026-12-15 09:26:43 [INFO]    Export - 'Volute': STL-triangulation of Flow domain in progress...
+2026-12-15 09:26:47 [INFO]    Export - Surface elements: 55498
+2026-12-15 09:26:47 [INFO]    Simerics - Export of STL-triangulation in progress...
+2026-12-15 09:26:48 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co3_Volute-Flow domain-Inflow.stl successfully exported
+2026-12-15 09:26:48 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co3_Volute-Flow domain-Outflow.stl successfully exported
+2026-12-15 09:26:48 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co3_Volute-Flow domain-Spiral.stl successfully exported
+2026-12-15 09:26:48 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co3_Volute-Flow domain-CutWater.stl successfully exported
+2026-12-15 09:26:48 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-simple-export\simple-pump_Co3_Volute-Flow domain-Diffuser.stl successfully exported
+2026-12-15 09:26:48 [INFO]    Simerics - Export completed successfully!
+2026-12-15 09:26:48 [INFO]    BatchMode - ***
+2026-12-15 09:26:48 [INFO]    BatchMode - Batch mode terminated. (00:20.200 min)

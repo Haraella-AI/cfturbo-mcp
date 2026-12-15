@@ -1,0 +1,277 @@
+<?xml version="1.0"?>
+<simulation program="SimericsMP">
+	<!--Turbomachinery expressions-->
+	<expressions>
+		#Outlet volumetric flux [m3/s]
+		vflow_out = 0.145
+
+		#Inlet total pressure [Pa]
+		pt_in = 200000
+
+		#Density [kg/m3]
+		rho = 998.2
+
+		#Dynamic viscosity [kg/m-s]
+		mu = 0.0009982
+
+		#Gravity [m/s2]
+		g = 9.81
+
+		#Gas mass fraction [-]
+		gas_mf = 1.5E-5
+
+		#Vapor pressure [Pa]
+		p_vap = 2340
+
+		#Reference temperature [K]
+		t_ref = 293.15
+
+		#Angular velocity, Impeller [rpm]
+		Omega2 = 3580
+
+		#Imbalance, PipeIn [-]
+		plot.mImbalance1 = abs(abs(flow.q@"MGI01_Impeller-Flow domain (virtual)-Inflow_PipeIn-Flow domain (virtual)-Outflow")-abs(flow.q@"PipeIn-Flow domain (virtual)-Inflow"))/max(abs(flow.q@"MGI01_Impeller-Flow domain (virtual)-Inflow_PipeIn-Flow domain (virtual)-Outflow"),(flow.q@"PipeIn-Flow domain (virtual)-Inflow"))
+		#plot.mImbalance1:Imbalance, PipeIn [-]
+	
+		#Delta p (t-t), PipeIn [Pa]
+		plot.DPtt1 = flow.mpt@"MGI01_Impeller-Flow domain (virtual)-Inflow_PipeIn-Flow domain (virtual)-Outflow"-flow.mpt@"PipeIn-Flow domain (virtual)-Inflow"
+		#plot.DPtt1:Delta p (t-t), PipeIn [Pa]
+	
+		#Imbalance, Impeller [-]
+		plot.mImbalance2 = abs(abs(flow.q@"MGI02_Impeller-Flow domain (virtual)-Outflow_Volute-Flow domain-Inflow")-abs(flow.q@"MGI01_Impeller-Flow domain (virtual)-Inflow_PipeIn-Flow domain (virtual)-Outflow"))/max(abs(flow.q@"MGI02_Impeller-Flow domain (virtual)-Outflow_Volute-Flow domain-Inflow"),(flow.q@"MGI01_Impeller-Flow domain (virtual)-Inflow_PipeIn-Flow domain (virtual)-Outflow"))
+		#plot.mImbalance2:Imbalance, Impeller [-]
+	
+		#Delta p (t-t), Impeller [Pa]
+		plot.DPtt2 = flow.mpt@"MGI02_Impeller-Flow domain (virtual)-Outflow_Volute-Flow domain-Inflow"-flow.mpt@"MGI01_Impeller-Flow domain (virtual)-Inflow_PipeIn-Flow domain (virtual)-Outflow"
+		#plot.DPtt2:Delta p (t-t), Impeller [Pa]
+	
+		#Power, Impeller [W]
+		plot.PC2 = abs(flow.power@"Impeller-Flow domain (virtual)-Hub" + flow.power@"Impeller-Flow domain (virtual)-Shroud" + flow.power@"Impeller-Flow domain (virtual)-BladeSides" + flow.power@"Impeller-Flow domain (virtual)-BladeFillets" + flow.power@"Impeller-Flow domain (virtual)-BladeLE" + flow.power@"Impeller-Flow domain (virtual)-BladeTE")
+		#plot.PC2:Power, Impeller [W]
+	
+		#Torque, Impeller [N-m]
+		plot.Torque2 = plot.PC2/(Omega2*2*pi/60)
+		#plot.Torque2:Torque, Impeller [N-m]
+	
+		#Axial force, Impeller [N]
+		plot.Fax2 = flow.tz@"Impeller-Flow domain (virtual)-Hub" + flow.pz@"Impeller-Flow domain (virtual)-Hub" + flow.tz@"Impeller-Flow domain (virtual)-Shroud" + flow.pz@"Impeller-Flow domain (virtual)-Shroud" + flow.tz@"Impeller-Flow domain (virtual)-BladeSides" + flow.pz@"Impeller-Flow domain (virtual)-BladeSides" + flow.tz@"Impeller-Flow domain (virtual)-BladeFillets" + flow.pz@"Impeller-Flow domain (virtual)-BladeFillets" + flow.tz@"Impeller-Flow domain (virtual)-BladeLE" + flow.pz@"Impeller-Flow domain (virtual)-BladeLE" + flow.tz@"Impeller-Flow domain (virtual)-BladeTE" + flow.pz@"Impeller-Flow domain (virtual)-BladeTE"
+		#plot.Fax2:Axial force, Impeller [N]
+	
+		#Radial force, Impeller [N]
+		plot.Fr2 = sqrt((flow.tx@"Impeller-Flow domain (virtual)-Hub" + flow.px@"Impeller-Flow domain (virtual)-Hub" + flow.tx@"Impeller-Flow domain (virtual)-Shroud" + flow.px@"Impeller-Flow domain (virtual)-Shroud" + flow.tx@"Impeller-Flow domain (virtual)-BladeSides" + flow.px@"Impeller-Flow domain (virtual)-BladeSides" + flow.tx@"Impeller-Flow domain (virtual)-BladeFillets" + flow.px@"Impeller-Flow domain (virtual)-BladeFillets" + flow.tx@"Impeller-Flow domain (virtual)-BladeLE" + flow.px@"Impeller-Flow domain (virtual)-BladeLE" + flow.tx@"Impeller-Flow domain (virtual)-BladeTE" + flow.px@"Impeller-Flow domain (virtual)-BladeTE")^2 + (flow.ty@"Impeller-Flow domain (virtual)-Hub" + flow.py@"Impeller-Flow domain (virtual)-Hub" + flow.ty@"Impeller-Flow domain (virtual)-Shroud" + flow.py@"Impeller-Flow domain (virtual)-Shroud" + flow.ty@"Impeller-Flow domain (virtual)-BladeSides" + flow.py@"Impeller-Flow domain (virtual)-BladeSides" + flow.ty@"Impeller-Flow domain (virtual)-BladeFillets" + flow.py@"Impeller-Flow domain (virtual)-BladeFillets" + flow.ty@"Impeller-Flow domain (virtual)-BladeLE" + flow.py@"Impeller-Flow domain (virtual)-BladeLE" + flow.ty@"Impeller-Flow domain (virtual)-BladeTE" + flow.py@"Impeller-Flow domain (virtual)-BladeTE")^2)
+		#plot.Fr2:Radial force, Impeller [N]
+	
+		#Head, Impeller [m]
+		plot.H2 = plot.DPtt2/rho/g
+		#plot.H2:Head, Impeller [m]
+	
+		#Efficiency (t-t), Impeller [-]
+		plot.Eff_tt2 = flow.q@"MGI02_Impeller-Flow domain (virtual)-Outflow_Volute-Flow domain-Inflow"*plot.DPtt2/rho/plot.PC2
+		#plot.Eff_tt2:Efficiency (t-t), Impeller [-]
+	
+		#Imbalance, Volute [-]
+		plot.mImbalance3 = abs(abs(flow.q@"Volute-Flow domain-Outflow")-abs(flow.q@"MGI02_Impeller-Flow domain (virtual)-Outflow_Volute-Flow domain-Inflow"))/max(abs(flow.q@"Volute-Flow domain-Outflow"),(flow.q@"MGI02_Impeller-Flow domain (virtual)-Outflow_Volute-Flow domain-Inflow"))
+		#plot.mImbalance3:Imbalance, Volute [-]
+	
+		#Delta p (t-t), Volute [Pa]
+		plot.DPtt3 = flow.mpt@"Volute-Flow domain-Outflow"-flow.mpt@"MGI02_Impeller-Flow domain (virtual)-Outflow_Volute-Flow domain-Inflow"
+		#plot.DPtt3:Delta p (t-t), Volute [Pa]
+	
+		#Delta p (t-t) [Pa]
+		plot.DPtt = flow.mpt@"Volute-Flow domain-Outflow"-flow.mpt@"PipeIn-Flow domain (virtual)-Inflow"
+		#plot.DPtt:Delta p (t-t) [Pa]
+	
+		#Head [m]
+		plot.H = plot.DPtt/rho/g
+		#plot.H:Head [m]
+	
+		#Mass flow [kg/s]
+		plot.m = flow.q@"Volute-Flow domain-Outflow"
+		#plot.m:Mass flow [kg/s]
+	
+		#Volumetric flow [m3/s]
+		plot.v = abs(flow.qv@"Volute-Flow domain-Outflow")
+		#plot.v:Volumetric flow [m3/s]
+	
+		#Efficiency (t-t) [-]
+		plot.Eff_tt = abs(flow.qv@"Volute-Flow domain-Outflow")*plot.DPtt/(plot.PC2)
+		#plot.Eff_tt:Efficiency (t-t) [-]
+	
+	</expressions>
+	<!--Import CFturbo geometry-->
+	<import vendor="No">
+		<!--PipeIn-->
+		<surface name="PipeIn-Flow domain (virtual)-Inflow" file="simple-pump_Co1_PipeIn-Flow domain (virtual)-Inflow.stl" scale="1e-3"/>
+		<surface name="PipeIn-Flow domain (virtual)-Outflow" file="simple-pump_Co1_PipeIn-Flow domain (virtual)-Outflow.stl" scale="1e-3"/>
+		<surface name="PipeIn-Flow domain (virtual)-CasingHub" file="simple-pump_Co1_PipeIn-Flow domain (virtual)-CasingHub.stl" scale="1e-3"/>
+		<surface name="PipeIn-Flow domain (virtual)-CasingShroud" file="simple-pump_Co1_PipeIn-Flow domain (virtual)-CasingShroud.stl" scale="1e-3"/>
+		<surface name="PipeIn-Flow domain (virtual)-RSIConnectionOutHub" file="simple-pump_Co1_PipeIn-Flow domain (virtual)-RSIConnectionOutHub.stl" scale="1e-3"/>
+		<surface name="PipeIn-Flow domain (virtual)-RSIConnectionOutShroud" file="simple-pump_Co1_PipeIn-Flow domain (virtual)-RSIConnectionOutShroud.stl" scale="1e-3"/>
+		<!--Impeller-->
+		<surface name="Impeller-Flow domain (virtual)-Inflow" file="simple-pump_Co2_Impeller-Flow domain (virtual)-Inflow.stl" scale="1e-3"/>
+		<surface name="Impeller-Flow domain (virtual)-Outflow" file="simple-pump_Co2_Impeller-Flow domain (virtual)-Outflow.stl" scale="1e-3"/>
+		<surface name="Impeller-Flow domain (virtual)-Hub" file="simple-pump_Co2_Impeller-Flow domain (virtual)-Hub.stl" scale="1e-3"/>
+		<surface name="Impeller-Flow domain (virtual)-Shroud" file="simple-pump_Co2_Impeller-Flow domain (virtual)-Shroud.stl" scale="1e-3"/>
+		<surface name="Impeller-Flow domain (virtual)-BladeSides" file="simple-pump_Co2_Impeller-Flow domain (virtual)-BladeSides.stl" scale="1e-3"/>
+		<surface name="Impeller-Flow domain (virtual)-BladeFillets" file="simple-pump_Co2_Impeller-Flow domain (virtual)-BladeFillets.stl" scale="1e-3"/>
+		<surface name="Impeller-Flow domain (virtual)-BladeLE" file="simple-pump_Co2_Impeller-Flow domain (virtual)-BladeLE.stl" scale="1e-3"/>
+		<surface name="Impeller-Flow domain (virtual)-BladeTE" file="simple-pump_Co2_Impeller-Flow domain (virtual)-BladeTE.stl" scale="1e-3"/>
+		<!--Volute-->
+		<surface name="Volute-Flow domain-Inflow" file="simple-pump_Co3_Volute-Flow domain-Inflow.stl" scale="1e-3"/>
+		<surface name="Volute-Flow domain-Outflow" file="simple-pump_Co3_Volute-Flow domain-Outflow.stl" scale="1e-3"/>
+		<surface name="Volute-Flow domain-Spiral" file="simple-pump_Co3_Volute-Flow domain-Spiral.stl" scale="1e-3"/>
+		<surface name="Volute-Flow domain-CutWater" file="simple-pump_Co3_Volute-Flow domain-CutWater.stl" scale="1e-3"/>
+		<surface name="Volute-Flow domain-Diffuser" file="simple-pump_Co3_Volute-Flow domain-Diffuser.stl" scale="1e-3"/>
+	</import>
+	<!--Meshing parameters-->
+	<!--PipeIn-->
+	<build operation="general mesh" autorun="on" volume_by_surfs_prefix="off" new_mesh_name="PipeIn" surfaces="'PipeIn-Flow domain (virtual)-Inflow' 'PipeIn-Flow domain (virtual)-Outflow' 'PipeIn-Flow domain (virtual)-CasingHub' 'PipeIn-Flow domain (virtual)-CasingShroud' 'PipeIn-Flow domain (virtual)-RSIConnectionOutHub' 'PipeIn-Flow domain (virtual)-RSIConnectionOutShroud'" display_mode="advanced_mode" build_volumes="biggest_volume" cell_size_definitions="local size" split_near_surface="on" subfeatures="no_subfeatures" maximum_size="0.012" minimum_size="0.0001" maximum_at_surface="0.006">
+		<surface name="PipeIn-Flow domain (virtual)-Inflow" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="PipeIn-Flow domain (virtual)-Outflow" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="PipeIn-Flow domain (virtual)-CasingHub" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="PipeIn-Flow domain (virtual)-CasingShroud" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="PipeIn-Flow domain (virtual)-RSIConnectionOutHub" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="PipeIn-Flow domain (virtual)-RSIConnectionOutShroud" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+	</build>
+	<!--Impeller-->
+	<build operation="general mesh" autorun="on" volume_by_surfs_prefix="off" new_mesh_name="Impeller" surfaces="'Impeller-Flow domain (virtual)-Inflow' 'Impeller-Flow domain (virtual)-Outflow' 'Impeller-Flow domain (virtual)-Hub' 'Impeller-Flow domain (virtual)-Shroud' 'Impeller-Flow domain (virtual)-BladeSides' 'Impeller-Flow domain (virtual)-BladeFillets' 'Impeller-Flow domain (virtual)-BladeLE' 'Impeller-Flow domain (virtual)-BladeTE'" display_mode="advanced_mode" build_volumes="biggest_volume" cell_size_definitions="local size" split_near_surface="on" subfeatures="no_subfeatures" maximum_size="0.012" minimum_size="0.0001" maximum_at_surface="0.006">
+		<surface name="Impeller-Flow domain (virtual)-Inflow" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Impeller-Flow domain (virtual)-Outflow" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Impeller-Flow domain (virtual)-Hub" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Impeller-Flow domain (virtual)-Shroud" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Impeller-Flow domain (virtual)-BladeSides" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Impeller-Flow domain (virtual)-BladeFillets" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Impeller-Flow domain (virtual)-BladeLE" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Impeller-Flow domain (virtual)-BladeTE" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+	</build>
+	<!--Volute-->
+	<build operation="general mesh" autorun="on" volume_by_surfs_prefix="off" new_mesh_name="Volute" surfaces="'Volute-Flow domain-Inflow' 'Volute-Flow domain-Outflow' 'Volute-Flow domain-Spiral' 'Volute-Flow domain-CutWater' 'Volute-Flow domain-Diffuser'" display_mode="advanced_mode" build_volumes="biggest_volume" cell_size_definitions="local size" split_near_surface="on" subfeatures="no_subfeatures" maximum_size="0.012" minimum_size="0.0001" maximum_at_surface="0.006">
+		<surface name="Volute-Flow domain-Inflow" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Volute-Flow domain-Outflow" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Volute-Flow domain-Spiral" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Volute-Flow domain-CutWater" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+		<surface name="Volute-Flow domain-Diffuser" bc_cell_size_opt="custom_size" cell_size="0.006"/>
+	</build>
+	<!--Boundaries declaration-->
+	<!--PipeIn-->
+	<volume name="PipeIn"/>
+	<patch name="PipeIn-Flow domain (virtual)-Inflow" volume="PipeIn"/>
+	<patch name="PipeIn-Flow domain (virtual)-Outflow" volume="PipeIn"/>
+	<patch name="PipeIn-Flow domain (virtual)-CasingHub" volume="PipeIn"/>
+	<patch name="PipeIn-Flow domain (virtual)-CasingShroud" volume="PipeIn"/>
+	<patch name="PipeIn-Flow domain (virtual)-RSIConnectionOutHub" volume="PipeIn"/>
+	<patch name="PipeIn-Flow domain (virtual)-RSIConnectionOutShroud" volume="PipeIn"/>
+	<!--Impeller-->
+	<volume name="Impeller"/>
+	<patch name="Impeller-Flow domain (virtual)-Inflow" volume="Impeller"/>
+	<patch name="Impeller-Flow domain (virtual)-Outflow" volume="Impeller"/>
+	<patch name="Impeller-Flow domain (virtual)-Hub" volume="Impeller"/>
+	<patch name="Impeller-Flow domain (virtual)-Shroud" volume="Impeller"/>
+	<patch name="Impeller-Flow domain (virtual)-BladeSides" volume="Impeller"/>
+	<patch name="Impeller-Flow domain (virtual)-BladeFillets" volume="Impeller"/>
+	<patch name="Impeller-Flow domain (virtual)-BladeLE" volume="Impeller"/>
+	<patch name="Impeller-Flow domain (virtual)-BladeTE" volume="Impeller"/>
+	<!--Volute-->
+	<volume name="Volute"/>
+	<patch name="Volute-Flow domain-Inflow" volume="Volute"/>
+	<patch name="Volute-Flow domain-Outflow" volume="Volute"/>
+	<patch name="Volute-Flow domain-Spiral" volume="Volute"/>
+	<patch name="Volute-Flow domain-CutWater" volume="Volute"/>
+	<patch name="Volute-Flow domain-Diffuser" volume="Volute"/>
+	<!--MGI definitions-->
+	<patch name="MGI01_Impeller-Flow domain (virtual)-Inflow_PipeIn-Flow domain (virtual)-Outflow" left_volume="PipeIn" right_volume="Impeller"/>
+	<patch name="MGI02_Impeller-Flow domain (virtual)-Outflow_Volute-Flow domain-Inflow" left_volume="Impeller" right_volume="Volute"/>
+	<mgi name="MGI01">
+		<patch name="PipeIn-Flow domain (virtual)-Outflow"/>
+		<patch name="Impeller-Flow domain (virtual)-Inflow"/>
+	</mgi>
+	<mgi name="MGI02">
+		<patch name="Impeller-Flow domain (virtual)-Outflow"/>
+		<patch name="Volute-Flow domain-Inflow"/>
+	</mgi>
+	<!--Simulation parameters-->
+	<!--Flow module-->
+	<module type="flow" relaxation="0 0" numeric_scheme="upwind upwind">
+		<!--Region settings-->
+		<!--Inlet boundary condition-->
+		<bc patch="PipeIn-Flow domain (virtual)-Inflow" type="fix_totalp" totalp="pt_in" print_mass_flux="on" print_volumetric_flux="on" print_average_pres="on" print_mass_total_pressure="on" output="user_select"/>
+		<!--Outlet boundary condition-->
+		<bc patch="Volute-Flow domain-Outflow" type="fix_volflux" flow_direction="outflow" value="vflow_out" print_mass_flux="on" print_volumetric_flux="on" print_average_pres="on" print_mass_total_pressure="on" output="user_select"/>
+		<!--Interfaces-->
+		<bc patch="PipeIn-Flow domain (virtual)-Outflow" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<bc patch="Impeller-Flow domain (virtual)-Inflow" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<bc patch="MGI01_Impeller-Flow domain (virtual)-Inflow_PipeIn-Flow domain (virtual)-Outflow" type="default_interface" default="yes" print_mass_flux="on" print_volumetric_flux="on" print_average_pres="on" print_mass_average_total_pres="on" print_pos_mass_flux="on" print_neg_mass_flux="on" output="user_select"/>
+		<bc patch="Impeller-Flow domain (virtual)-Outflow" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<bc patch="Volute-Flow domain-Inflow" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<bc patch="MGI02_Impeller-Flow domain (virtual)-Outflow_Volute-Flow domain-Inflow" type="default_interface" default="yes" print_mass_flux="on" print_volumetric_flux="on" print_average_pres="on" print_mass_average_total_pres="on" print_pos_mass_flux="on" print_neg_mass_flux="on" output="user_select"/>
+		<!--Non rotating walls-->
+		<bc patch="PipeIn-Flow domain (virtual)-CasingHub" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<bc patch="PipeIn-Flow domain (virtual)-CasingShroud" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<bc patch="PipeIn-Flow domain (virtual)-RSIConnectionOutHub" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<bc patch="PipeIn-Flow domain (virtual)-RSIConnectionOutShroud" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<bc patch="Volute-Flow domain-Spiral" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<bc patch="Volute-Flow domain-CutWater" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<bc patch="Volute-Flow domain-Diffuser" type="wall" print_pressure_force="off" print_viscous_force="off" output="user_select"/>
+		<!--Rotating walls-->
+		<bc patch="Impeller-Flow domain (virtual)-Hub" type="rotate_wall" rotation_direction="clockwise" omega="Omega2 rpm" print_torque="off" print_torque_axis="on" print_power="on" output="user_select"/>
+		<bc patch="Impeller-Flow domain (virtual)-Shroud" type="rotate_wall" rotation_direction="clockwise" omega="Omega2 rpm" print_torque="off" print_torque_axis="on" print_power="on" output="user_select"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeSides" type="rotate_wall" rotation_direction="clockwise" omega="Omega2 rpm" print_torque="off" print_torque_axis="on" print_power="on" output="user_select"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeFillets" type="rotate_wall" rotation_direction="clockwise" omega="Omega2 rpm" print_torque="off" print_torque_axis="on" print_power="on" output="user_select"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeLE" type="rotate_wall" rotation_direction="clockwise" omega="Omega2 rpm" print_torque="off" print_torque_axis="on" print_power="on" output="user_select"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeTE" type="rotate_wall" rotation_direction="clockwise" omega="Omega2 rpm" print_torque="off" print_torque_axis="on" print_power="on" output="user_select"/>
+		<!--Domain settings-->
+		<!--Viscosity model-->
+		<vc volume="PipeIn" type="const_viscosity" value="mu"/>
+		<vc volume="Impeller" type="const_viscosity" value="mu"/>
+		<vc volume="Volute" type="const_viscosity" value="mu"/>
+		<!--MRF Model-->
+		<vc volume="Impeller" type="noninertial_frame" rotation_direction="clockwise" direction="0 0 1" omega="Omega2 rpm"/>
+	</module>
+	<!--Turbulence module-->
+	<module type="turbulence" state="active">
+		<vc volume="PipeIn" type="eddy_viscosity" model="standard_k_e"/>
+		<vc volume="Impeller" type="eddy_viscosity" model="standard_k_e"/>
+		<vc volume="Volute" type="eddy_viscosity" model="standard_k_e"/>
+	</module>
+	<!--Cavitation module-->
+	<module type="cavitation" state="active" model="const_gas_mass_frac">
+		<vc volume="PipeIn" type="property" gas_mass_fraction="gas_mf" liquid_density="rho" pressure_saturation="p_vap" default_temperature="t_ref" default="yes"/>
+		<vc volume="PipeIn" type="output_var" default="yes" print_tot_gas_vol="off" print_tot_gas_vol_frac="off" print_vapor_vol_frac="on"/>
+		<vc volume="Impeller" type="property" gas_mass_fraction="gas_mf" liquid_density="rho" pressure_saturation="p_vap" default_temperature="t_ref" default="yes"/>
+		<vc volume="Impeller" type="output_var" default="yes" print_tot_gas_vol="off" print_tot_gas_vol_frac="off" print_vapor_vol_frac="on"/>
+		<vc volume="Volute" type="property" gas_mass_fraction="gas_mf" liquid_density="rho" pressure_saturation="p_vap" default_temperature="t_ref" default="yes"/>
+		<vc volume="Volute" type="output_var" default="yes" print_tot_gas_vol="off" print_tot_gas_vol_frac="off" print_vapor_vol_frac="on"/>
+	</module>
+	<!--Share module-->
+	<module type="share" display_mode="advanced_mode" iteration="500" save_result_interval="500">
+		<vc volume="PipeIn" type="const_density" value="rho"/>
+		<vc volume="Impeller" type="const_density" value="rho"/>
+		<vc volume="Volute" type="const_density" value="rho"/>
+	</module>
+	<!--Stream lines module-->
+	<module type="streamlines" state="active">
+		<bc patch="Volute-Flow domain-Outflow" type="open" release_particles="on" direction="backward" num_particle="150" output="user_select"/>
+	</module>
+	<!--Turbopost for Impeller-->
+	<module type="turbopost" turbopost="Impeller_cascade" rotation_direction="clockwise" rotate_axis="0 0 1" omega="Omega2 rpm" view="cascade" display_type="2d">
+		<bc patch="Impeller-Flow domain (virtual)-Inflow" type="entry"/>
+		<bc patch="Impeller-Flow domain (virtual)-Outflow" type="exit"/>
+		<bc patch="Impeller-Flow domain (virtual)-Hub" type="lower"/>
+		<bc patch="Impeller-Flow domain (virtual)-Shroud" type="upper"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeSides" type="blade"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeFillets" type="blade"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeLE" type="blade"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeTE" type="blade"/>
+	</module>
+	<!--Turbopost for Impeller-->
+	<module type="turbopost" turbopost="Impeller_meridional" rotation_direction="clockwise" rotate_axis="0 0 1" omega="Omega2 rpm" view="meridional">
+		<bc patch="Impeller-Flow domain (virtual)-Inflow" type="entry"/>
+		<bc patch="Impeller-Flow domain (virtual)-Outflow" type="exit"/>
+		<bc patch="Impeller-Flow domain (virtual)-Hub" type="lower"/>
+		<bc patch="Impeller-Flow domain (virtual)-Shroud" type="upper"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeSides" type="blade"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeFillets" type="blade"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeLE" type="blade"/>
+		<bc patch="Impeller-Flow domain (virtual)-BladeTE" type="blade"/>
+	</module>
+</simulation>

@@ -1,0 +1,221 @@
+"""First real engineering use cases: CFturbo design-point update and export."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+from typing import Any
+
+from cfturbo_mcp.adapters.cfturbo.batch import parse_result, read_version, render_update_batch
+from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
+from cfturbo_mcp.adapters.windows.terminal_broker import TerminalBroker
+from cfturbo_mcp.config import ServerConfig
+from cfturbo_mcp.domain.errors import (
+    ParameterError, SourceProjectError, WorkflowValidationError,
+)
+from cfturbo_mcp.domain.jobs import JobRecord
+from cfturbo_mcp.domain.parameters import (
+    PARAMETERS, canonicalize_updates, realize_requested,
+)
+from cfturbo_mcp.jobs.launcher import JobLauncher
+from cfturbo_mcp.jobs.service import JobService
+
+
+def _source_path(value: str) -> Path:
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        raise SourceProjectError("source_cft must be an absolute path to a CFturbo .cft project")
+    if path.suffix.lower() != ".cft":
+        raise SourceProjectError("source_cft must have the .cft suffix")
+    if not path.is_file():
+        raise SourceProjectError(f"CFturbo source project does not exist: {path}")
+    return path.resolve()
+
+
+class CfturboDesignService:
+    def __init__(
+        self, config: ServerConfig, jobs: JobService, artifacts: ArtifactStore,
+        terminal: TerminalBroker, launcher: JobLauncher,
+    ) -> None:
+        self.config = config
+        self.jobs = jobs
+        self.artifacts = artifacts
+        self.terminal = terminal
+        self.launcher = launcher
+
+    def parameters(self) -> dict[str, Any]:
+        return {
+            "parameters": [item.public_dict() for item in PARAMETERS],
+            "notes": [
+                "Only unit-explicit design-point parameters validated against CFturbo 2026.2 are listed.",
+                "CFturbo may auto-adjust inputs under its constraints; inspect realized values in the update result.",
+            ],
+        }
+
+    def submit_update(self, source_cft: str, updates: dict[str, float], *, timeout_s: int = 120) -> JobRecord:
+        source = _source_path(source_cft)
+        try:
+            canonicalize_updates(updates)
+        except (TypeError, ValueError) as exc:
+            raise ParameterError(str(exc)) from exc
+        payload = {"source_cft": str(source), "updates": {k: float(v) for k, v in updates.items()},
+                   "timeout_s": int(timeout_s)}
+        return self.launcher.submit("cft_apply_updates", "cfturbo", payload)
+
+    def submit_export(self, source_cft: str, *, timeout_s: int = 240) -> JobRecord:
+        source = _source_path(source_cft)
+        payload = {"source_cft": str(source), "timeout_s": int(timeout_s)}
+        return self.launcher.submit("cft_export_simerics", "cfturbo", payload)
+
+    def _work_dir(self, job_id: str) -> Path:
+        path = self.config.jobs_dir / job_id / "work"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def execute_update(self, job_id: str) -> dict[str, Any]:
+        job = self.job_store().require_job(job_id)
+        payload = job.payload
+        source = Path(payload["source_cft"])
+        updates = payload["updates"]
+        timeout_s = float(payload.get("timeout_s", 120))
+        try:
+            canonical, requested_keys = canonicalize_updates(updates)
+        except (TypeError, ValueError) as exc:
+            raise ParameterError(str(exc)) from exc
+        work = self._work_dir(job_id)
+        input_copy = work / "input.cft"
+        shutil.copyfile(source, input_copy)
+        version = read_version(input_copy)
+        output_name = "updated.cft"
+        batch_text = render_update_batch(
+            input_file="input.cft", output_file=output_name,
+            updates_internal=canonical, version=version,
+        )
+        (work / "update.cft-batch").write_text(batch_text, encoding="utf-8", newline="\n")
+        source_artifact = self.artifacts.put_file(source, "input.source.cft")
+        self.job_store().attach_artifact(job_id, source_artifact)
+        self.job_store().update_job(job_id, stage="dispatching_cfturbo", progress=0.1,
+                                    progress_message="Waiting for interactive Windows Terminal worker",
+                                    next_poll_ms=1000)
+        response = self.terminal.execute(
+            "cfturbo.batch_update",
+            {
+                "working_dir": str(work), "batch_file": "update.cft-batch",
+                "log_file": "cf-turbo-cli.log", "stdout_file": "cf-turbo.stdout.log",
+                "stderr_file": "cf-turbo.stderr.log",
+            },
+            timeout_s=timeout_s,
+        )
+        if response.get("status") == "timeout":
+            raise WorkflowValidationError(str(response.get("error") or "CFturbo update timed out"))
+        self.job_store().update_job(job_id, stage="validating_result", progress=0.75,
+                                    progress_message="Parsing .cft-res and validating artifacts")
+        result_file = work / "input.cft-res"
+        output_file = work / output_name
+        if not result_file.is_file():
+            raise WorkflowValidationError("CFturbo did not produce the expected .cft-res file")
+        try:
+            parsed = parse_result(result_file)
+        except Exception as exc:
+            raise WorkflowValidationError(f"cannot parse .cft-res: {exc}") from exc
+        if parsed["state"] != "success":
+            raise WorkflowValidationError(f"CFturbo Save action state is {parsed['state']!r}, not 'success'")
+        if not output_file.is_file() or output_file.stat().st_size == 0:
+            raise WorkflowValidationError("CFturbo did not write a non-empty updated .cft file")
+        realized_internal = dict(parsed["values"])  # tag -> internal value
+        realized = realize_requested(requested_keys, realized_internal)
+        missing_realized = [key for key in requested_keys if key not in realized]
+        if missing_realized:
+            raise WorkflowValidationError("CFturbo result omitted realized values for: " + ", ".join(missing_realized))
+        adjusted = {}
+        for key in requested_keys:
+            requested_value = float(updates[key])
+            diff = realized[key] - requested_value
+            if abs(diff) > max(abs(requested_value) * 1e-9, 1e-10):
+                adjusted[key] = {"requested": requested_value, "realized": realized[key]}
+
+        attached = []
+        attached.append(self.artifacts.put_file(output_file, "design.updated.cft"))
+        attached.append(self.artifacts.put_file(result_file, "design.result.cft-res"))
+        for name in ("cf-turbo-cli.log", "cf-turbo.stdout.log", "cf-turbo.stderr.log", "update.log"):
+            candidate = work / name
+            if candidate.is_file():
+                attached.append(self.artifacts.put_file(candidate, "log." + name))
+        for artifact in attached:
+            self.job_store().attach_artifact(job_id, artifact)
+        return {
+            "source_cft": str(source),
+            "output_cft": str(output_file),
+            "result_file": str(result_file),
+            "requested": {key: float(updates[key]) for key in requested_keys},
+            "realized": realized,
+            "adjusted": adjusted,
+            "cf_fturbo_batch_state": parsed["state"],
+            "terminal_duration_ms": response.get("duration_ms"),
+            "process_exit_code_is_diagnostic_only": response.get("returncode"),
+        }
+
+    def execute_export(self, job_id: str) -> dict[str, Any]:
+        job = self.job_store().require_job(job_id)
+        source = Path(job.payload["source_cft"])
+        timeout_s = float(job.payload.get("timeout_s", 240))
+        work = self._work_dir(job_id)
+        input_copy = work / "input.cft"
+        shutil.copyfile(source, input_copy)
+        source_artifact = self.artifacts.put_file(source, "input.source.cft")
+        self.job_store().attach_artifact(job_id, source_artifact)
+        self.job_store().update_job(job_id, stage="dispatching_cfturbo", progress=0.05,
+                                    progress_message="Waiting for interactive Windows Terminal worker",
+                                    next_poll_ms=1000)
+        response = self.terminal.execute(
+            "cfturbo.export",
+            {
+                "working_dir": str(work), "project_file": "input.cft",
+                "log_file": "cf-turbo-export-cli.log", "stdout_file": "cf-turbo-export.stdout.log",
+                "stderr_file": "cf-turbo-export.stderr.log",
+            },
+            timeout_s=timeout_s,
+        )
+        if response.get("status") == "timeout":
+            raise WorkflowValidationError(str(response.get("error") or "CFturbo export timed out"))
+        self.job_store().update_job(job_id, stage="validating_export", progress=0.85,
+                                    progress_message="Checking export success marker and generated files")
+        spro = work / "input.spro"
+        sdsp = work / "input.sdsp"
+        stl_files = sorted(work.glob("input_*.stl"))
+        success_marker = False
+        for name in ("cf-turbo-export-cli.log", "cf-turbo-export.stdout.log", "input.log"):
+            candidate = work / name
+            if candidate.is_file():
+                text = candidate.read_text(encoding="utf-8", errors="replace")
+                if "Export completed successfully!" in text:
+                    success_marker = True
+                    break
+        if not success_marker:
+            raise WorkflowValidationError("CFturbo export success marker not found in logs")
+        if not spro.is_file() or spro.stat().st_size == 0:
+            raise WorkflowValidationError("Simerics .spro was not exported")
+        if not sdsp.is_file() or not stl_files:
+            raise WorkflowValidationError("CFturbo export is incomplete: .sdsp or STL files are missing")
+        artifacts = [self.artifacts.put_file(spro, "simerics.spro"),
+                     self.artifacts.put_file(sdsp, "simerics.sdsp")]
+        for index, stl in enumerate(stl_files, 1):
+            artifacts.append(self.artifacts.put_file(stl, f"simerics.stl.{index:02d}"))
+        for artifact in artifacts:
+            self.job_store().attach_artifact(job_id, artifact)
+        return {
+            "source_cft": str(source),
+            "export_dir": str(work),
+            "spro": str(spro),
+            "sdsp": str(sdsp),
+            "stl_count": len(stl_files),
+            "stl_bytes": sum(item.stat().st_size for item in stl_files),
+            "spro_bytes": spro.stat().st_size,
+            "export_completed_marker": True,
+            "terminal_duration_ms": response.get("duration_ms"),
+            "process_exit_code_is_diagnostic_only": response.get("returncode"),
+        }
+
+    def job_store(self):
+        # Kept as a method so this service is easy to construct in tests.
+        return self.jobs.store

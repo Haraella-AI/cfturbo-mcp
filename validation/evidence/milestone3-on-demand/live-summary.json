@@ -1,0 +1,190 @@
+{
+  "acceptance": [
+    {
+      "id": "job_de768dd1b81a99b2",
+      "operation": "cft_apply_updates",
+      "state": "succeeded",
+      "stage": "verified",
+      "created_at": "2026-12-15T03:07:05.208711+00:00",
+      "finished_at": "2026-12-15T03:07:17.102765+00:00",
+      "result": {
+        "source_cft": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\inputs\\cp31-source.cft",
+        "output_cft": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_de768dd1b81a99b2\\work\\updated.cft",
+        "result_file": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_de768dd1b81a99b2\\work\\input.cft-res",
+        "requested": {
+          "design.flow_rate_m3h": 540.0
+        },
+        "realized": {
+          "design.flow_rate_m3h": 540.0
+        },
+        "adjusted": {},
+        "cf_fturbo_batch_state": "success",
+        "terminal_duration_ms": 5791,
+        "process_exit_code_is_diagnostic_only": 0
+      },
+      "artifacts": [
+        {
+          "role": "design.result.cft-res",
+          "sha256": "152cc404232420fb957a3c779722229f58898450d1bb19e158d97fa7f1d29826",
+          "size_bytes": 680
+        },
+        {
+          "role": "design.updated.cft",
+          "sha256": "a47f042c16dbc6cbaea44c968b8c8ec01dad3c287e2ea1a940278f12870e4afb",
+          "size_bytes": 183041
+        },
+        {
+          "role": "input.source.cft",
+          "sha256": "fa171010430811a6f70319eaed44c68af70b9b6c19fc25812c67455b512059cd",
+          "size_bytes": 183778
+        },
+        {
+          "role": "log.cf-turbo-cli.log",
+          "sha256": "93c83a10833730983c3055bc6aac771114d70e2528f0b3cff672849b621dcb47",
+          "size_bytes": 2316
+        },
+        {
+          "role": "log.update.log",
+          "sha256": "3f8c335ade7e1d004501847b3c5ceb03eb44a99a0fa1c440b5e64a77aa2f5926",
+          "size_bytes": 1683
+        }
+      ]
+    },
+    {
+      "id": "job_a6e7b1fb428b7c77",
+      "operation": "cft_export_simerics",
+      "state": "succeeded",
+      "stage": "verified",
+      "created_at": "2026-12-15T03:07:26.568895+00:00",
+      "finished_at": "2026-12-15T03:07:53.722599+00:00",
+      "result": {
+        "source_cft": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_de768dd1b81a99b2\\work\\updated.cft",
+        "export_dir": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_a6e7b1fb428b7c77\\work",
+        "spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_a6e7b1fb428b7c77\\work\\input.spro",
+        "sdsp": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_a6e7b1fb428b7c77\\work\\input.sdsp",
+        "stl_count": 19,
+        "stl_bytes": 23573496,
+        "spro_bytes": 22313,
+        "export_completed_marker": true,
+        "terminal_duration_ms": 22230,
+        "process_exit_code_is_diagnostic_only": 0
+      },
+      "artifacts": [
+        {
+          "role": "input.source.cft",
+          "sha256": "a47f042c16dbc6cbaea44c968b8c8ec01dad3c287e2ea1a940278f12870e4afb",
+          "size_bytes": 183041
+        },
+        {
+          "role": "simerics.sdsp",
+          "sha256": "ffeba6595f8062e0864f2a6f9cc17f198b822f3876ab11a86217efaa4b373af1",
+          "size_bytes": 1151
+        },
+        {
+          "role": "simerics.spro",
+          "sha256": "97a4fece571e7d8cbbe5116e7526237c727c47d21740ed00596c9477a7eb2d1f",
+          "size_bytes": 22313
+        },
+        {
+          "role": "simerics.stl.01",
+          "sha256": "94b67362ecc04020570eb6a51412ad6dcaec4e6a5138cd92047fef077fdb2ffd",
+          "size_bytes": 258034
+        },
+        {
+          "role": "simerics.stl.02",
+          "sha256": "b6509a39b00e20ddbfbd9bc00ad03ae3965a3b22e9a792f310fa6922e5b52b27",
+          "size_bytes": 398384
+        },
+        {
+          "role": "simerics.stl.03",
+          "sha256": "cbc4984e196774c66e22d35ab904b73abd56942c7c0fa0e1f6d435fd58b449fb",
+          "size_bytes": 25984
+        },
+        {
+          "role": "simerics.stl.04",
+          "sha256": "a95a4bb801841a398d8f624bda208dd8c657e13e999db72aab71589e1cc7266d",
+          "size_bytes": 327334
+        },
+        {
+          "role": "simerics.stl.05",
+          "sha256": "4ff641cdf990a4049b202465df1a74f548ce442425e692b8e3113a96f705ac24",
+          "size_bytes": 63084
+        },
+        {
+          "role": "simerics.stl.06",
+          "sha256": "54bb12a6a4b7a6ddaff8e9c74430660f389c1afbf84b5c71cc9f016cd93747c6",
+          "size_bytes": 107184
+        },
+        {
+          "role": "simerics.stl.07",
+          "sha256": "d7af939942679b46bde5ae7c25d0779377ce1408b6a1b9227dec4f203ce41248",
+          "size_bytes": 11394334
+        },
+        {
+          "role": "simerics.stl.08",
+          "sha256": "b80962c3962cc606b0128ced7ebecd270493f7b1585cca2ffd5542a50b17de06",
+          "size_bytes": 735784
+        },
+        {
+          "role": "simerics.stl.09",
+          "sha256": "2e63ef73c5635e8320795acdb2cc3d721707a93beb9162fc52fc2364bfbd3042",
+          "size_bytes": 3236184
+        },
+        {
+          "role": "simerics.stl.10",
+          "sha256": "ef123745ac71dc9774e9db097794d058364ed8c926c9faa24e80602c22a524f1",
+          "size_bytes": 113134
+        },
+        {
+          "role": "simerics.stl.11",
+          "sha256": "1a9e14fb69b2e1bc28e06f28b58445ba0949e40bf4d6383a51b00c66f4669b67",
+          "size_bytes": 2032534
+        },
+        {
+          "role": "simerics.stl.12",
+          "sha256": "671fe773e7dcda165819fc419843a912421f9c9d3d1d60bca5273eb7a383dd71",
+          "size_bytes": 32634
+        },
+        {
+          "role": "simerics.stl.13",
+          "sha256": "2802d847d8bbeaa5c54301afa5e45884ceda2942061250af6630b4c837ec766b",
+          "size_bytes": 157234
+        },
+        {
+          "role": "simerics.stl.14",
+          "sha256": "13973cf2f7b1b6eea360e828842aeb5630e800491bc4e9fe3a30ba3cdef091a4",
+          "size_bytes": 1916334
+        },
+        {
+          "role": "simerics.stl.15",
+          "sha256": "1573faf48215e8e35c2f5dffe0cfc7f172d608ffdffa833597769098f5eaefd9",
+          "size_bytes": 521184
+        },
+        {
+          "role": "simerics.stl.16",
+          "sha256": "d60b7b8c3c2439937c3ce23f6dc599abe5f3f758126c6f602d8c858d26c89790",
+          "size_bytes": 542334
+        },
+        {
+          "role": "simerics.stl.17",
+          "sha256": "7a03aaea127d2382c5f8fdf7f0e72fbb13d9460a47223af917603679269df296",
+          "size_bytes": 207034
+        },
+        {
+          "role": "simerics.stl.18",
+          "sha256": "8e72b63f9cab7b39126d58b9b5d2f95b3a1eea8c9a9d18a2fde18b5c5e462bbf",
+          "size_bytes": 14484
+        },
+        {
+          "role": "simerics.stl.19",
+          "sha256": "bc2e034d6b5baecb9a827738deccd69d568979aadc6e1eacc70ad1154e327c11",
+          "size_bytes": 1490284
+        }
+      ]
+    }
+  ],
+  "post_job_checks": {
+    "worker_heartbeat_exists": false,
+    "pending_requests": []
+  }
+}

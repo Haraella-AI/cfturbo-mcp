@@ -1,0 +1,69 @@
+2026-12-15 09:22:01 [INFO]    CFturbo - CFturbo 2026.2.2.135  -  2026/9/18
+2026-12-15 09:22:01 [INFO]    CFturbo - Executable: C:\Program Files\CFturbo 2026.2.2\CFturbo.exe
+2026-12-15 09:22:01 [INFO]    CFturbo - Parameters:  -batch .\direct-pump.cft -export Simerics -verbose -log .\direct-export.log
+2026-12-15 09:22:01 [INFO]    CFturbo - Time:       2026/12/15 9:22:01
+2026-12-15 09:22:01 [INFO]    CFturbo - ***
+2026-12-15 09:22:01 [INFO]    BatchMode - Using Batch processing logfile 'D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump.log'
+2026-12-15 09:22:01 [INFO]    BatchMode - CFturbo 2026.2.2.135  -  2026/9/18
+2026-12-15 09:22:01 [INFO]    BatchMode - Time:              2026/12/15 9:22:01
+2026-12-15 09:22:01 [INFO]    BatchMode - File:              D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump.cft
+2026-12-15 09:22:01 [INFO]    BatchMode - Logfile:           D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump.log
+2026-12-15 09:22:01 [INFO]    BatchMode - Working directory: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\
+2026-12-15 09:22:01 [INFO]    BatchMode - Script parameters: -batch .\direct-pump.cft -export Simerics -verbose -log .\direct-export.log
+2026-12-15 09:22:01 [INFO]    BatchMode - ***
+2026-12-15 09:22:01 [INFO]    PM - Open input file: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump.cft
+2026-12-15 09:22:02 [INFO]    Cutwater - Run cut-water creation
+2026-12-15 09:22:03 [INFO]    BatchMode - Hints available:
+2026-12-15 09:22:03 [INFO]    BatchMode - Blade properties: 2: Impeller_1: Automated blade angles (βB1, βB2) are active. Values may adapt to changing input parameters.
+2026-12-15 09:22:03 [INFO]    BatchMode - Spiral areas: 3: Volute_1: Automated contour update is active. Cross section sizes are not fixed and adapt to external flow properties.
+2026-12-15 09:22:03 [INFO]    BatchMode - Processing command line...
+2026-12-15 09:22:03 [INFO]    Simerics - 
+2026-12-15 09:22:03 [INFO]    Simerics - ##### Export interface: SIMERICS
+2026-12-15 09:22:03 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump.spro successfully exported
+2026-12-15 09:22:03 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump.sdsp successfully exported
+2026-12-15 09:22:03 [INFO]    Export - 'Stator_1': STL-triangulation of Flow domain in progress...
+2026-12-15 09:22:03 [INFO]    Export - Surface elements: 9192
+2026-12-15 09:22:03 [INFO]    Simerics - Export of STL-triangulation in progress...
+2026-12-15 09:22:03 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co1_Stator_1-Flow domain-Inflow.stl successfully exported
+2026-12-15 09:22:03 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co1_Stator_1-Flow domain-Outflow.stl successfully exported
+2026-12-15 09:22:03 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co1_Stator_1-Flow domain-CasingHub.stl successfully exported
+2026-12-15 09:22:03 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co1_Stator_1-Flow domain-CasingShroud.stl successfully exported
+2026-12-15 09:22:03 [INFO]    Simerics - 'Impeller_1': Solid generation in progress...
+2026-12-15 09:22:03 [INFO]    BatchModeFinishing - 2: Impeller_1: Model finishing: Run blade extension
+2026-12-15 09:22:03 [INFO]    BatchModeFinishing - Run Model finishing for 2: Centrifugal Impeller: Impeller_1
+2026-12-15 09:22:03 [INFO]    BatchModeFinishing - 2: Impeller_1: Model finishing: Create solid connection
+2026-12-15 09:22:04 [INFO]    BatchModeFinishing - 2: Impeller_1: Model finishing: Create fillets
+2026-12-15 09:22:14 [INFO]    Export - 'Impeller_1': STL-triangulation of Flow domain in progress...
+2026-12-15 09:22:21 [INFO]    Export - Surface elements: 449412
+2026-12-15 09:22:21 [INFO]    Simerics - Export of STL-triangulation in progress...
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-Inflow.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-Outflow.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-Hub.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-Shroud.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-BladeSides.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-BladeFillets.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-BladeLE.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-BladeTE.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-CasingHub.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-CasingShroud.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-SolidHub.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-SolidShroud.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-BalanceHole.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co2_Impeller_1-Flow domain-BalanceHoleInterface.stl successfully exported
+2026-12-15 09:22:22 [INFO]    Export - 'Volute_1': STL-triangulation of Flow domain in progress...
+2026-12-15 09:22:26 [INFO]    Export - Surface elements: 42854
+2026-12-15 09:22:26 [INFO]    Simerics - Export of STL-triangulation in progress...
+2026-12-15 09:22:26 [INFO]    Export - 'Volute_1': STL-triangulation of CFD Flow domain in progress...
+2026-12-15 09:22:27 [INFO]    Export - Surface elements: 11946
+2026-12-15 09:22:27 [INFO]    Simerics - Export of STL-triangulation in progress...
+2026-12-15 09:22:27 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co3_Volute_1-Flow domain-Inflow.stl successfully exported
+2026-12-15 09:22:27 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co3_Volute_1-Flow domain-Outflow.stl successfully exported
+2026-12-15 09:22:27 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co3_Volute_1-Flow domain-Spiral.stl successfully exported
+2026-12-15 09:22:27 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co3_Volute_1-Flow domain-CutWater.stl successfully exported
+2026-12-15 09:22:27 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co3_Volute_1-Flow domain-Diffuser.stl successfully exported
+2026-12-15 09:22:27 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co3_Volute_1Extension-CFD Flow domain-Walls.stl successfully exported
+2026-12-15 09:22:27 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co3_Volute_1Extension-CFD Flow domain-Inflow.stl successfully exported
+2026-12-15 09:22:27 [INFO]    Simerics - File: D:\Documents\Workspace\cfturbo-mcp\validation\cfturbo-batch\trial-direct-export\direct-pump_Co3_Volute_1Extension-CFD Flow domain-Outflow.stl successfully exported
+2026-12-15 09:22:27 [INFO]    Simerics - Export completed successfully!
+2026-12-15 09:22:27 [INFO]    BatchMode - ***
+2026-12-15 09:22:27 [INFO]    BatchMode - Batch mode terminated. (00:25.656 min)

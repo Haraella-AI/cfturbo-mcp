@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+
+import { DEFAULTS, SERVER, buildEntry, normalizeConfig } from '../entry.js'
+const { apply } = await import('../index.js')
+
+test('server namespace and package identity are stable', () => {
+  assert.equal(SERVER, 'cfturbo')
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(pkg.name, '@local/cfturbo-mcp-connection')
+  assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
+  assert.equal(pkg.exports['./client'], './client.js')
+  for (const required of ['index.js', 'entry.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'locale/*.json']) {
+    assert.ok(pkg.files.includes(required), `package files must include ${required}`)
+  }
+})
+
+test('defaults produce one local stdio registration', () => {
+  const entry = buildEntry(DEFAULTS)
+  assert.equal(entry.transport, 'stdio')
+  assert.equal(entry.command, DEFAULTS.pythonExe)
+  assert.ok(entry.args.includes('serve'))
+  assert.ok(entry.args.includes('--stdio'))
+  assert.ok(entry.args.includes('--state-dir'))
+  assert.ok(entry.args.includes(DEFAULTS.stateDir))
+  assert.equal(entry.env.PYTHONUTF8, '1')
+  assert.equal(entry.env.PYTHONPATH, DEFAULTS.serverRoot)
+  assert.equal(entry.env.CFTURBO_TOKEN, undefined)
+  assert.equal(entry.startupTimeoutMs, DEFAULTS.startupTimeoutMs)
+  assert.equal(entry.toolCallTimeoutMs, DEFAULTS.toolCallTimeoutMs)
+})
+
+test('volatile refs are read and values are normalized', () => {
+  const config = {
+    pythonExe: { get: () => ' C:/venv/python.exe ' },
+    stateDir: { get: () => 'C:/state' },
+    serverRoot: { get: () => '' },
+    threads: { get: () => '8' },
+    startupTimeoutMs: { get: () => 9000 },
+    toolCallTimeoutMs: { get: () => 45000 },
+    logLevel: { get: () => 'debug' },
+  }
+  const entry = buildEntry(config)
+  assert.equal(entry.command, 'C:/venv/python.exe')
+  assert.equal(entry.env.PYTHONPATH, undefined)
+  assert.equal(entry.args[entry.args.indexOf('--threads') + 1], '8')
+  assert.equal(entry.args[entry.args.indexOf('--log-level') + 1], 'DEBUG')
+  assert.equal(entry.cwd, 'C:/state')
+  assert.equal(entry.args[entry.args.indexOf('--simerics-mp-exe') + 1], DEFAULTS.simericsMpExe)
+})
+
+test('blank python interpreter disables registration', () => {
+  assert.equal(buildEntry({ ...DEFAULTS, pythonExe: '' }), null)
+})
+
+test('timeouts and threads are bounded', () => {
+  const c = normalizeConfig({ ...DEFAULTS, threads: 0, startupTimeoutMs: -1, toolCallTimeoutMs: 'bad', logLevel: 'LOUD' })
+  assert.equal(c.threads, 1)
+  assert.equal(c.startupTimeoutMs, 1)
+  assert.equal(c.toolCallTimeoutMs, DEFAULTS.toolCallTimeoutMs)
+  assert.equal(c.logLevel, 'INFO')
+})
+
+test('host and client source are syntactically valid and client does not request credentials', () => {
+  const host = readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(host, /ctx\.mcpManager\.register\(SERVER, entry\)/)
+  assert.match(host, /ctx\.on\('loader\/volatile-update', mount\)/)
+  assert.doesNotMatch(client, /credentials\.set/)
+  assert.match(client, /plugins\.row\.config/)
+  assert.match(client, /@local\/cfturbo-mcp-connection#cfturbo-mcp/)
+})
+
+test('apply registers through mcpManager and disposes before re-registration', () => {
+  const calls = []
+  const listeners = new Map()
+  let cleanup = null
+  const ctx = {
+    mcpManager: {
+      register(server, entry) {
+        calls.push({ kind: 'register', server, entry })
+        return () => calls.push({ kind: 'dispose', server })
+      },
+    },
+    on(event, callback) { listeners.set(event, callback) },
+    effect(factory) { cleanup = factory() },
+  }
+  const config = { ...DEFAULTS }
+  apply(ctx, config)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].server, 'cfturbo')
+  assert.equal(calls[0].entry.transport, 'stdio')
+  assert.equal(calls[0].entry.command, DEFAULTS.pythonExe)
+  assert.ok(listeners.has('loader/volatile-update'))
+
+  // Unrelated event re-evaluates to the same snapshot and must not reconnect.
+  listeners.get('loader/volatile-update')()
+  assert.equal(calls.length, 1)
+
+  config.threads = 8
+  listeners.get('loader/volatile-update')()
+  assert.deepEqual(calls.slice(1).map((item) => item.kind), ['dispose', 'register'])
+  assert.equal(calls[2].entry.args[calls[2].entry.args.indexOf('--threads') + 1], '8')
+
+  cleanup()
+  assert.equal(calls.at(-1).kind, 'dispose')
+})

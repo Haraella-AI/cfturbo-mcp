@@ -1,0 +1,1039 @@
+INFO(Sim01): Date: Tue Dec 15 10:06:24 2026
+INFO(Sim01): Host: DESKTOP-HUYUNPENG [4]
+INFO(Sim01): Running: Simerics MP+ 6.1.2
+INFO(Sim01): ----
+INFO(Sim01): Steady simulation start
+INFO(Sim01:0): Total cells number: 746555, total faces number: 2601356
+INFO(Sim01): === Iteration #501
+INFO(Sim01:Flow:V:CGS):  Residual: 194.543   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 10.7961   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 36.4699   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15862.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.0504e-06   Sweeps = 1
+INFO(Sim01): === Iteration #502
+INFO(Sim01:Flow:V:CGS):  Residual: 196.962   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 10.8652   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 36.5201   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15681.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.09154e-06   Sweeps = 1
+INFO(Sim01): === Iteration #503
+INFO(Sim01:Flow:V:CGS):  Residual: 196.37   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 10.8003   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 36.0495   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15926.5   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.10708e-06   Sweeps = 1
+INFO(Sim01): === Iteration #504
+INFO(Sim01:Flow:V:CGS):  Residual: 193.476   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 10.7428   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 35.2518   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15773.2   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.10681e-06   Sweeps = 1
+INFO(Sim01): === Iteration #505
+INFO(Sim01:Flow:V:CGS):  Residual: 188.479   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 10.5586   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 34.5821   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15482.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.04703e-06   Sweeps = 1
+INFO(Sim01): === Iteration #506
+INFO(Sim01:Flow:V:CGS):  Residual: 184.712   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 10.3456   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 34.1076   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15193.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.99143e-06   Sweeps = 1
+INFO(Sim01): === Iteration #507
+INFO(Sim01:Flow:V:CGS):  Residual: 184.599   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 10.2783   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 33.7545   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14592.4   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.97523e-06   Sweeps = 1
+INFO(Sim01): === Iteration #508
+INFO(Sim01:Flow:V:CGS):  Residual: 185.598   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 10.2685   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 33.9156   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14510.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.01365e-06   Sweeps = 1
+INFO(Sim01): === Iteration #509
+INFO(Sim01:Flow:V:CGS):  Residual: 185.956   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 10.1636   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 33.709   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15078   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.9841e-06   Sweeps = 1
+INFO(Sim01): === Iteration #510
+INFO(Sim01:Flow:V:CGS):  Residual: 182.7   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 10.0621   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 32.8237   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14680   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.01106e-06   Sweeps = 1
+INFO(Sim01): === Iteration #511
+INFO(Sim01:Flow:V:CGS):  Residual: 178.91   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.91426   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 32.4773   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14105.4   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.99115e-06   Sweeps = 1
+INFO(Sim01): === Iteration #512
+INFO(Sim01:Flow:V:CGS):  Residual: 175.233   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.84998   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 32.8412   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15712   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.16381e-06   Sweeps = 1
+INFO(Sim01): === Iteration #513
+INFO(Sim01:Flow:V:CGS):  Residual: 175.945   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.72426   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 32.2336   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14889   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.06243e-06   Sweeps = 1
+INFO(Sim01): === Iteration #514
+INFO(Sim01:Flow:V:CGS):  Residual: 176.329   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.70162   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 32.0884   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13738.2   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.03995e-06   Sweeps = 1
+INFO(Sim01): === Iteration #515
+INFO(Sim01:Flow:V:CGS):  Residual: 180.011   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.74399   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 32.6286   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14560.4   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.02037e-06   Sweeps = 1
+INFO(Sim01): === Iteration #516
+INFO(Sim01:Flow:V:CGS):  Residual: 179.968   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.98376   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 33.4767   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 17712.4   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 4.04966e-06   Sweeps = 1
+INFO(Sim01): === Iteration #517
+INFO(Sim01:Flow:V:CGS):  Residual: 184.597   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.51657   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 31.6117   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13856.1   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.94359e-06   Sweeps = 1
+INFO(Sim01): === Iteration #518
+INFO(Sim01:Flow:V:CGS):  Residual: 171.915   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.39981   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 30.6137   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13951   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.92849e-06   Sweeps = 1
+INFO(Sim01): === Iteration #519
+INFO(Sim01:Flow:V:CGS):  Residual: 169.424   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.27229   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 30.3525   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14068.9   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.89894e-06   Sweeps = 1
+INFO(Sim01): === Iteration #520
+INFO(Sim01:Flow:V:CGS):  Residual: 169.401   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.17961   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 30.0528   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13559.9   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.85934e-06   Sweeps = 1
+INFO(Sim01): === Iteration #521
+INFO(Sim01:Flow:V:CGS):  Residual: 167.924   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.0902   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 29.9257   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13211   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.83177e-06   Sweeps = 1
+INFO(Sim01): === Iteration #522
+INFO(Sim01:Flow:V:CGS):  Residual: 166.452   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 9.01013   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 30.0475   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13224.5   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.82722e-06   Sweeps = 1
+INFO(Sim01): === Iteration #523
+INFO(Sim01:Flow:V:CGS):  Residual: 166.245   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.96625   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 29.949   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13249   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.78121e-06   Sweeps = 1
+INFO(Sim01): === Iteration #524
+INFO(Sim01:Flow:V:CGS):  Residual: 165.472   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.93439   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 29.6257   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13074.3   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.75019e-06   Sweeps = 1
+INFO(Sim01): === Iteration #525
+INFO(Sim01:Flow:V:CGS):  Residual: 164.653   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.88951   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 29.4684   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12891.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.74642e-06   Sweeps = 1
+INFO(Sim01): === Iteration #526
+INFO(Sim01:Flow:V:CGS):  Residual: 165.226   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.86555   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 29.305   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12383.9   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.72435e-06   Sweeps = 1
+INFO(Sim01): === Iteration #527
+INFO(Sim01:Flow:V:CGS):  Residual: 164.738   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.79803   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 29.91   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14516.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.72482e-06   Sweeps = 1
+INFO(Sim01): === Iteration #528
+INFO(Sim01:Flow:V:CGS):  Residual: 164.776   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.73684   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 29.891   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14582.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.70725e-06   Sweeps = 1
+INFO(Sim01): === Iteration #529
+INFO(Sim01:Flow:V:CGS):  Residual: 167.236   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.75616   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 30.0895   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14412.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.92734e-06   Sweeps = 1
+INFO(Sim01): === Iteration #530
+INFO(Sim01:Flow:V:CGS):  Residual: 168.397   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.85105   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 30.0724   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 16022.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.71286e-06   Sweeps = 1
+INFO(Sim01): === Iteration #531
+INFO(Sim01:Flow:V:CGS):  Residual: 167.487   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.60261   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 29.2947   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14537.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.68776e-06   Sweeps = 1
+INFO(Sim01): === Iteration #532
+INFO(Sim01:Flow:V:CGS):  Residual: 164.226   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.61262   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 29.6672   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15836.5   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.64658e-06   Sweeps = 1
+INFO(Sim01): === Iteration #533
+INFO(Sim01:Flow:V:CGS):  Residual: 165.222   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.41706   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 28.7257   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14378.2   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.59336e-06   Sweeps = 1
+INFO(Sim01): === Iteration #534
+INFO(Sim01:Flow:V:CGS):  Residual: 160.935   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.38671   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 27.865   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12630.3   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.55753e-06   Sweeps = 1
+INFO(Sim01): === Iteration #535
+INFO(Sim01:Flow:V:CGS):  Residual: 160.748   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.26687   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 28.1962   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13201.4   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.53934e-06   Sweeps = 1
+INFO(Sim01): === Iteration #536
+INFO(Sim01:Flow:V:CGS):  Residual: 159.433   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.2189   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 27.5973   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12197.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.54899e-06   Sweeps = 1
+INFO(Sim01): === Iteration #537
+INFO(Sim01:Flow:V:CGS):  Residual: 157.325   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.1308   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 27.2354   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12186.3   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.60518e-06   Sweeps = 1
+INFO(Sim01): === Iteration #538
+INFO(Sim01:Flow:V:CGS):  Residual: 154.611   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 8.00165   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 27.3791   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12323.1   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.56551e-06   Sweeps = 1
+INFO(Sim01): === Iteration #539
+INFO(Sim01:Flow:V:CGS):  Residual: 153.238   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.94132   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 26.5991   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11717.9   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.51043e-06   Sweeps = 1
+INFO(Sim01): === Iteration #540
+INFO(Sim01:Flow:V:CGS):  Residual: 151.343   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.80065   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 26.7093   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11826.5   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.4373e-06   Sweeps = 1
+INFO(Sim01): === Iteration #541
+INFO(Sim01:Flow:V:CGS):  Residual: 151.593   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.76086   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 26.2596   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11180.2   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.39215e-06   Sweeps = 1
+INFO(Sim01): === Iteration #542
+INFO(Sim01:Flow:V:CGS):  Residual: 151.426   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.76862   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 25.7388   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10859.4   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.36019e-06   Sweeps = 1
+INFO(Sim01): === Iteration #543
+INFO(Sim01:Flow:V:CGS):  Residual: 150.208   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.82659   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 25.7239   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10875.3   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.34457e-06   Sweeps = 1
+INFO(Sim01): === Iteration #544
+INFO(Sim01:Flow:V:CGS):  Residual: 151.417   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.74584   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 25.658   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11103   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.33911e-06   Sweeps = 1
+INFO(Sim01): === Iteration #545
+INFO(Sim01:Flow:V:CGS):  Residual: 150.4   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.60763   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 25.1636   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11215.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.31097e-06   Sweeps = 1
+INFO(Sim01): === Iteration #546
+INFO(Sim01:Flow:V:CGS):  Residual: 147.308   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.54485   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 25.3041   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11452.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.28274e-06   Sweeps = 1
+INFO(Sim01): === Iteration #547
+INFO(Sim01:Flow:V:CGS):  Residual: 147.654   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.42678   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 25.3061   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11571.3   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.24181e-06   Sweeps = 1
+INFO(Sim01): === Iteration #548
+INFO(Sim01:Flow:V:CGS):  Residual: 147.244   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.34367   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 25.0174   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11038.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.2168e-06   Sweeps = 1
+INFO(Sim01): === Iteration #549
+INFO(Sim01:Flow:V:CGS):  Residual: 148.217   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.33149   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 25.0976   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11194   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.18894e-06   Sweeps = 1
+INFO(Sim01): === Iteration #550
+INFO(Sim01:Flow:V:CGS):  Residual: 148.32   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.32895   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 24.9661   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11696.4   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.17479e-06   Sweeps = 1
+INFO(Sim01): === Iteration #551
+INFO(Sim01:Flow:V:CGS):  Residual: 146.871   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.32523   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 24.2558   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11203.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.11906e-06   Sweeps = 1
+INFO(Sim01): === Iteration #552
+INFO(Sim01:Flow:V:CGS):  Residual: 145.425   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.28665   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 23.6578   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10847.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.05843e-06   Sweeps = 1
+INFO(Sim01): === Iteration #553
+INFO(Sim01:Flow:V:CGS):  Residual: 142.933   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.20315   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 23.1913   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10622.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 3.02308e-06   Sweeps = 1
+INFO(Sim01): === Iteration #554
+INFO(Sim01:Flow:V:CGS):  Residual: 140.009   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 7.07244   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.7554   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9826.17   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.97621e-06   Sweeps = 1
+INFO(Sim01): === Iteration #555
+INFO(Sim01:Flow:V:CGS):  Residual: 137.071   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.93891   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.4606   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9155.83   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.95236e-06   Sweeps = 1
+INFO(Sim01): === Iteration #556
+INFO(Sim01:Flow:V:CGS):  Residual: 134.756   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.7915   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.5786   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9630.88   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.92941e-06   Sweeps = 1
+INFO(Sim01): === Iteration #557
+INFO(Sim01:Flow:V:CGS):  Residual: 132.184   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.64863   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.1533   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8615.43   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.89967e-06   Sweeps = 1
+INFO(Sim01): === Iteration #558
+INFO(Sim01:Flow:V:CGS):  Residual: 129.873   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.51398   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.2623   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8980.86   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.9188e-06   Sweeps = 1
+INFO(Sim01): === Iteration #559
+INFO(Sim01:Flow:V:CGS):  Residual: 128.429   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.43031   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.4045   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9360.98   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.90352e-06   Sweeps = 1
+INFO(Sim01): === Iteration #560
+INFO(Sim01:Flow:V:CGS):  Residual: 126.767   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.3396   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.5258   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9607.47   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.90182e-06   Sweeps = 1
+INFO(Sim01): === Iteration #561
+INFO(Sim01:Flow:V:CGS):  Residual: 125.673   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.28441   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.7715   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10688.5   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.89557e-06   Sweeps = 1
+INFO(Sim01): === Iteration #562
+INFO(Sim01:Flow:V:CGS):  Residual: 124.573   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.26227   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.6473   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10651   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.88068e-06   Sweeps = 1
+INFO(Sim01): === Iteration #563
+INFO(Sim01:Flow:V:CGS):  Residual: 123.783   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.19635   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.9087   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13790.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.84462e-06   Sweeps = 1
+INFO(Sim01): === Iteration #564
+INFO(Sim01:Flow:V:CGS):  Residual: 123.095   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.11163   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.7645   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14500.9   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.77918e-06   Sweeps = 1
+INFO(Sim01): === Iteration #565
+INFO(Sim01:Flow:V:CGS):  Residual: 122.316   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 6.03286   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 22.2396   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12892.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.72761e-06   Sweeps = 1
+INFO(Sim01): === Iteration #566
+INFO(Sim01:Flow:V:CGS):  Residual: 121.646   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.96474   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 21.971   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11406.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.68892e-06   Sweeps = 1
+INFO(Sim01): === Iteration #567
+INFO(Sim01:Flow:V:CGS):  Residual: 121.195   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.93828   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 21.7486   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10650.4   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.66328e-06   Sweeps = 1
+INFO(Sim01): === Iteration #568
+INFO(Sim01:Flow:V:CGS):  Residual: 121.107   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.90681   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 21.6486   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10287.1   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.64247e-06   Sweeps = 1
+INFO(Sim01): === Iteration #569
+INFO(Sim01:Flow:V:CGS):  Residual: 120.92   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.87259   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 21.555   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9850.08   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.6279e-06   Sweeps = 1
+INFO(Sim01): === Iteration #570
+INFO(Sim01:Flow:V:CGS):  Residual: 120.281   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.82898   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 21.5428   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9590.69   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.63294e-06   Sweeps = 1
+INFO(Sim01): === Iteration #571
+INFO(Sim01:Flow:V:CGS):  Residual: 120.183   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.79938   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 21.4173   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9269.11   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.62025e-06   Sweeps = 1
+INFO(Sim01): === Iteration #572
+INFO(Sim01:Flow:V:CGS):  Residual: 120.55   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.76546   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 21.2345   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9247.89   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.59221e-06   Sweeps = 1
+INFO(Sim01): === Iteration #573
+INFO(Sim01:Flow:V:CGS):  Residual: 120.27   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.69682   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.7807   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9116.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.55793e-06   Sweeps = 1
+INFO(Sim01): === Iteration #574
+INFO(Sim01:Flow:V:CGS):  Residual: 118.903   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.64635   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.3595   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8587.45   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.54e-06   Sweeps = 1
+INFO(Sim01): === Iteration #575
+INFO(Sim01:Flow:V:CGS):  Residual: 118.038   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.597   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.6211   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11212.1   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.56159e-06   Sweeps = 1
+INFO(Sim01): === Iteration #576
+INFO(Sim01:Flow:V:CGS):  Residual: 117.769   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.55373   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.9391   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 14821.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.55145e-06   Sweeps = 1
+INFO(Sim01): === Iteration #577
+INFO(Sim01:Flow:V:CGS):  Residual: 117.437   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.5008   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.8476   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12478.5   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.53384e-06   Sweeps = 1
+INFO(Sim01): === Iteration #578
+INFO(Sim01:Flow:V:CGS):  Residual: 117.284   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.47667   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 21.3981   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15480.2   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.60906e-06   Sweeps = 1
+INFO(Sim01): === Iteration #579
+INFO(Sim01:Flow:V:CGS):  Residual: 117.589   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.4415   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 21.3124   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 15041.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.49942e-06   Sweeps = 1
+INFO(Sim01): === Iteration #580
+INFO(Sim01:Flow:V:CGS):  Residual: 117.546   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.41904   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.8939   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 13132.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.45726e-06   Sweeps = 1
+INFO(Sim01): === Iteration #581
+INFO(Sim01:Flow:V:CGS):  Residual: 117.067   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.40772   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.6301   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12301.5   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.40606e-06   Sweeps = 1
+INFO(Sim01): === Iteration #582
+INFO(Sim01:Flow:V:CGS):  Residual: 116.445   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.37664   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.3869   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11379.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.38613e-06   Sweeps = 1
+INFO(Sim01): === Iteration #583
+INFO(Sim01:Flow:V:CGS):  Residual: 116.008   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.33609   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.1129   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10204.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.3602e-06   Sweeps = 1
+INFO(Sim01): === Iteration #584
+INFO(Sim01:Flow:V:CGS):  Residual: 115.203   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.30356   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 19.9349   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9596   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.31388e-06   Sweeps = 1
+INFO(Sim01): === Iteration #585
+INFO(Sim01:Flow:V:CGS):  Residual: 114.381   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.27222   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.1394   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10009.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.31506e-06   Sweeps = 1
+INFO(Sim01): === Iteration #586
+INFO(Sim01:Flow:V:CGS):  Residual: 114.292   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.25238   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.4408   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11266.9   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.29817e-06   Sweeps = 1
+INFO(Sim01): === Iteration #587
+INFO(Sim01:Flow:V:CGS):  Residual: 114.144   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.25351   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.6939   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 12128.3   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.30804e-06   Sweeps = 1
+INFO(Sim01): === Iteration #588
+INFO(Sim01:Flow:V:CGS):  Residual: 114.539   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.20546   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.4688   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11397.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.34436e-06   Sweeps = 1
+INFO(Sim01): === Iteration #589
+INFO(Sim01:Flow:V:CGS):  Residual: 114.062   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.20699   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 20.3699   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 11299.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.29734e-06   Sweeps = 1
+INFO(Sim01): === Iteration #590
+INFO(Sim01:Flow:V:CGS):  Residual: 113.076   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.13027   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 19.6506   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 10153.2   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.2422e-06   Sweeps = 1
+INFO(Sim01): === Iteration #591
+INFO(Sim01:Flow:V:CGS):  Residual: 110.515   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 5.04543   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 19.0731   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8883.69   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.20612e-06   Sweeps = 1
+INFO(Sim01): === Iteration #592
+INFO(Sim01:Flow:V:CGS):  Residual: 108.48   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.97161   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 18.8283   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8531.65   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.1605e-06   Sweeps = 1
+INFO(Sim01): === Iteration #593
+INFO(Sim01:Flow:V:CGS):  Residual: 107.596   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.91854   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 18.7223   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8516.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.14479e-06   Sweeps = 1
+INFO(Sim01): === Iteration #594
+INFO(Sim01:Flow:V:CGS):  Residual: 107.021   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.83303   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 18.9526   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 9032.73   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.10556e-06   Sweeps = 1
+INFO(Sim01): === Iteration #595
+INFO(Sim01:Flow:V:CGS):  Residual: 106.321   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.79652   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 18.7654   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8911.73   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.06839e-06   Sweeps = 1
+INFO(Sim01): === Iteration #596
+INFO(Sim01:Flow:V:CGS):  Residual: 105.76   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.73607   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 18.5696   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8645.14   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.02694e-06   Sweeps = 1
+INFO(Sim01): === Iteration #597
+INFO(Sim01:Flow:V:CGS):  Residual: 104.798   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.70341   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 18.3313   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8157.38   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 2.07852e-06   Sweeps = 1
+INFO(Sim01): === Iteration #598
+INFO(Sim01:Flow:V:CGS):  Residual: 104.732   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.65662   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 18.0493   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7979.64   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.98575e-06   Sweeps = 1
+INFO(Sim01): === Iteration #599
+INFO(Sim01:Flow:V:CGS):  Residual: 103.549   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.5991   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 17.6762   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7666.28   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.94321e-06   Sweeps = 1
+INFO(Sim01): === Iteration #600
+INFO(Sim01:Flow:V:CGS):  Residual: 102.428   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.54876   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 17.5113   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7629.46   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.90572e-06   Sweeps = 1
+INFO(Sim01): === Iteration #601
+INFO(Sim01:Flow:V:CGS):  Residual: 102.027   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.49867   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 17.5394   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7933.95   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.89412e-06   Sweeps = 1
+INFO(Sim01): === Iteration #602
+INFO(Sim01:Flow:V:CGS):  Residual: 102.27   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.46296   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 17.5501   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8047.81   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.87865e-06   Sweeps = 1
+INFO(Sim01): === Iteration #603
+INFO(Sim01:Flow:V:CGS):  Residual: 103.133   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.44345   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 17.5235   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7946.91   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.85954e-06   Sweeps = 1
+INFO(Sim01): === Iteration #604
+INFO(Sim01:Flow:V:CGS):  Residual: 103.043   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.42319   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 17.323   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7911.03   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.83871e-06   Sweeps = 1
+INFO(Sim01): === Iteration #605
+INFO(Sim01:Flow:V:CGS):  Residual: 102.246   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.39881   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 17.0169   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7720.36   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.80796e-06   Sweeps = 1
+INFO(Sim01): === Iteration #606
+INFO(Sim01:Flow:V:CGS):  Residual: 101.074   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.35715   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16.6986   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7476.62   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.77999e-06   Sweeps = 1
+INFO(Sim01): === Iteration #607
+INFO(Sim01:Flow:V:CGS):  Residual: 99.5844   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.30936   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16.4372   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7299.52   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.74648e-06   Sweeps = 1
+INFO(Sim01): === Iteration #608
+INFO(Sim01:Flow:V:CGS):  Residual: 98.2384   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.25564   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16.2423   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7004.91   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.72758e-06   Sweeps = 1
+INFO(Sim01): === Iteration #609
+INFO(Sim01:Flow:V:CGS):  Residual: 97.2199   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.19932   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16.1175   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6745.96   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.70832e-06   Sweeps = 1
+INFO(Sim01): === Iteration #610
+INFO(Sim01:Flow:V:CGS):  Residual: 96.2773   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.14776   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16.1219   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6862.41   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.70881e-06   Sweeps = 1
+INFO(Sim01): === Iteration #611
+INFO(Sim01:Flow:V:CGS):  Residual: 96.2539   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.10633   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16.1825   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6869.82   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.71364e-06   Sweeps = 1
+INFO(Sim01): === Iteration #612
+INFO(Sim01:Flow:V:CGS):  Residual: 96.4376   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.10706   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16.487   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7416.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.70883e-06   Sweeps = 1
+INFO(Sim01): === Iteration #613
+INFO(Sim01:Flow:V:CGS):  Residual: 96.3692   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.08   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16.4522   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7891.58   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.67849e-06   Sweeps = 1
+INFO(Sim01): === Iteration #614
+INFO(Sim01:Flow:V:CGS):  Residual: 96.0631   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.09717   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16.2349   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7639.87   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.67165e-06   Sweeps = 1
+INFO(Sim01): === Iteration #615
+INFO(Sim01:Flow:V:CGS):  Residual: 95.9398   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.05285   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16.2115   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8113.89   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.65074e-06   Sweeps = 1
+INFO(Sim01): === Iteration #616
+INFO(Sim01:Flow:V:CGS):  Residual: 94.7331   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 4.01099   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 15.9881   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7319.64   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.64623e-06   Sweeps = 1
+INFO(Sim01): === Iteration #617
+INFO(Sim01:Flow:V:CGS):  Residual: 94.3338   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.9889   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 15.8008   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6937.28   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.64553e-06   Sweeps = 1
+INFO(Sim01): === Iteration #618
+INFO(Sim01:Flow:V:CGS):  Residual: 94.0203   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.98273   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 15.5405   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6664.25   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.61947e-06   Sweeps = 1
+INFO(Sim01): === Iteration #619
+INFO(Sim01:Flow:V:CGS):  Residual: 93.5227   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.96522   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 15.3943   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6569.45   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.61578e-06   Sweeps = 1
+INFO(Sim01): === Iteration #620
+INFO(Sim01:Flow:V:CGS):  Residual: 93.086   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.96701   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 15.3311   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6723.25   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.61212e-06   Sweeps = 1
+INFO(Sim01): === Iteration #621
+INFO(Sim01:Flow:V:CGS):  Residual: 92.642   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.91532   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 15.1814   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6744.98   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.58369e-06   Sweeps = 1
+INFO(Sim01): === Iteration #622
+INFO(Sim01:Flow:V:CGS):  Residual: 91.9759   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.90161   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.9847   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6654.67   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.54572e-06   Sweeps = 1
+INFO(Sim01): === Iteration #623
+INFO(Sim01:Flow:V:CGS):  Residual: 91.3468   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.84268   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.8436   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6490.03   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.51288e-06   Sweeps = 1
+INFO(Sim01): === Iteration #624
+INFO(Sim01:Flow:V:CGS):  Residual: 90.6996   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.80391   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.7174   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6280.56   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.48927e-06   Sweeps = 1
+INFO(Sim01): === Iteration #625
+INFO(Sim01:Flow:V:CGS):  Residual: 89.8105   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.75523   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.5216   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6111.5   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.45121e-06   Sweeps = 1
+INFO(Sim01): === Iteration #626
+INFO(Sim01:Flow:V:CGS):  Residual: 88.8427   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.7243   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.2964   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5814.38   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.43592e-06   Sweeps = 1
+INFO(Sim01): === Iteration #627
+INFO(Sim01:Flow:V:CGS):  Residual: 87.9114   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.69584   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.2746   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5921.75   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.41257e-06   Sweeps = 1
+INFO(Sim01): === Iteration #628
+INFO(Sim01:Flow:V:CGS):  Residual: 86.8422   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.67394   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.2432   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6046.2   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.39048e-06   Sweeps = 1
+INFO(Sim01): === Iteration #629
+INFO(Sim01:Flow:V:CGS):  Residual: 85.8844   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.62716   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.1242   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6012.75   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.37578e-06   Sweeps = 1
+INFO(Sim01): === Iteration #630
+INFO(Sim01:Flow:V:CGS):  Residual: 84.9289   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.59471   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.1562   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5987.32   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.36581e-06   Sweeps = 1
+INFO(Sim01): === Iteration #631
+INFO(Sim01:Flow:V:CGS):  Residual: 84.6599   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.54278   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.0918   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6075.57   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.34435e-06   Sweeps = 1
+INFO(Sim01): === Iteration #632
+INFO(Sim01:Flow:V:CGS):  Residual: 84.3174   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.52761   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.9571   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5957.26   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.32217e-06   Sweeps = 1
+INFO(Sim01): === Iteration #633
+INFO(Sim01:Flow:V:CGS):  Residual: 84.0408   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.52854   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14.1209   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6236.12   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.33564e-06   Sweeps = 1
+INFO(Sim01): === Iteration #634
+INFO(Sim01:Flow:V:CGS):  Residual: 84.1774   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.50664   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.836   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5925.35   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.32301e-06   Sweeps = 1
+INFO(Sim01): === Iteration #635
+INFO(Sim01:Flow:V:CGS):  Residual: 83.6069   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.48446   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.577   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5724.54   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.2886e-06   Sweeps = 1
+INFO(Sim01): === Iteration #636
+INFO(Sim01:Flow:V:CGS):  Residual: 82.6735   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.45418   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.6966   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6177.14   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.26841e-06   Sweeps = 1
+INFO(Sim01): === Iteration #637
+INFO(Sim01:Flow:V:CGS):  Residual: 81.9227   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.44141   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.8384   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6505.19   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.26499e-06   Sweeps = 1
+INFO(Sim01): === Iteration #638
+INFO(Sim01:Flow:V:CGS):  Residual: 81.6216   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.42088   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.5506   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6015.3   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.23933e-06   Sweeps = 1
+INFO(Sim01): === Iteration #639
+INFO(Sim01:Flow:V:CGS):  Residual: 81.2408   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.39785   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.3722   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5960.56   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.22004e-06   Sweeps = 1
+INFO(Sim01): === Iteration #640
+INFO(Sim01:Flow:V:CGS):  Residual: 80.6684   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.40095   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.1749   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5673.01   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.19628e-06   Sweeps = 1
+INFO(Sim01): === Iteration #641
+INFO(Sim01:Flow:V:CGS):  Residual: 79.699   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.36037   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.4618   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6116.62   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.20684e-06   Sweeps = 1
+INFO(Sim01): === Iteration #642
+INFO(Sim01:Flow:V:CGS):  Residual: 79.558   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.3388   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.2009   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5737.22   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.17908e-06   Sweeps = 1
+INFO(Sim01): === Iteration #643
+INFO(Sim01:Flow:V:CGS):  Residual: 78.2801   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.30839   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.1456   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5817.43   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.17915e-06   Sweeps = 1
+INFO(Sim01): === Iteration #644
+INFO(Sim01:Flow:V:CGS):  Residual: 77.7617   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.30046   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.8751   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5470.88   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.17537e-06   Sweeps = 1
+INFO(Sim01): === Iteration #645
+INFO(Sim01:Flow:V:CGS):  Residual: 77.1313   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.25172   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.8551   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5630.84   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.15854e-06   Sweeps = 1
+INFO(Sim01): === Iteration #646
+INFO(Sim01:Flow:V:CGS):  Residual: 76.4241   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.22444   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.7653   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5590.13   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.14899e-06   Sweeps = 1
+INFO(Sim01): === Iteration #647
+INFO(Sim01:Flow:V:CGS):  Residual: 75.8101   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.20142   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.6703   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5676.76   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.13536e-06   Sweeps = 1
+INFO(Sim01): === Iteration #648
+INFO(Sim01:Flow:V:CGS):  Residual: 75.2894   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.19138   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.7423   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6211.45   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.13622e-06   Sweeps = 1
+INFO(Sim01): === Iteration #649
+INFO(Sim01:Flow:V:CGS):  Residual: 74.9128   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.1798   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.8005   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6418.55   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.12139e-06   Sweeps = 1
+INFO(Sim01): === Iteration #650
+INFO(Sim01:Flow:V:CGS):  Residual: 74.3748   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.15327   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.8854   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6439.19   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.12349e-06   Sweeps = 1
+INFO(Sim01): === Iteration #651
+INFO(Sim01:Flow:V:CGS):  Residual: 74.319   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.16374   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.0023   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6089.26   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.10269e-06   Sweeps = 1
+INFO(Sim01): === Iteration #652
+INFO(Sim01:Flow:V:CGS):  Residual: 74.5297   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.18563   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 13.1336   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6241.86   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.10353e-06   Sweeps = 1
+INFO(Sim01): === Iteration #653
+INFO(Sim01:Flow:V:CGS):  Residual: 74.5743   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.21587   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.9844   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6204.49   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.09411e-06   Sweeps = 1
+INFO(Sim01): === Iteration #654
+INFO(Sim01:Flow:V:CGS):  Residual: 74.566   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.23933   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.7048   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5891.31   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.0938e-06   Sweeps = 1
+INFO(Sim01): === Iteration #655
+INFO(Sim01:Flow:V:CGS):  Residual: 74.2048   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.24846   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.4237   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5785.45   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.07608e-06   Sweeps = 1
+INFO(Sim01): === Iteration #656
+INFO(Sim01:Flow:V:CGS):  Residual: 73.2127   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.23215   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.2265   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5765.32   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.08093e-06   Sweeps = 1
+INFO(Sim01): === Iteration #657
+INFO(Sim01:Flow:V:CGS):  Residual: 72.2734   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.19627   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.0838   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5546.65   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.06834e-06   Sweeps = 1
+INFO(Sim01): === Iteration #658
+INFO(Sim01:Flow:V:CGS):  Residual: 71.1043   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.17471   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.3569   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6386.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.11132e-06   Sweeps = 1
+INFO(Sim01): === Iteration #659
+INFO(Sim01:Flow:V:CGS):  Residual: 71.3667   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.17417   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.6269   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7699.94   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.0976e-06   Sweeps = 1
+INFO(Sim01): === Iteration #660
+INFO(Sim01:Flow:V:CGS):  Residual: 70.4093   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.16502   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.6518   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 8558.09   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.07388e-06   Sweeps = 1
+INFO(Sim01): === Iteration #661
+INFO(Sim01:Flow:V:CGS):  Residual: 69.248   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.12552   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 12.2024   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 7150.93   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.02053e-06   Sweeps = 1
+INFO(Sim01): === Iteration #662
+INFO(Sim01:Flow:V:CGS):  Residual: 67.7495   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.07941   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 11.8684   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6721.36   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 1.00067e-06   Sweeps = 1
+INFO(Sim01): === Iteration #663
+INFO(Sim01:Flow:V:CGS):  Residual: 66.9445   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 3.03391   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 11.617   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 6024.64   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 9.90008e-07   Sweeps = 1
+INFO(Sim01): === Iteration #664
+INFO(Sim01:Flow:V:CGS):  Residual: 65.9124   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2.99398   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 11.4205   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5673.7   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 9.81285e-07   Sweeps = 1
+INFO(Sim01): === Iteration #665
+INFO(Sim01:Flow:V:CGS):  Residual: 64.7554   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2.97157   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 11.482   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5740.8   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 9.83068e-07   Sweeps = 1
+INFO(Sim01): === Iteration #666
+INFO(Sim01:Flow:V:CGS):  Residual: 64.5591   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2.93697   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 11.2914   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 5469.88   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 9.80887e-07   Sweeps = 1
+INFO(Sim01): === Iteration #667
+INFO(Sim01:Flow:V:CGS):  Residual: 63.2291   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2.89899   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 10.8174   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 4513.58   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 9.48638e-07   Sweeps = 1
+INFO(Sim01): === Iteration #668
+INFO(Sim01:Flow:V:CGS):  Residual: 61.7997   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2.83865   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 10.7617   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 4587.01   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 9.40906e-07   Sweeps = 1
+INFO(Sim01): === Iteration #669
+INFO(Sim01:Flow:V:CGS):  Residual: 60.8538   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2.81826   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 10.6956   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 4583.42   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 9.31544e-07   Sweeps = 1
+INFO(Sim01): === Iteration #670
+INFO(Sim01:Flow:V:CGS):  Residual: 59.884   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2.80268   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 10.6294   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 4538.46   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 9.31589e-07   Sweeps = 1
+INFO(Sim01): === Iteration #671
+INFO(Sim01:Flow:V:CGS):  Residual: 59.3177   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2.76917   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 10.5027   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 4413.17   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 9.19374e-07   Sweeps = 1
+INFO(Sim01): === Iteration #672
+INFO(Sim01:Flow:V:CGS):  Residual: 58.0918   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2.72566   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 10.2675   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 4075.43   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 9.0536e-07   Sweeps = 1
+INFO(Sim01): Steady simulation total time 262.530sec x4.0 (CPU: 1058.406sec)

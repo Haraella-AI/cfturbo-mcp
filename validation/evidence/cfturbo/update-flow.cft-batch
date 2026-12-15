@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<CFturboFile Version="2026.2">
+	<CFturboBatchProject InputFile=".\base-pump.cft">
+		<Updates>
+			<CFturboProject Type="Object" Version="2026.2">
+				<DesignPoint_Pump Type="Object">
+					<QFlow Type="Float" Caption="Volume flow" Desc="Volume flow (constant throughout the entire machine)" Alias="" Unit="m³/s">0.0666666666666667</QFlow>
+				</DesignPoint_Pump>
+			</CFturboProject>
+		</Updates>
+		<BatchAction Type="Object" Name="Save" Desc="CFT file name of modified project">
+			<OutputFile>updated-pump.cft</OutputFile>
+		</BatchAction>
+		<Output/>
+	</CFturboBatchProject>
+</CFturboFile>
