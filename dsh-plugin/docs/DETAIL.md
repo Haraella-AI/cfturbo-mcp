@@ -17,9 +17,9 @@
 - `mcp__cfturbo__sim_run`：在 GUI 网格上用 SimericsMP+ 后台求解并校验、解析结果。
 - `mcp__cfturbo__sim_get_results`：读取网格或求解结果、残差与收敛/质量标志。
 - `mcp__cfturbo__sim_set_operating_point`：在 GUI 网格副本上白名单修改流量/入口总压/转速并复用同一 SGrd，不改源项目。
-- `mcp__cfturbo__sim_analyze`：默认合并根求解与后续续算历史，按真实迭代号检查连续性并统计合并尾段稳定性/守恒；`include_parents=false` 可单阶段分析；不会将 smoke 自动宣称为工程收敛。
-- `mcp__cfturbo__pump_curve_run`：同一固定 SGrd 上的多流量性能曲线实验；可配置每个点有界自动续算（`max_continuations` / `continuation_increment`），合并完整阶段历史后由 `sim_get_results` 返回汇总表/质量门控结果。
-- `mcp__cfturbo__pump_npsh_run`：固定网格/流量的 NPSHa 筛选，改变入口总压并可选自动续算；仅稳定/守恒点才能进入 NPSH3 候选区间判断。
+- `mcp__cfturbo__sim_analyze`：对给定 job 做确定性统计；只有显式传 `history_job_ids` 才按真实迭代号合并这些阶段。只返回统计与机械/连续性事实，不输出收敛、稳定或授权 verdict。
+- `mcp__cfturbo__pump_curve_run`：固定 SGrd 上按模型给定流量/迭代各运行一次，返回原始逐点指标和统计；不自动续算、不自动评价曲线。模型决定是否另行 `sim_continue`。
+- `mcp__cfturbo__pump_npsh_run`：按模型给定 NPSHa 各运行一次、返回原始指标；不自动续算/选参考/给NPSH3阈值结论。显式给 `reference_npsha_m` 时才附带相对该实测参考点的低头算术值。
 - `mcp__cfturbo__sim_continue`：从父求解最终 `.sres` 续算到更大的总迭代号，隔离保存新阶段并验证从父末次迭代+1接续；不自动等于数值收敛认证。
 
 ## 配置
@@ -40,4 +40,4 @@
 
 ## 尚未实现
 
-NPSH 扫描、续算、基线认证和优化循环属于后续里程碑。小迭代数运行会明确标为 smoke，不是工程性能结论。
+工具只负责执行、测量和确定性计算；阈值、参考点、是否续算/停止、结果解释与性能结论全部由模型决定。旧阶段报告中的 `convergence_status`/`engineering_performance_claim`/`curve_status` 等是审计前的历史文本，当前工具不再生成，读取旧 job 时也会过滤这些字段。

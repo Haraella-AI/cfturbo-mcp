@@ -35,29 +35,31 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
-    @server.tool(name="sim_run", description="Submit SimericsMP+.exe background solve for a GUI-saved mesh-ready SPRO. Isolates only SPRO+SGrd, sets requested iterations/save interval, runs -run, then validates completion marker, empty stderr, iteration/table counts and parses residuals+userdef metrics. Results include convergence_status; small iteration counts are smoke tests, not engineering performance approval.")
+    @server.tool(name="sim_run", description="Execute SimericsMP+.exe background solve for a GUI-saved mesh-ready SPRO. Isolates SPRO+SGrd, sets exactly the requested iteration limit and optionally save_result_interval (unspecified fields stay unchanged), runs -run, and returns mechanical integrity facts plus raw metrics/residuals. No convergence or engineering-quality verdict is produced.")
     def sim_run(
         source_spro: Annotated[str, Field(description="Absolute path to GUI-saved mesh-ready .spro (result of sim_mesh)")],
         iterations: Annotated[int, Field(ge=1, le=2000, description="Requested steady iterations; 500 is full default export, 10 is a smoke test")] = 500,
+        save_result_interval: Annotated[int | None, Field(ge=1, le=100000, description="Optional explicit save-result interval; if omitted the existing SPRO value is left unchanged")] = None,
         timeout_s: Annotated[int, Field(ge=10, le=3600, description="Maximum background solver wall time")] = 1200,
     ) -> dict[str, Any]:
         try:
-            return _submitted(runtime.simerics.submit_run(source_spro, iterations=iterations, timeout_s=timeout_s))
+            return _submitted(runtime.simerics.submit_run(source_spro, iterations=iterations, save_result_interval=save_result_interval, timeout_s=timeout_s))
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
-    @server.tool(name="sim_continue", description="Submit an asynchronous continuation of a succeeded sim_run/sim_continue job. Copies the parent's final SPRO, SGrd and .sres to a new isolated run directory, raises only the total iteration limit, checks the first output iteration is parent_last+1, empty stderr and parsed results. Requires total_iterations greater than the parent's previous requested limit. Does not authorize engineering claims by itself.")
+    @server.tool(name="sim_continue", description="Execute an explicit continuation of a succeeded sim_run/sim_continue job. Copies parent final SPRO+SGrd+.sres to a new isolated directory, translates the requested total_iterations into the additional stage iteration count, and changes save_result_interval only when explicitly supplied. Checks first output iteration=parent_last+1 and returns mechanical facts/raw measurements; no continuation or acceptance decision beyond this requested action.")
     def sim_continue(
         parent_job_id: Annotated[str, Field(pattern=r"^job_[0-9a-f]{16}$", description="Succeeded sim_run or sim_continue job to extend")],
         total_iterations: Annotated[int, Field(ge=2, le=20000, description="New total iteration limit, greater than both parent last iteration and previous requested limit")],
+        save_result_interval: Annotated[int | None, Field(ge=1, le=100000, description="Optional explicit save-result interval; omitted keeps the parent SPRO value unchanged")] = None,
         timeout_s: Annotated[int, Field(ge=10, le=3600, description="Maximum wall time for this continuation stage")] = 1200,
     ) -> dict[str, Any]:
         try:
-            return _submitted(runtime.simerics.submit_continue(parent_job_id, total_iterations=total_iterations, timeout_s=timeout_s))
+            return _submitted(runtime.simerics.submit_continue(parent_job_id, total_iterations=total_iterations, timeout_s=timeout_s, save_result_interval=save_result_interval))
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
-    @server.tool(name="sim_get_results", description="Read parsed metrics/residuals and convergence flags from a terminal sim_run/sim_continue job, mesh provenance from sim_mesh, or a multi-point curve result from pump_curve_run. Engineering performance claims are not authorized for smoke or unverified runs.")
+    @server.tool(name="sim_get_results", description="Read stored raw results/measurements from a terminal Simerics mesh, run, continuation, or experiment job. Does not supply convergence verdicts, authorization labels, or recommended next actions.")
     def sim_get_results(job_id: Annotated[str, Field(pattern=r"^job_[0-9a-f]{16}$")]) -> dict[str, Any]:
         try:
             return runtime.simerics.get_results(job_id)
@@ -81,7 +83,7 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
-    @server.tool(name="sim_prepare_case", description="Prepare an immutable isolated case snapshot. For a GUI-saved mesh-ready SPRO, copies SPRO+SGrd to <stateDir>/cases and returns next_step=sim_run. For a fresh CFturbo export, copies SPRO+all referenced STLs+SDSP and returns next_step=sim_mesh. Verifies paths/hashes; source is unchanged.")
+    @server.tool(name="sim_prepare_case", description="Prepare an immutable isolated case snapshot and return structural facts only. For a mesh-ready SPRO copies SPRO+SGrd to <stateDir>/cases; for a fresh export copies SPRO+all referenced STLs+SDSP. Returns mesh_ready, file paths/hashes/counts; it does not prescribe a next tool.")
     def sim_prepare_case(
         source_spro: Annotated[str, Field(description="Absolute path to an exported or GUI-saved .spro")],
     ) -> dict[str, Any]:
@@ -109,13 +111,13 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
-    @server.tool(name="sim_analyze", description="Analyze a succeeded sim_run/sim_continue job's real history: tail mean/std/min/max of head, efficiency, torque and power; residual endpoints; mass balance and convergence status. By default follows parent_job_id and merges all root+continuation stages by actual iteration numbers, reporting history_job_ids and per-stage summaries. Smoke runs remain unauthorized; stable early-stop is a review candidate, not automatic engineering certification.")
+    @server.tool(name="sim_analyze", description="Deterministically compute raw history statistics for a succeeded sim_run/sim_continue job: optional explicitly supplied ordered history_job_ids merge stages by real iteration number; returns tail mean/sample std/relative std/min/max, mass imbalances, residuals, mechanical continuity facts. It does not choose history automatically and does not decide convergence or engineering suitability.")
     def sim_analyze(
         job_id: Annotated[str, Field(pattern=r"^job_[0-9a-f]{16}$")],
         recent_window: Annotated[int, Field(ge=2, le=500, description="Number of final iterations used for stability statistics")] = 20,
-        include_parents: Annotated[bool, Field(description="Follow and merge succeeded parent solve/continuation stages; false analyzes only this job stage")] = True,
+        history_job_ids: Annotated[list[str] | None, Field(description="Optional explicit root-to-latest ordered job ids to merge; must end with job_id. If omitted, analyzes only job_id stage.")] = None,
     ) -> dict[str, Any]:
         try:
-            return runtime.simerics.analyze_run(job_id, recent_window=recent_window, include_parents=include_parents)
+            return runtime.simerics.analyze_run(job_id, recent_window=recent_window, history_job_ids=history_job_ids)
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc

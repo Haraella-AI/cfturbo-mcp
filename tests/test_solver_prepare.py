@@ -47,7 +47,8 @@ def test_prepare_case_snapshot_for_gui_saved_fixture(tmp_path):
     from cfturbo_mcp.config import ServerConfig
     service.config = ServerConfig.from_values(state_dir=tmp_path / "state")
     result = service.prepare_case(str(spro))
-    assert result["mesh_ready"] is True and result["next_step"] == "sim_run"
+    assert result["mesh_ready"] is True
+    assert "next_step" not in result
     assert result["sgrd_sha256"] == result["sgrd_sha256"].lower() and len(result["sgrd_sha256"]) == 64
     assert Path(result["case_spro"]).is_file() and Path(result["mesh_sgrd"]).is_file()
     assert result["case_dir"] != str(source_dir)

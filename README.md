@@ -13,20 +13,18 @@ CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH �
 - `cft_apply_updates`：异步 CFturbo 批处理更新，返回实际生效值、调整项和 `.cft` 工件；
 - `cft_export_simerics`：异步 Simerics 导出，检查成功标记、`.spro/.sdsp/STL` 并登记工件。
 - `sim_inspect_case`：只读识别待 GUI 首次建网格的导出物或已保存的 SGrd include-SPRO；
-- `sim_prepare_case`：生成不可变隔离快照；网格就绪返回 `next_step=sim_run`，新导出连同 STL/SDSP 复制后返回 `next_step=sim_mesh`；
+- `sim_prepare_case`：生成不可变隔离快照，返回文件路径、`mesh_ready`、哈希、STL 数等结构事实；不替模型规定下一步；
 - `sim_set_solver`：固定网格副本白名单设置 flow 速度/压力松弛、数值格式、空化模型，并回读校验；
 - `sim_mesh`：异步 SimericsMP+ GUI 首次自动建网格，自动保存并校验改写后的 include-SPRO + `.sgrd`，随后关闭 GUI；
-- `sim_run`：异步后台 `SimericsMP+.exe -run`，隔离复制 GUI 网格、设置迭代并解析 `.out`/残差/积分量表；
-- `sim_get_results`：返回网格来源或求解指标、残差和收敛/质量标志。
+- `sim_run`：异步后台 `SimericsMP+.exe -run`，隔离复制 GUI 网格；只设置显式给出的 `iterations` 和可选 `save_result_interval`，未给出的字段保持原值；返回机械完成事实及原始 `.out`/残差/积分表数据；
+- `sim_get_results`：只返回原始测量/机械事实/工件路径；旧数据库记录中的历史 verdict 字段在输出时也会被过滤。
 - `sim_set_operating_point`：从 GUI 网格项目派生不改源文件的工况副本，可改流量（m³/s 或 m³/h）、入口总压、转速，只改白名单表达式并复用原 SGrd；
-- `sim_analyze`：对已成功的 `sim_run` 计算末段均值/样本标准差/相对波动、范围、残差端点与质量守恒，并输出受约束的收敛状态。
-- `sim_analyze` 默认沿 `parent_job_id` 合并整个根求解 + 续算链，按真实迭代号检查连续性，并返回 `history_job_ids`、逐阶段摘要及合并后的尾段稳定性/守恒评估；`include_parents=false` 可只看单阶段。
-- `pump_curve_run`：在一个固定 GUI 网格上异步批量运行多流量点，逐点派生、求解、解析、尾部稳定分析并确认所有点 SGrd 哈希一致；结果由 `sim_get_results` 读取为汇总表和逐点记录。
-- `pump_curve_run` 可选 `max_continuations`（0–5）与 `continuation_increment`：对机械有效但尚未达到稳定审查候选的每个曲线点，从该点最新 `.sres` 自动续算至有界总迭代号，再合并完整阶段历史重新门控；记录 `continuations_used`、`stage_count`、阶段摘要及 root/最新输出路径。
-- `pump_npsh_run`：固定网格/流量的 NPSHa 筛选，逐点仅改入口总压 `pt_in=p_vap+NPSHa*rho*g`，可配有界自动续算；仅全部点通过稳定/守恒门槛才给出3%低头候选区间。
+- `sim_analyze`：只做确定性统计和机械/迭代连续性事实：末段均值、样本标准差、相对波动、范围、残差端点、原始界面质量不平衡。默认只分析给定 job；只有模型显式传 `history_job_ids` 才合并这些阶段。不输出 convergence/stability/quality/授权结论。
+- `pump_curve_run`：在一个固定 GUI 网格上按模型给出的流量和迭代预算各运行一次；返回逐点原始指标、统计、网格哈希和工件。没有自动续算、自动曲线可用性标签或授权结论。
+- `pump_npsh_run`：固定网格/流量的 NPSHa 点各运行一次，逐点仅改入口总压 `pt_in=p_vap+NPSHa*rho*g`；不自动续算、不自动选参考点/阈值/结论。只有模型显式给 `reference_npsha_m`（必须是所给点之一）才附带相对该实测点的 `head_drop_fraction` 算术结果。
 - `sim_continue`：对已成功的 `sim_run`/`sim_continue` 从最终 `.sres` 续算；独立运行目录只复制 SPRO、SGrd 和重启结果，`total_iterations` 是希望达到的总迭代号；校验首个输出迭代等于父最后迭代+1。
 
-工程级验证：更新到 0.15 m³/s 的 CP nq31 网格真实运行 1–500 步后未达尾稳/守恒门槛，续算 501–803 步正常提前停止。合并 803 步结果达到 `stable_early_stop_candidate`：H=158.702 m、总-总效率=0.865792、轴功率=269.245 kW、转矩=718.183 N·m，末 20 步四核心量相对波动均 <0.009%，最大 MGI 不平衡约 0.419%。详细证据与限制见 [正式工程验证报告](docs/engineering-validation-flow015.md)。
+工程级验证（历史报告，含审计前输出标签）：更新到 0.15 m³/s 的 CP nq31 网格真实运行 1–500 步后尾稳/守恒数据未过模型预设门槛，模型决定续算 501–803 步并在803正常提前停止。合并803步的 H=158.702 m、总-总效率=0.865792、轴功率=269.245 kW、转矩=718.183 N·m，末20步四核心量相对波动均 <0.009%，最大 MGI 不平衡约0.419%。模型当时据此将其作为工程审查候选；工具现在只返回这些原始事实。详细证据与限制见 [正式工程验证报告](docs/engineering-validation-flow015.md)。
 
 Simerics 作业通过状态目录内的 OS 文件锁串行执行；CFturbo 文件邮箱使用单实例互斥量和原子请求认领。曲线作业会冻结源 SPRO/SGrd 快照，并在失败时保留已完成点的 checkpoint 与部分日志。终态作业、工作目录、无引用的旧工件和派生案例默认保留 30 天，可由 `--retention-days` 或 `CFTURBO_MCP_RETENTION_DAYS` 调整（设为 0 禁用）；派生目录还可用 `CFTURBO_MCP_DERIVED_RETENTION_DAYS` 单独覆盖。
 
@@ -41,15 +39,15 @@ Simerics 作业通过状态目录内的 OS 文件锁串行执行；CFturbo 文�
 
 该命令由顶层 PowerShell 直接启动 CFturbo；Python 子进程或后台程序自动创建的 Windows Terminal 都会被本机 CFturbo 许可证拒绝（`Fatal license error (#3/-101)`）。因此打开终端这一步仍需用户手动执行，但不必保持终端开启。MCP 提交后台 worker 后会等待这个一次性 worker 出现；更新默认等 120 秒、导出等 120 秒（可随命令的 `timeout_s` 调整）。超过等待期作业失败并提示命令。
 
-Simerics 路径：`cft_export_simerics` → `sim_inspect_case` 确认 `needs_gui_first_mesh` → `sim_mesh`（新几何首次必须 GUI 建网格，避免 headless MGI 缺陷）→ 可选 `sim_set_operating_point` 派生工况 → `sim_run(iterations=10)` 冒烟或用默认 500 做工程计算 → `sim_get_results` / `sim_analyze`。10 次迭代结果只验证链路，不是收敛性能结论；`convergence_status`、`quality_flags` 和 `engineering_performance_claim` 会如实标记。全 672 步历史用单测验证：末 20 步尾部稳定且守恒候选会被标为 `stable_early_stop_candidate`，仍需工程复核，不自动认证。
+Simerics 路径：`cft_export_simerics` → `sim_inspect_case` 查看状态 → `sim_mesh`（新几何首次必须 GUI 建网格，避免 headless MGI 缺陷）→ 可选 `sim_set_operating_point` 派生工况 → `sim_run(iterations=..., save_result_interval=...)` → `sim_get_results` / `sim_analyze`。工具返回迭代数、指标、尾段统计、质量不平衡和残差；是否足够稳定、是否继续、是否可用于工程结论由模型判断。历史工程审查记录中的旧状态标签仅为历史文本；当前工具输出已移除这些 verdict 字段。
 
-多工况曲线用 `pump_curve_run(source_spro, flow_rates_m3s=[...], iterations=500)`；每点使用相同 SGrd 哈希，作业成功后 `sim_get_results(job_id)` 返回 `summary_table`、逐点指标、`curve_status` 和 `engineering_performance_claim`。任何点迭代过少/不稳定/守恒不足都会阻止把曲线用作工程性能结论。
+多工况曲线用 `pump_curve_run(source_spro, flow_rates_m3s=[...], iterations=500)`；每点使用相同 SGrd 哈希，作业成功后 `sim_get_results(job_id)` 返回 `summary_table` 和逐点原始指标/统计，不给曲线判定。
 
-自动续算示例：`pump_curve_run(..., iterations=500, max_continuations=2, continuation_increment=250, recent_window=20)`。只有 `mechanical_ok` 且状态不是稳定审查候选时才触发，达到 `max_continuations` 或稳定候选后停止；仍不自动授予工程认证。
+续算必须由模型决策：模型看原始统计后，若决定继续，显式调用 `sim_continue(parent_job_id, total_iterations, save_result_interval=...)`，随后对模型指定的 `history_job_ids` 调 `sim_analyze` 查看合并统计。工具不会自行对曲线或 NPSH 点触发续算。
 
 续算用 `sim_continue(parent_job_id, total_iterations)`：读取父最终 `.sres`，新目录保留父 SPRO+SGrd+结果文件，后台调用 `SimericsMP+.exe -run <result>.sres`。`total_iterations` 必须大于父已完成迭代与旧上限；实现会只给本轮配置“新增迭代数 = total - 父末次迭代”。续算仅证明迭代接续与结果可解析，不自动证明数值连续或收敛。
 
-分析续算链时通常对最新 `sim_continue` job 调用 `sim_analyze`；默认合并全部父阶段，因此即使单阶段只有10行，也会基于完整20行/多阶段尾段统计。阶段间迭代号不连续（缺口/重叠）会被拒绝为 `mechanically_invalid`，不会被静默拼接。
+分析续算链时模型对最新 job 显式传 `history_job_ids=[root_job_id, latest_job_id]`；不传就只分析单阶段。阶段间迭代号不连续（缺口/重叠）只作为 `mechanical_ok=false` 的机械事实返回，不会被静默拼接，也不生成语义化 verdict。
 
 ## 开发
 

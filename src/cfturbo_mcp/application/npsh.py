@@ -1,9 +1,8 @@
-"""NPSH screening experiment on one fixed CFturbo/Simerics pump mesh.
+"""Fixed-mesh NPSHa pressure-point execution; raw measurements only.
 
-Only the inlet total-pressure expression is changed per point. NPSHa is
-computed from absolute inlet total pressure: (pt_in - p_vap)/(rho*g).
-This is a screening workflow; NPSH3 is reported only when the points pass
-the same stability/mass-balance gates as steady performance runs.
+For each model-supplied NPSHa the tool applies absolute inlet total pressure
+pt_in = p_vap + NPSHa*rho*g and runs the solver once. It does not choose a
+reference point, head-drop threshold, continuation, or NPSH3 verdict.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from typing import Any
 from cfturbo_mcp.adapters.simerics.case import (
     contained_path, copy_mesh_case, inspect_spro, sha256_file, sole_sgrd_include,
 )
-from cfturbo_mcp.adapters.simerics.results import analyze_history_chain, assess_run
+from cfturbo_mcp.adapters.simerics.results import analyze_history, assess_run
 from cfturbo_mcp.adapters.simerics.runner import SimericsRunner
 from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
 from cfturbo_mcp.config import ServerConfig
@@ -40,60 +39,11 @@ def normalize_npsha(values: list[float]) -> list[float]:
     return sorted(clean, reverse=True)
 
 
-def npsh_screening(points: list[dict[str, Any]], reference_head: float | None) -> dict[str, Any]:
-    """Locate a 3% head-drop bracket only for stable, mechanically valid points."""
-    if not points or reference_head is None or reference_head <= 0:
-        return {"status": "not_assessed", "engineering_performance_claim": "not_authorized"}
-    for point in points:
-        head = point["metrics"].get("H_m")
-        if head is None:
-            point["head_drop_fraction"] = None
-            point["npsh_point_status"] = "head_unavailable"
-        else:
-            drop = (reference_head - head) / reference_head
-            point["head_drop_fraction"] = drop
-            stable = (
-                point["mechanical_ok"] and point["iterations"] >= 50
-                and point["stability_ok"] and point["mass_balance_ok"]
-                and point["convergence_status"] in {"stable_early_stop_candidate", "stable_at_iteration_limit"}
-            )
-            if not stable:
-                point["npsh_point_status"] = "not_assessed_not_engineering_stable"
-            elif drop >= 0.03:
-                point["npsh_point_status"] = "head_drop_ge_3pct_candidate"
-            else:
-                point["npsh_point_status"] = "no_3pct_drop"
-    assessed = all(p["npsh_point_status"] in {"head_drop_ge_3pct_candidate", "no_3pct_drop"} for p in points)
-    if not assessed:
-        return {
-            "status": "not_authorized_smoke_or_unstable_points",
-            "engineering_performance_claim": "not_authorized",
-            "note": "NPSH3 screening requires every point to pass engineering stability and mass-balance gates; at least one point did not.",
-        }
-    ordered = sorted(points, key=lambda p: p["npsha_m"], reverse=True)
-    pass_point = None
-    fail_point = None
-    for point in ordered:
-        if point["head_drop_fraction"] < 0.03:
-            pass_point = point
-        elif point["head_drop_fraction"] >= 0.03:
-            fail_point = point
-            break
-    if fail_point is None:
-        status = "no_3pct_drop_in_range"
-        bracket = None
-    elif pass_point is None:
-        status = "already_3pct_drop_at_highest_npsh"
-        bracket = None
-    else:
-        status = "npsh3_bracket_requires_engineering_review"
-        bracket = {"lower_fail_npsha_m": fail_point["npsha_m"], "upper_pass_npsha_m": pass_point["npsha_m"]}
-    return {
-        "status": status, "engineering_performance_claim": "requires_engineering_review",
-        "bracket": bracket,
-        "reference_head_m": reference_head,
-        "note": "3% head-drop bracket is a screening candidate only; it is not a certified NPSH3 value.",
-    }
+def calculate_head_drop_fraction(reference_head: float, point_head: float) -> float:
+    """Pure arithmetic; caller chooses the reference and interprets the result."""
+    if not math.isfinite(reference_head) or reference_head <= 0 or not math.isfinite(point_head):
+        raise ValueError("reference and point heads must be finite with positive reference")
+    return (reference_head - point_head) / reference_head
 
 
 class NpshService:
@@ -106,8 +56,8 @@ class NpshService:
     def submit_npsh(
         self, source_spro: str, npsha_values_m: list[float], *, iterations: int = 500,
         per_point_timeout_s: int = 1200, recent_window: int = 20,
-        max_continuations: int = 0, continuation_increment: int = 250,
-        flow_rate_m3s: float | None = None,
+        save_result_interval: int | None = None, flow_rate_m3s: float | None = None,
+        reference_npsha_m: float | None = None,
     ) -> JobRecord:
         path = Path(source_spro).expanduser()
         if not path.is_absolute() or not path.is_file() or path.suffix.lower() != ".spro":
@@ -118,18 +68,22 @@ class NpshService:
         values = normalize_npsha(npsha_values_m)
         if not 1 <= iterations <= 2000:
             raise SimericsRunError("iterations must be between 1 and 2000")
-        if not 0 <= max_continuations <= 5:
-            raise SimericsRunError("max_continuations must be between 0 and 5")
-        if not 1 <= continuation_increment <= 2000:
-            raise SimericsRunError("continuation_increment must be between 1 and 2000")
+        if not 10 <= per_point_timeout_s <= 3600:
+            raise SimericsRunError("per_point_timeout_s must be between 10 and 3600")
+        if not 2 <= recent_window <= 500:
+            raise SimericsRunError("recent_window must be between 2 and 500")
+        if save_result_interval is not None and not 1 <= save_result_interval <= 100000:
+            raise SimericsRunError("save_result_interval must be between 1 and 100000")
         if flow_rate_m3s is not None and (not math.isfinite(flow_rate_m3s) or flow_rate_m3s <= 0):
             raise SimericsRunError("flow_rate_m3s must be finite and greater than zero")
+        if reference_npsha_m is not None and reference_npsha_m not in values:
+            raise SimericsRunError("reference_npsha_m must be one of npsha_values_m when supplied")
         sgrd = contained_path(path.resolve().parent, str(sole_sgrd_include(info)["name"]))
         return self.simerics.launcher.submit("pump_npsh_run", "experiments", {
             "source_spro": str(path.resolve()), "npsha_values_m": values,
             "iterations": int(iterations), "per_point_timeout_s": int(per_point_timeout_s),
-            "recent_window": int(recent_window), "max_continuations": int(max_continuations),
-            "continuation_increment": int(continuation_increment), "flow_rate_m3s": flow_rate_m3s,
+            "recent_window": int(recent_window), "save_result_interval": save_result_interval,
+            "flow_rate_m3s": flow_rate_m3s, "reference_npsha_m": reference_npsha_m,
             "source_spro_sha256": info["sha256"], "source_sgrd_sha256": sha256_file(sgrd),
         })
 
@@ -145,9 +99,9 @@ class NpshService:
         iterations = int(payload["iterations"])
         timeout_s = float(payload.get("per_point_timeout_s", 1200))
         recent_window = int(payload.get("recent_window", 20))
-        max_continuations = int(payload.get("max_continuations", 0))
-        continuation_increment = int(payload.get("continuation_increment", 250))
+        save_interval = payload.get("save_result_interval")
         flow_override = payload.get("flow_rate_m3s")
+        reference_npsha = payload.get("reference_npsha_m")
         info = inspect_spro(source)
         if not info["mesh_ready"]:
             raise SimericsRunError(f"source is not mesh-ready: {info['mesh_state']}")
@@ -187,98 +141,53 @@ class NpshService:
                     )
                     dest = Path(derived["case_spro"])
                     stem = dest.stem
-                    stage_results: list[dict[str, Any]] = []
-                    current_spro = dest
-                    current_sres = dest.with_suffix(".sres")
-                    current_requested = iterations
-                    current_last = 0
-                    continuations_used = 0
-                    stage_number = 0
-                    stage_run_infos = []
-                    assessment: dict[str, Any] | None = None
-                    analysis: dict[str, Any] | None = None
-                    while True:
-                        stage_number += 1
-                        stage_dir = point_dir if stage_number == 1 else point_dir / f"continue_{stage_number - 1:02d}"
-                        if stage_number > 1:
-                            stage_dir.mkdir(parents=True, exist_ok=True)
-                            prev_info = inspect_spro(current_spro)
-                            stage_spro = copy_mesh_case(current_spro, prev_info, stage_dir)
-                            stage_sres = stage_spro.with_suffix(".sres")
-                            shutil.copyfile(current_sres, stage_sres)
-                            additional = current_requested + continuation_increment - current_last
-                            next_total = current_requested + continuation_increment
-                            current_spro = stage_spro
-                        else:
-                            additional = iterations
-                            next_total = iterations
-                            stage_sres = None
-                        stdout_path = stage_dir / "sim.stdout.log"
-                        stderr_path = stage_dir / "sim.stderr.log"
-                        run_error: BaseException | None = None
-                        run_info: dict[str, Any] | None = None
-                        try:
-                            run_info = SimericsRunner(self.config.simerics_plus_exe).run(
-                                current_spro, iterations=additional, timeout_s=timeout_s,
-                                stdout_path=stdout_path, stderr_path=stderr_path,
-                                restart_from=stage_sres,
-                                on_tick=lambda elapsed, idx=index, st=stage_number: self.jobs.store.update_job(
-                                    job_id, progress=(idx - 1) / len(values),
-                                    progress_message=f"NPSH point {idx}/{len(values)} stage {st}: elapsed {elapsed:.0f}s",
-                                ),
-                                should_cancel=lambda: self.jobs.cancellation_requested(job_id),
-                                on_start=lambda pid: self.jobs.store.update_job(job_id, solver_pid=pid),
-                            )
-                        except BaseException as exc:
-                            run_error = exc
-                        finally:
-                            for suffix, role in ((".out", "out"), ("_integrals.txt", "integrals.txt"), (".sres", "sres"), ("_points.txt", "points.txt")):
-                                self._attach(job_id, stage_dir / f"{current_spro.stem}{suffix}", f"npsh.point.{index:02d}.stage.{stage_number:02d}.{role}")
-                            self._attach(job_id, stdout_path, f"npsh.point.{index:02d}.stage.{stage_number:02d}.stdout.log")
-                            self._attach(job_id, stderr_path, f"npsh.point.{index:02d}.stage.{stage_number:02d}.stderr.log")
-                        if run_error is not None:
-                            raise run_error
-                        assert run_info is not None
-                        out_path = stage_dir / f"{current_spro.stem}.out"
-                        integrals_path = stage_dir / f"{current_spro.stem}_integrals.txt"
-                        if not out_path.is_file() or not integrals_path.is_file():
-                            raise SimericsRunError(f"NPSH point {npsha}: expected solver result files are missing")
-                        assessment = assess_run(out_path, integrals_path, stderr_path, next_total)
-                        if not assessment["mechanical_ok"]:
-                            raise SimericsRunError(f"NPSH point {npsha} failed integrity checks: " + "; ".join(assessment["issues"]))
-                        if stage_number > 1 and assessment["first_iteration"] != current_last + 1:
-                            raise SimericsRunError("NPSH continuation did not resume from previous last iteration")
-                        actual_flow = assessment["metrics_last"].get("q_m3s")
-                        if actual_flow is None or not math.isclose(actual_flow, target_flow, rel_tol=1e-5, abs_tol=1e-12):
-                            raise SimericsRunError(f"NPSH point {npsha}: solver flow {actual_flow} does not match {target_flow}")
-                        stage_results.append({
-                            "job_id": f"{job_id}:point{index:02d}:stage{stage_number:02d}",
-                            "operation": "sim_run" if stage_number == 1 else "sim_continue",
-                            "requested_iterations": next_total,
-                            "outputs": {"out": str(out_path), "integrals": str(integrals_path), "stderr": str(stderr_path)},
-                        })
-                        stage_run_infos.append(run_info)
-                        analysis = analyze_history_chain(stage_results, recent_window=recent_window)
-                        current_sres = stage_dir / f"{current_spro.stem}.sres"
-                        current_last = int(assessment["last_iteration"] or 0)
-                        current_requested = next_total
-                        if not (continuations_used < max_continuations and analysis["mechanical_ok"] and analysis["convergence_status"] not in {"stable_early_stop_candidate", "stable_at_iteration_limit"}):
-                            break
-                        continuations_used += 1
-                    assert assessment is not None and analysis is not None
-                    point = {
+                    out_path = point_dir / f"{stem}.out"
+                    integrals_path = point_dir / f"{stem}_integrals.txt"
+                    stderr_path = point_dir / "sim.stderr.log"
+                    stdout_path = point_dir / "sim.stdout.log"
+                    run_info: dict[str, Any] | None = None
+                    run_error: BaseException | None = None
+                    try:
+                        run_info = SimericsRunner(self.config.simerics_plus_exe).run(
+                            dest, iterations=iterations, timeout_s=timeout_s,
+                            save_result_interval=int(save_interval) if save_interval is not None else None,
+                            stdout_path=stdout_path, stderr_path=stderr_path,
+                            on_tick=lambda elapsed, idx=index: self.jobs.store.update_job(
+                                job_id, progress=(idx - 1 + 0.5) / len(values),
+                                progress_message=f"Solving NPSH point {idx}/{len(values)}: elapsed {elapsed:.0f}s",
+                            ),
+                            should_cancel=lambda: self.jobs.cancellation_requested(job_id),
+                            on_start=lambda pid: self.jobs.store.update_job(job_id, solver_pid=pid),
+                        )
+                    except BaseException as exc:
+                        run_error = exc
+                    finally:
+                        for suffix, role in ((".out", "out"), ("_integrals.txt", "integrals.txt"), (".sres", "sres"), ("_points.txt", "points.txt")):
+                            self._attach(job_id, point_dir / f"{stem}{suffix}", f"npsh.point.{index:02d}.{role}")
+                        self._attach(job_id, stdout_path, f"npsh.point.{index:02d}.stdout.log")
+                        self._attach(job_id, stderr_path, f"npsh.point.{index:02d}.stderr.log")
+                    if run_error is not None:
+                        raise run_error
+                    assert run_info is not None
+                    if not out_path.is_file() or not integrals_path.is_file():
+                        raise SimericsRunError(f"NPSH point {npsha}: expected solver result files are missing")
+                    assessment = assess_run(out_path, integrals_path, stderr_path, iterations)
+                    if not assessment["mechanical_ok"]:
+                        raise SimericsRunError(f"NPSH point {npsha} failed integrity checks: " + "; ".join(assessment["issues"]))
+                    actual_flow = assessment["metrics_last"].get("q_m3s")
+                    if actual_flow is None or not math.isclose(actual_flow, target_flow, rel_tol=1e-5, abs_tol=1e-12):
+                        raise SimericsRunError(f"NPSH point {npsha}: solver flow {actual_flow} does not match {target_flow}")
+                    analysis = analyze_history(out_path, integrals_path, stderr_path, iterations, recent_window=recent_window)
+                    points.append({
                         "npsha_m": npsha, "inlet_total_pressure_pa": pressure,
                         "derived_id": derived["derived_id"], "case_spro": derived["case_spro"],
                         "flow_rate_m3s": target_flow, "mechanical_ok": True,
-                        "iterations": analysis["iterations"], "continuations_used": continuations_used,
-                        "stage_count": analysis["stage_count"], "metrics": assessment["metrics_last"],
-                        "convergence_status": analysis["convergence_status"],
-                        "stability_ok": analysis["stability_ok"], "mass_balance_ok": analysis["mass_balance_ok"],
-                        "quality_flags": analysis["quality_flags"], "warnings": analysis["warnings"],
-                        "runner_duration_ms": sum(item["duration_ms"] for item in stage_run_infos),
+                        "iterations": analysis["iterations"], "requested_iterations": iterations,
+                        "metrics": assessment["metrics_last"], "mass_imbalances": analysis["mass_imbalances"],
+                        "stability": analysis["stability"], "residuals_last": analysis["residuals_last"],
+                        "warnings": analysis["warnings"], "runner_duration_ms": run_info["duration_ms"],
                         "mesh_sgrd_sha256": derived["mesh_sgrd_sha256"],
-                    }
-                    points.append(point)
+                    })
                     (work / "npsh_checkpoint.json").write_text(json.dumps({"points": points}, ensure_ascii=False, indent=2), encoding="utf-8")
                     self.jobs.store.update_job(job_id, progress=index / len(values), progress_message=f"NPSH point {index}/{len(values)} mechanically valid", next_poll_ms=1000)
         except Exception as exc:
@@ -287,15 +196,22 @@ class NpshService:
             except Exception:
                 pass
             raise
-        reference = points[0]["metrics"].get("H_m") if points else None
-        screening = npsh_screening(points, reference)
         self._attach(job_id, work / "npsh_checkpoint.json", "npsh.completed.json")
-        return {
+        result: dict[str, Any] = {
             "source_spro": str(source), "source_sgrd_sha256": payload["source_sgrd_sha256"],
             "flow_rate_m3s": target_flow, "rho": rho, "g": g, "p_vap": p_vap,
             "requested_iterations": iterations, "recent_window": recent_window,
-            "max_continuations": max_continuations, "continuation_increment": continuation_increment,
-            "points": points, "reference_npsha_m": points[0]["npsha_m"] if points else None,
-            "reference_head_m": reference, "npsh_screening": screening,
-            "formula": "NPSHa = (pt_in_absolute - p_vap) / (rho * g)",
+            "save_result_interval_requested": save_interval,
+            "points": points, "formula": "pt_in_absolute = p_vap + NPSHa * rho * g",
         }
+        if reference_npsha is not None:
+            reference_point = next(point for point in points if point["npsha_m"] == reference_npsha)
+            reference_head = reference_point["metrics"]["H_m"]
+            if reference_head is None or reference_head <= 0:
+                raise SimericsRunError("reference point has no positive measured head")
+            result["reference_npsha_m"] = reference_npsha
+            result["reference_head_m"] = reference_head
+            for point in points:
+                head = point["metrics"].get("H_m")
+                point["head_drop_fraction"] = calculate_head_drop_fraction(reference_head, head) if head is not None else None
+        return result

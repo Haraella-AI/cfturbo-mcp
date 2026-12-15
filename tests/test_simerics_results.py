@@ -3,6 +3,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import pytest
+
 from cfturbo_mcp.adapters.simerics.case import inspect_spro
 from cfturbo_mcp.adapters.simerics.controls import apply_expression_updates, normalize_operating_point
 from cfturbo_mcp.adapters.simerics.results import analyze_history, analyze_history_chain, assess_run, parse_integrals, parse_out
@@ -36,9 +38,13 @@ Omega2 = 3580
     assert info["mesh_ready"] and info["mesh_state"] == "mesh_ready_gui_saved"
     assert info["iteration"] == 500 and info["save_result_interval"] == 500
     controls = configure_iterations(spro, 10)
-    assert controls == {"requested_iterations": 10, "save_result_interval": 10}
+    assert controls == {"requested_iterations": 10, "save_result_interval": 500}
     info = inspect_spro(spro)
-    assert info["iteration"] == 10 and info["save_result_interval"] == 10
+    assert info["iteration"] == 10 and info["save_result_interval"] == 500
+    controls = configure_iterations(spro, 12, save_result_interval=7)
+    assert controls == {"requested_iterations": 12, "save_result_interval": 7}
+    info = inspect_spro(spro)
+    assert info["iteration"] == 12 and info["save_result_interval"] == 7
     assert info["mesh_ready"] is True
 
 
@@ -70,8 +76,8 @@ def test_continuation_final_672_matches_golden_baseline():
     assert result["metrics_last"]["torque_Nm"] == 708.133
     assert result["metrics_last"]["power_W"] == 265477.0
     assert result["metrics_last"]["q_m3s"] == 0.145
-    assert result["convergence_status"] == "stopped_before_limit_requires_stability_review"
-    assert result["engineering_performance_claim"] == "not_authorized"
+    for forbidden in ("convergence_status", "engineering_performance_claim", "quality_flags", "stability_ok", "mass_balance_ok"):
+        assert forbidden not in result
 
 
 def test_nonempty_stderr_mgi_is_rejected_even_with_result_files(tmp_path):
@@ -108,13 +114,14 @@ def test_baseline_tail_stability_is_review_candidate_not_auto_certified():
     assert report["mechanical_ok"] is True and report["recent_window"] == 20
     assert report["iterations"] == 672 and report["last_iteration"] == 672
     assert report["stopped_before_limit"] is True
-    assert report["stability_ok"] is True and report["mass_balance_ok"] is True
+    assert report["mass_imbalances"]["mass_imbalance_2"] == pytest.approx(0.00236601)
     h = report["stability"]["H_m"]
     assert abs(h["mean"] - 162.75795) < 1e-9
     assert abs(h["std"] - 0.013382923132817012) < 1e-12
     assert abs(h["relative_std_percent"] - 0.0082226) < 0.0001
-    assert report["convergence_status"] == "stable_early_stop_candidate"
-    assert report["engineering_performance_claim"] == "requires_engineering_review"
+    assert "threshold_percent" not in h
+    for forbidden in ("stability_ok", "mass_balance_ok", "convergence_status", "engineering_performance_claim", "quality_flags"):
+        assert forbidden not in report
 
 
 def test_ten_iteration_real_product_run_is_still_unauthorized_smoke():
@@ -122,9 +129,10 @@ def test_ten_iteration_real_product_run_is_still_unauthorized_smoke():
     report = analyze_history(path / "run-input.out", path / "run-input_integrals.txt",
                              path / "run-sim.stderr.log", 10, recent_window=10)
     assert report["mechanical_ok"] is True
-    assert report["convergence_status"] == "smoke_only_not_converged"
-    assert report["engineering_performance_claim"] == "not_authorized"
-    assert "too_few_iterations_for_performance" in report["quality_flags"]
+    assert report["iterations"] == 10 and report["mechanical_ok"] is True
+    assert report["stability"]["H_m"]["relative_std_percent"] is not None
+    for forbidden in ("convergence_status", "engineering_performance_claim", "quality_flags", "stability_ok", "mass_balance_ok"):
+        assert forbidden not in report
 
 
 def _stage(result_dir: Path, prefix: str, *, job_id: str, operation: str, requested: int) -> dict:
@@ -151,10 +159,10 @@ def test_real_root_plus_continuation_are_merged_by_iteration_number():
     assert report["first_iteration"] == 1 and report["last_iteration"] == 20
     assert [(s["first_iteration"], s["last_iteration"]) for s in report["stages"]] == [(1, 10), (11, 20)]
     assert report["requested_iterations"] == 20 and report["stopped_before_limit"] is False
-    assert report["stability_ok"] is False and report["mass_balance_ok"] is False
-    assert report["convergence_status"] == "smoke_only_not_converged"
-    assert report["engineering_performance_claim"] == "not_authorized"
-    assert "too_few_iterations_for_performance" in report["quality_flags"]
+    assert report["mass_imbalances"]["mass_imbalance_2"] == pytest.approx(0.0733251)
+    assert report["stability"]["H_m"]["relative_std_percent"] is not None
+    for forbidden in ("stability_ok", "mass_balance_ok", "convergence_status", "engineering_performance_claim", "quality_flags"):
+        assert forbidden not in report
 
 
 def test_golden_baseline_root_plus_continuation_merges_to_same_672_step_assessment():
@@ -173,13 +181,13 @@ def test_golden_baseline_root_plus_continuation_merges_to_same_672_step_assessme
     assert report["mechanical_ok"] is True and report["issues"] == []
     assert report["stage_rows_merged"] == 672
     assert report["first_iteration"] == 1 and report["last_iteration"] == 672
-    assert report["stability_ok"] is True and report["mass_balance_ok"] is True
+    assert report["mass_imbalances"]["mass_imbalance_2"] == pytest.approx(0.00236601)
     assert abs(report["stability"]["H_m"]["mean"] - 162.75795) < 1e-9
     assert abs(report["stability"]["H_m"]["std"] - 0.013382923132817012) < 1e-12
     assert report["last_metrics"]["H_m"] == 162.775
     assert report["last_metrics"]["eff_tt"] == 0.870594
-    assert report["convergence_status"] == "stable_early_stop_candidate"
-    assert report["engineering_performance_claim"] == "requires_engineering_review"
+    for forbidden in ("stability_ok", "mass_balance_ok", "convergence_status", "engineering_performance_claim", "quality_flags"):
+        assert forbidden not in report
 
 
 def test_merged_history_rejects_gap_between_parent_and_continuation(tmp_path):
@@ -202,4 +210,5 @@ def test_merged_history_rejects_gap_between_parent_and_continuation(tmp_path):
     ], recent_window=5)
     assert report["mechanical_ok"] is False
     assert any("expected first iteration 11, got 12" in issue for issue in report["issues"])
-    assert report["convergence_status"] == "mechanically_invalid"
+    assert report["mechanical_ok"] is False
+    assert "convergence_status" not in report

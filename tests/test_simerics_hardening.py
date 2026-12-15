@@ -130,7 +130,7 @@ def test_duplicate_expression_is_rejected_and_failed_derived_dir_is_cleaned(tmp_
     assert not list(derived_root.glob("*"))
 
 
-def test_mass_balance_requires_all_three_interfaces_and_efficiency_gate(tmp_path):
+def test_mass_imbalance_and_eff_are_reported_as_raw_values_not_threshold_verdicts(tmp_path):
     base = EVIDENCE / "baseline"
     lines = (base / "baseline_integrals.txt").read_text(encoding="utf-8").splitlines()
     header = lines[0].split("\t")
@@ -141,9 +141,9 @@ def test_mass_balance_requires_all_three_interfaces_and_efficiency_gate(tmp_path
     integrals.write_text("\n".join(lines) + "\n", encoding="utf-8")
     report = analyze_history(base / "baseline.out", integrals, base / "stderr.log", 500)
     assert report["mechanical_ok"] is True
-    assert report["mass_balance_ok"] is False
-    assert report["convergence_status"] == "stable_core_mass_balance_unresolved"
-    assert report["engineering_performance_claim"] == "not_authorized"
+    assert report["mass_imbalances"]["mass_imbalance_1"] == 0.5
+    for forbidden in ("mass_balance_ok", "stability_ok", "convergence_status", "engineering_performance_claim", "quality_flags"):
+        assert forbidden not in report
 
     lines = (base / "baseline_integrals.txt").read_text(encoding="utf-8").splitlines()
     header = lines[0].split("\t")
@@ -154,11 +154,12 @@ def test_mass_balance_requires_all_three_interfaces_and_efficiency_gate(tmp_path
         lines[number] = "\t".join(row)
     integrals.write_text("\n".join(lines) + "\n", encoding="utf-8")
     invalid_eff = analyze_history(base / "baseline.out", integrals, base / "stderr.log", 500)
-    assert invalid_eff["convergence_status"] == "quality_metrics_invalid"
-    assert invalid_eff["engineering_performance_claim"] == "not_authorized"
+    assert invalid_eff["mechanical_ok"] is True
+    assert invalid_eff["stability"]["eff_tt"]["max"] is not None
+    assert "convergence_status" not in invalid_eff and "quality_flags" not in invalid_eff
 
 
-def test_early_stop_below_fifty_is_smoke_in_both_classifiers():
+def test_short_stage_reports_ten_iterations_without_smoke_label():
     base = EVIDENCE / "milestone4-simerics"
     assessment = assess_run(
         base / "run-input.out", base / "run-input_integrals.txt",
@@ -168,8 +169,10 @@ def test_early_stop_below_fifty_is_smoke_in_both_classifiers():
         base / "run-input.out", base / "run-input_integrals.txt",
         base / "run-sim.stderr.log", requested_iterations=500,
     )
-    assert assessment["convergence_status"] == "smoke_only_not_converged"
-    assert analysis["convergence_status"] == "smoke_only_not_converged"
+    assert assessment["mechanical_ok"] is True
+    assert assessment["iteration_count"] == 10 and assessment["last_iteration"] == 10
+    assert analysis["mechanical_ok"] is True and analysis["iterations"] == 10
+    assert "convergence_status" not in assessment and "convergence_status" not in analysis
 
 
 class _FakeRunner:
@@ -181,7 +184,7 @@ class _FakeRunner:
         self.exe = exe
 
     def run(self, spro_path, *, iterations, timeout_s, stdout_path, stderr_path,
-            on_tick=None, should_cancel=None, on_start=None):
+            on_tick=None, should_cancel=None, on_start=None, save_result_interval=None, restart_from=None):
         type(self).calls.append((
             next(x.strip() for x in spro_path.read_text(encoding="utf-8").splitlines() if x.strip().startswith("vflow_out =")),
             next(x.strip() for x in spro_path.read_text(encoding="utf-8").splitlines() if x.strip().startswith("pt_in =")),
@@ -275,8 +278,8 @@ def test_curve_failure_keeps_partial_points_checkpoint_and_logs(tmp_path, monkey
     assert failed.state == JobState.FAILED
     assert failed.result is not None
     partial = failed.result
-    assert partial["curve_status"] == "incomplete_due_to_failure"
-    assert partial["engineering_performance_claim"] == "not_authorized"
+    assert "curve_status" not in partial and "engineering_performance_claim" not in partial
+    assert partial["error"]
     assert len(partial["points"]) == 1
     assert partial["failed_flow_m3s"] == 0.16
     roles = {item.role for item in runtime.job_store.artifacts(job.id)}

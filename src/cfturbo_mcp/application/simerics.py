@@ -25,6 +25,7 @@ from cfturbo_mcp.adapters.windows.resource_lock import ExclusiveFileLock
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.domain.errors import JobCancelled, SimericsMeshError, SimericsRunError
 from cfturbo_mcp.domain.jobs import JobRecord
+from cfturbo_mcp.domain.presentation import strip_legacy_model_verdicts
 from cfturbo_mcp.jobs.launcher import JobLauncher
 from cfturbo_mcp.jobs.service import JobService
 
@@ -90,7 +91,10 @@ class SimericsService:
             raise SimericsMeshError("export is missing STL files: " + ", ".join(info["missing_stls"][:5]))
         return self.launcher.submit("sim_mesh", "simerics", {"source_spro": str(path), "timeout_s": int(timeout_s)})
 
-    def submit_run(self, source_spro: str, *, iterations: int = 500, timeout_s: int = 1200) -> JobRecord:
+    def submit_run(
+        self, source_spro: str, *, iterations: int = 500, timeout_s: int = 1200,
+        save_result_interval: int | None = None,
+    ) -> JobRecord:
         path = _absolute_spro(source_spro)
         info = inspect_spro(path)
         if not info["mesh_ready"]:
@@ -99,11 +103,17 @@ class SimericsService:
             )
         if not 1 <= iterations <= 100000:
             raise SimericsRunError("iterations must be between 1 and 100000")
+        if save_result_interval is not None and not 1 <= save_result_interval <= 100000:
+            raise SimericsRunError("save_result_interval must be between 1 and 100000")
         return self.launcher.submit("sim_run", "simerics", {
             "source_spro": str(path), "iterations": int(iterations), "timeout_s": int(timeout_s),
+            "save_result_interval": save_result_interval,
         })
 
-    def submit_continue(self, parent_job_id: str, *, total_iterations: int, timeout_s: int = 1200) -> JobRecord:
+    def submit_continue(
+        self, parent_job_id: str, *, total_iterations: int, timeout_s: int = 1200,
+        save_result_interval: int | None = None,
+    ) -> JobRecord:
         self.jobs.store.recover_stale_jobs(job_id=parent_job_id)
         parent = self.jobs.store.require_job(parent_job_id)
         if parent.operation not in {"sim_run", "sim_continue"}:
@@ -120,9 +130,12 @@ class SimericsService:
             )
         if total_iterations > 100000:
             raise SimericsRunError("total_iterations must not exceed 100000")
+        if save_result_interval is not None and not 1 <= save_result_interval <= 100000:
+            raise SimericsRunError("save_result_interval must be between 1 and 100000")
         return self.launcher.submit("sim_continue", "simerics", {
             "parent_job_id": parent_job_id, "from_iteration": completed,
             "total_iterations": int(total_iterations), "timeout_s": int(timeout_s),
+            "save_result_interval": save_result_interval,
         }, parent_job_id=parent_job_id)
 
     def set_operating_point(
@@ -159,8 +172,7 @@ class SimericsService:
                     "case_id": case_id, "source_spro": str(path), "case_dir": str(target_dir),
                     "case_spro": str(target_spro), "mesh_state": after["mesh_state"],
                     "mesh_ready": True, "mesh_sgrd": str(sgrd), "sgrd_sha256": sha256_file(sgrd),
-                    "case_spro_sha256": after["sha256"], "next_step": "sim_run",
-                    "note": "Immutable mesh-ready snapshot copied from a GUI-saved case; source is unchanged.",
+                    "case_spro_sha256": after["sha256"],
                 }
             if info["mesh_state"] == "needs_gui_first_mesh":
                 if info["missing_stls"] or info["invalid_references"]:
@@ -181,8 +193,7 @@ class SimericsService:
                     "case_id": case_id, "source_spro": str(path), "case_dir": str(target_dir),
                     "case_spro": str(target_spro), "mesh_state": after["mesh_state"],
                     "mesh_ready": False, "stl_count": len(stls),
-                    "geometry_sha256": geometry_digest(stls), "next_step": "sim_mesh",
-                    "note": "Immutable fresh-export snapshot including all referenced STLs; next run sim_mesh.",
+                    "geometry_sha256": geometry_digest(stls),
                 }
             raise SimericsRunError(f"cannot prepare a case in state {info['mesh_state']}")
         except Exception:
@@ -228,7 +239,6 @@ class SimericsService:
                 "case_sgrd": str(sgrd), "requested_solver_changes": updates,
                 "solver_settings_after": settings_after, "mesh_reused": True,
                 "mesh_sgrd_sha256": sha256_file(sgrd), "case_spro_sha256": after["sha256"],
-                "note": "Derived solver-configuration case on the same GUI mesh; source is unchanged. The values are written/verified in SPRO, not yet proof of improved convergence.",
             }
         except Exception:
             shutil.rmtree(target_dir, ignore_errors=True)
@@ -326,27 +336,30 @@ class SimericsService:
             "note": "Derived from GUI-saved SPRO+SGrd; no remesh needed for an operating-point-only change. Source is unchanged.",
         }
 
-    def analyze_run(self, job_id: str, *, recent_window: int = 20, include_parents: bool = True) -> dict[str, Any]:
+    def analyze_run(
+        self, job_id: str, *, recent_window: int = 20, history_job_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
         self.jobs.store.recover_stale_jobs(job_id=job_id)
         job = self.jobs.store.require_job(job_id)
         if job.operation not in {"sim_run", "sim_continue"}:
             raise SimericsRunError(f"sim_analyze requires a sim_run/sim_continue job, got {job.operation}")
         if job.state.value != "succeeded" or not isinstance(job.result, dict):
             raise SimericsRunError(f"sim_run job {job_id} is not succeeded; state={job.state.value}")
-        chain: list[JobRecord] = [job]
-        if include_parents:
-            current = job
-            while current.parent_job_id:
-                parent = self.jobs.store.require_job(current.parent_job_id)
-                if parent.operation not in {"sim_run", "sim_continue"}:
-                    raise SimericsRunError(f"analysis chain parent {parent.id} has non-simulation operation {parent.operation}")
-                if parent.state.value != "succeeded" or not isinstance(parent.result, dict):
-                    raise SimericsRunError(f"analysis chain parent {parent.id} is not a succeeded simulation")
-                chain.append(parent)
-                current = parent
-                if len(chain) > 1000:
-                    raise SimericsRunError("analysis chain is unexpectedly deep")
-            chain.reverse()
+        chain: list[JobRecord] = []
+        if history_job_ids is None:
+            chain = [job]
+        else:
+            if not history_job_ids:
+                raise SimericsRunError("history_job_ids must be non-empty when supplied")
+            if history_job_ids[-1] != job_id:
+                raise SimericsRunError("history_job_ids is ordered root-to-latest and must end with job_id")
+            for history_id in history_job_ids:
+                stage = self.jobs.store.require_job(history_id)
+                if stage.operation not in {"sim_run", "sim_continue"}:
+                    raise SimericsRunError(f"history stage {history_id} is not a sim_run/sim_continue job")
+                if stage.state.value != "succeeded" or not isinstance(stage.result, dict):
+                    raise SimericsRunError(f"history stage {history_id} is not a succeeded simulation")
+                chain.append(stage)
         stage_results: list[dict[str, Any]] = []
         for stage in chain:
             assert isinstance(stage.result, dict)
@@ -355,8 +368,8 @@ class SimericsService:
             })
         report = analyze_history_chain(stage_results, recent_window=recent_window)
         report["job_id"] = job_id
-        report["include_parents"] = include_parents
         report["history_job_ids"] = [stage.id for stage in chain]
+        report["history_selection"] = "explicit" if history_job_ids is not None else "single_job_only"
         return report
 
     def get_results(self, job_id: str) -> dict[str, Any]:
@@ -369,7 +382,7 @@ class SimericsService:
             "available": job.state.value == "succeeded" and job.result is not None,
         }
         if job.result is not None:
-            data.update(job.result)
+            data.update(strip_legacy_model_verdicts(job.result))
         if job.error_code:
             data.update({"error_code": job.error_code, "error_message": job.error_message})
         return data
@@ -436,10 +449,7 @@ class SimericsService:
                 "geometry_sha256": geo_digest, "stl_count": len(stls),
                 "stl_bytes": sum(item.stat().st_size for item in stls),
                 "mesh_state": saved["mesh_state"], "gui": result,
-                "gui_diagnostics": {
-                    "lines": gui_diagnostics, "line_count": len(gui_diagnostics),
-                    "note": "The GUI autorun may log transient MGI diagnostics while creating the SGrd. Acceptance requires the subsequent CLI run on the saved SGrd to have empty stderr.",
-                },
+                "gui_diagnostics": {"lines": gui_diagnostics, "line_count": len(gui_diagnostics)},
             }
 
     def execute_run(self, job_id: str) -> dict[str, Any]:
@@ -449,6 +459,7 @@ class SimericsService:
         source = Path(job.payload["source_spro"])
         iterations = int(job.payload.get("iterations", 500))
         timeout_s = float(job.payload.get("timeout_s", 1200))
+        save_interval = job.payload.get("save_result_interval")
         info = inspect_spro(source)
         if not info["mesh_ready"]:
             raise SimericsRunError(f"not mesh-ready: {info['mesh_state']}")
@@ -489,6 +500,7 @@ class SimericsService:
             try:
                 run_info = runner.run(
                     dest, iterations=iterations, timeout_s=timeout_s,
+                    save_result_interval=int(save_interval) if save_interval is not None else None,
                     stdout_path=stdout_path, stderr_path=stderr_path, on_tick=on_tick,
                     should_cancel=lambda: self.jobs.cancellation_requested(job_id),
                     on_start=lambda pid: self.jobs.store.update_job(job_id, solver_pid=pid),
@@ -536,6 +548,7 @@ class SimericsService:
         from_iteration = int(previous.get("last_iteration") or 0)
         total_iterations = int(job.payload["total_iterations"])
         timeout_s = float(job.payload.get("timeout_s", 1200))
+        save_interval = job.payload.get("save_result_interval")
         source = Path(previous["run_spro"])
         prior_outputs = previous.get("outputs", {})
         sres_source = Path(prior_outputs.get("sres", ""))
@@ -593,6 +606,7 @@ class SimericsService:
             try:
                 run_info = runner.run(
                     dest, iterations=additional_iterations, timeout_s=timeout_s,
+                    save_result_interval=int(save_interval) if save_interval is not None else None,
                     stdout_path=stdout_path, stderr_path=stderr_path, on_tick=on_tick,
                     should_cancel=lambda: self.jobs.cancellation_requested(job_id),
                     on_start=lambda pid: self.jobs.store.update_job(job_id, solver_pid=pid),

@@ -12,16 +12,30 @@ from cfturbo_mcp.adapters.simerics.case import inspect_spro
 from cfturbo_mcp.domain.errors import JobCancelled, SimericsRunError
 
 
-def configure_iterations(spro_path: Path, iterations: int) -> dict[str, int]:
+def configure_iterations(spro_path: Path, iterations: int, save_result_interval: int | None = None) -> dict[str, int]:
+    """Change only explicitly requested controls; never infer save frequency from iterations."""
     if not 1 <= iterations <= 100000:
         raise SimericsRunError("iterations must be between 1 and 100000")
     text = spro_path.read_text(encoding="utf-8")
-    pattern = re.compile(r'(<module\b[^>]*\btype\s*=\s*"share"[^>]*?\biteration\s*=\s*")\d+("[^>]*?\bsave_result_interval\s*=\s*")\d+("[^>]*>)', re.S)
-    updated, count = pattern.subn(rf"\g<1>{iterations}\g<2>{iterations}\g<3>", text, count=1)
+    tag = re.search(r'<module\b[^>]*\btype\s*=\s*"share"[^>]*>', text, re.S)
+    if tag is None:
+        raise SimericsRunError("could not locate the share module in the GUI-saved SPRO")
+    original_tag = tag.group(0)
+    changed_tag, count = re.subn(r'(\biteration\s*=\s*")\d+(")', rf"\g<1>{iterations}\g<2>", original_tag, count=1)
     if count != 1:
-        raise SimericsRunError("could not locate the share-module iteration/save_result_interval controls in the GUI-saved SPRO")
+        raise SimericsRunError("could not locate the iteration control in the share module")
+    if save_result_interval is not None:
+        if not 1 <= save_result_interval <= 100000:
+            raise SimericsRunError("save_result_interval must be between 1 and 100000")
+        changed_tag, count = re.subn(
+            r'(\bsave_result_interval\s*=\s*")\d+(")', rf"\g<1>{save_result_interval}\g<2>", changed_tag, count=1
+        )
+        if count != 1:
+            raise SimericsRunError("could not locate save_result_interval in the share module")
+    updated = text[:tag.start()] + changed_tag + text[tag.end():]
     spro_path.write_text(updated, encoding="utf-8", newline="\n")
-    return {"requested_iterations": iterations, "save_result_interval": iterations}
+    actual = int(re.search(r'\bsave_result_interval\s*=\s*"(\d+)"', changed_tag).group(1))
+    return {"requested_iterations": iterations, "save_result_interval": actual}
 
 
 class SimericsRunner:
@@ -31,6 +45,7 @@ class SimericsRunner:
     def run(
         self, spro_path: Path, *, iterations: int, timeout_s: float,
         stdout_path: Path, stderr_path: Path,
+        save_result_interval: int | None = None,
         on_tick: Callable[[float], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
         on_start: Callable[[int], None] | None = None,
@@ -43,7 +58,7 @@ class SimericsRunner:
                 f"case is not a GUI-saved mesh-ready SPRO (state={case['mesh_state']}); run sim_mesh first"
             )
         workdir = spro_path.parent
-        controls = configure_iterations(spro_path, iterations)
+        controls = configure_iterations(spro_path, iterations, save_result_interval)
         started = time.monotonic()
         with stdout_path.open("wb") as out_handle, stderr_path.open("wb") as err_handle:
             # Normal solve targets the SPRO.  A continuation targets the saved
