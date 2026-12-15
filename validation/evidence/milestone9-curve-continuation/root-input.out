@@ -1,0 +1,68 @@
+INFO(Sim01): Date: Tue Dec 15 13:30:11 2026
+INFO(Sim01): Host: DESKTOP-HUYUNPENG [12]
+INFO(Sim01): Running: Simerics MP+ 6.1.2
+INFO(Sim01): ----
+WARNING(Sim01): Not enought cores available, thread pinning is disabled.
+INFO(Sim01): Steady simulation start
+INFO(Sim01:0): Total cells number: 746555, total faces number: 2617691
+INFO(Sim01): === Iteration #1
+INFO(Sim01:Flow:V:CGS):  Residual: 4097.16   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2800.01   Sweeps = 9
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 3004.37   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 39478.3   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.000815588   Sweeps = 2
+INFO(Sim01): === Iteration #2
+INFO(Sim01:Flow:V:CGS):  Residual: 127847   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 2300.4   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 3685.14   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 45763.2   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.000853221   Sweeps = 1
+INFO(Sim01): === Iteration #3
+INFO(Sim01:Flow:V:CGS):  Residual: 58698.8   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 1591.05   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 5384.7   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 51438.9   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.00178114   Sweeps = 1
+INFO(Sim01): === Iteration #4
+INFO(Sim01:Flow:V:CGS):  Residual: 40419.5   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 1439.16   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 8033.03   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 94049.6   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.00301839   Sweeps = 1
+INFO(Sim01): === Iteration #5
+INFO(Sim01:Flow:V:CGS):  Residual: 33727.2   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 1268   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 11426.4   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 249258   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.00481909   Sweeps = 2
+INFO(Sim01): === Iteration #6
+INFO(Sim01:Flow:V:CGS):  Residual: 29083.7   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 1117.15   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14910.9   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 667206   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.00468985   Sweeps = 2
+INFO(Sim01): === Iteration #7
+INFO(Sim01:Flow:V:CGS):  Residual: 25856.6   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 1020.21   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 17157.5   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 1.5135e+06   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.00504914   Sweeps = 2
+INFO(Sim01): === Iteration #8
+INFO(Sim01:Flow:V:CGS):  Residual: 24604.7   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 923.514   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 16840.1   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 2.71572e+06   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.00492731   Sweeps = 2
+INFO(Sim01): === Iteration #9
+INFO(Sim01:Flow:V:CGS):  Residual: 21663.8   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 843.848   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 14382.5   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 3.81542e+06   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.00365178   Sweeps = 2
+INFO(Sim01): === Iteration #10
+INFO(Sim01:Flow:V:CGS):  Residual: 20130.7   Sweeps = 1
+INFO(Sim01:Flow:P:AMG):  Residual: 775.242   Sweeps = 2
+INFO(Sim01:Turbulence:tke:CGS):  Residual: 11377.2   Sweeps = 1
+INFO(Sim01:Turbulence:ted:CGS):  Residual: 4.36134e+06   Sweeps = 1
+INFO(Sim01:Cavitation:Fvap:CGS):  Residual: 0.00266474   Sweeps = 2
+INFO(Sim01): Steady simulation total time 15.520sec x10.7 (CPU: 165.297sec)

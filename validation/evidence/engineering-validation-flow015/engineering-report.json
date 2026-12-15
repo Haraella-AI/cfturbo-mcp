@@ -1,0 +1,557 @@
+{
+  "title": "Engineering validation: CFturbo CPnq31 updated to Q=0.15 m3/s, GUI-meshed SGrd, SimericsMP+ 6.1.2",
+  "source_job_for_curve": "job_a6e7b1fb428b7c77 CFturbo export flow0.15",
+  "mesh_job": "job_ae389e2f1a683bf9",
+  "jobs": [
+    {
+      "id": "job_650d3accbeffbbe2",
+      "operation": "sim_run",
+      "state": "succeeded",
+      "created_at": "2026-12-15T05:32:28.716071+00:00",
+      "finished_at": "2026-12-15T06:00:12.346526+00:00",
+      "result": {
+        "source_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_ae389e2f1a683bf9\\work\\input.spro",
+        "run_dir": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work",
+        "run_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work\\input.spro",
+        "input_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+        "outputs": {
+          "out": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work\\input.out",
+          "integrals": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work\\input_integrals.txt",
+          "sres": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work\\input.sres",
+          "points": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work\\input_points.txt",
+          "stdout": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work\\sim.stdout.log",
+          "stderr": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work\\sim.stderr.log"
+        },
+        "runner": {
+          "solver_pid": 15812,
+          "returncode_diagnostic_only": 0,
+          "duration_ms": 1662422,
+          "timed_out": false,
+          "stdout_log": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work\\sim.stdout.log",
+          "stderr_log": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work\\sim.stderr.log",
+          "requested_iterations": 500,
+          "save_result_interval": 500
+        },
+        "mechanical_ok": true,
+        "issues": [],
+        "warnings": [
+          "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+        ],
+        "completed_marker": true,
+        "requested_iterations": 500,
+        "iteration_count": 500,
+        "first_iteration": 1,
+        "last_iteration": 500,
+        "stopped_before_limit": false,
+        "solver": "Simerics MP+ 6.1.2",
+        "cells": 746555,
+        "faces": 2615760,
+        "integrals_columns": 89,
+        "integrals_rows": 500,
+        "metrics_last": {
+          "H_m": 159.555,
+          "eff_tt": 0.85915,
+          "torque_Nm": 727.624,
+          "power_W": 272784.0,
+          "q_m3s": 0.15,
+          "m_outlet_kg_s": 149.715,
+          "mass_imbalance_1": 0.000557806,
+          "mass_imbalance_2": 0.0168482,
+          "mass_imbalance_3": 4.959e-05,
+          "DPtt_Pa": 1562410.0
+        },
+        "residuals_first": {
+          "res_flow_v": 4097.16,
+          "res_flow_p": 2802.32,
+          "res_tke": 3010.85,
+          "res_ted": 40736.4,
+          "res_fvap": 0.000798162
+        },
+        "residuals_last": {
+          "res_flow_v": 406.069,
+          "res_flow_p": 20.5022,
+          "res_tke": 75.8363,
+          "res_ted": 47086.0,
+          "res_fvap": 8.30381e-06
+        },
+        "wall_seconds_reported": 1642.115,
+        "cpu_seconds_reported": 6484.844,
+        "solver_errors": [],
+        "stderr_bytes": 0,
+        "convergence_status": "iteration_limit_reached_not_convergence_certified",
+        "quality_flags": [
+          "mass_imbalance_above_one_percent"
+        ],
+        "engineering_performance_claim": "not_authorized",
+        "mass_balance_ok": false,
+        "mass_imbalances": {
+          "mass_imbalance_1": 0.000557806,
+          "mass_imbalance_2": 0.0168482,
+          "mass_imbalance_3": 4.959e-05
+        }
+      }
+    },
+    {
+      "id": "job_f8bfee0ac2b441ee",
+      "operation": "sim_continue",
+      "state": "succeeded",
+      "created_at": "2026-12-15T06:00:31.459511+00:00",
+      "finished_at": "2026-12-15T06:20:13.803550+00:00",
+      "result": {
+        "source_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_650d3accbeffbbe2\\work\\input.spro",
+        "run_dir": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_f8bfee0ac2b441ee\\work",
+        "run_spro": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_f8bfee0ac2b441ee\\work\\input.spro",
+        "parent_job_id": "job_650d3accbeffbbe2",
+        "restart_from_iteration": 500,
+        "restart_sres_sha256": "85e2abae62f7cc0bf5000b8534b4906555a913cfe72865f79db818c5da5c8560",
+        "input_sgrd_sha256": "6e81de0a461c8f9eef8ce370776cdfd8480204d850dd338d2d66fa209bce1b2f",
+        "outputs": {
+          "out": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_f8bfee0ac2b441ee\\work\\input.out",
+          "integrals": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_f8bfee0ac2b441ee\\work\\input_integrals.txt",
+          "sres": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_f8bfee0ac2b441ee\\work\\input.sres",
+          "points": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_f8bfee0ac2b441ee\\work\\input_points.txt",
+          "stdout": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_f8bfee0ac2b441ee\\work\\sim.stdout.log",
+          "stderr": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_f8bfee0ac2b441ee\\work\\sim.stderr.log"
+        },
+        "runner": {
+          "solver_pid": 3260,
+          "returncode_diagnostic_only": 0,
+          "duration_ms": 1180921,
+          "timed_out": false,
+          "stdout_log": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_f8bfee0ac2b441ee\\work\\sim.stdout.log",
+          "stderr_log": "D:\\Documents\\Workspace\\cfturbo-mcp\\.runtime-dsh\\jobs\\job_f8bfee0ac2b441ee\\work\\sim.stderr.log",
+          "requested_iterations": 500,
+          "save_result_interval": 500,
+          "stage_added_iteration_limit": 500,
+          "total_iterations_requested": 1000
+        },
+        "mechanical_ok": true,
+        "issues": [],
+        "warnings": [
+          "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+        ],
+        "completed_marker": true,
+        "requested_iterations": 1000,
+        "iteration_count": 303,
+        "first_iteration": 501,
+        "last_iteration": 803,
+        "stopped_before_limit": true,
+        "solver": "Simerics MP+ 6.1.2",
+        "cells": 746555,
+        "faces": 2616399,
+        "integrals_columns": 89,
+        "integrals_rows": 303,
+        "metrics_last": {
+          "H_m": 158.702,
+          "eff_tt": 0.865792,
+          "torque_Nm": 718.183,
+          "power_W": 269245.0,
+          "q_m3s": 0.15,
+          "m_outlet_kg_s": 149.714,
+          "mass_imbalance_1": 3.82452e-07,
+          "mass_imbalance_2": 0.00418974,
+          "mass_imbalance_3": 7.11098e-06,
+          "DPtt_Pa": 1554070.0
+        },
+        "residuals_first": {
+          "res_flow_v": 402.15,
+          "res_flow_p": 20.6047,
+          "res_tke": 74.2202,
+          "res_ted": 41459.9,
+          "res_fvap": 8.15362e-06
+        },
+        "residuals_last": {
+          "res_flow_v": 36.0149,
+          "res_flow_p": 2.38497,
+          "res_tke": 7.04983,
+          "res_ted": 4355.69,
+          "res_fvap": 6.58361e-07
+        },
+        "wall_seconds_reported": 1158.681,
+        "cpu_seconds_reported": 3745.547,
+        "solver_errors": [],
+        "stderr_bytes": 0,
+        "convergence_status": "stopped_before_limit_requires_stability_review",
+        "quality_flags": [],
+        "engineering_performance_claim": "not_authorized",
+        "mass_balance_ok": true,
+        "mass_imbalances": {
+          "mass_imbalance_1": 3.82452e-07,
+          "mass_imbalance_2": 0.00418974,
+          "mass_imbalance_3": 7.11098e-06
+        }
+      }
+    }
+  ],
+  "merged_analysis": {
+    "mechanical_ok": true,
+    "issues": [],
+    "warnings": [
+      "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+    ],
+    "stage_count": 2,
+    "stages": [
+      {
+        "job_id": "job_650d3accbeffbbe2",
+        "operation": "sim_run",
+        "first_iteration": 1,
+        "last_iteration": 500,
+        "iteration_count": 500,
+        "requested_iterations": 500,
+        "mechanical_ok": true,
+        "issues": []
+      },
+      {
+        "job_id": "job_f8bfee0ac2b441ee",
+        "operation": "sim_continue",
+        "first_iteration": 501,
+        "last_iteration": 803,
+        "iteration_count": 303,
+        "requested_iterations": 1000,
+        "mechanical_ok": true,
+        "issues": []
+      }
+    ],
+    "iterations": 803,
+    "first_iteration": 1,
+    "last_iteration": 803,
+    "stage_rows_merged": 803,
+    "requested_iterations": 1000,
+    "stopped_before_limit": true,
+    "recent_window": 20,
+    "stability": {
+      "H_m": {
+        "mean": 158.6781,
+        "std": 0.013992103035943398,
+        "relative_std_percent": 0.008817916924858187,
+        "threshold_percent": 0.05,
+        "min": 158.657,
+        "max": 158.702
+      },
+      "eff_tt": {
+        "mean": 0.86569605,
+        "std": 6.143586728837497e-05,
+        "relative_std_percent": 0.007096701814496551,
+        "threshold_percent": 0.05,
+        "min": 0.865601,
+        "max": 0.865792
+      },
+      "torque_Nm": {
+        "mean": 718.1543,
+        "std": 0.019855000695839998,
+        "relative_std_percent": 0.002764726284565865,
+        "threshold_percent": 0.05,
+        "min": 718.126,
+        "max": 718.186
+      },
+      "power_W": {
+        "mean": 269233.7,
+        "std": 7.448772417406494,
+        "relative_std_percent": 0.0027666567808585976,
+        "threshold_percent": 0.05,
+        "min": 269223.0,
+        "max": 269245.0
+      }
+    },
+    "stability_ok": true,
+    "mass_balance_ok": true,
+    "mass_imbalances": {
+      "mass_imbalance_1": 3.82452e-07,
+      "mass_imbalance_2": 0.00418974,
+      "mass_imbalance_3": 7.11098e-06
+    },
+    "last_mass_imbalance_2": 0.00418974,
+    "residuals_first": {
+      "res_flow_v": 4097.16,
+      "res_flow_p": 2802.32,
+      "res_tke": 3010.85,
+      "res_ted": 40736.4,
+      "res_fvap": 0.000798162
+    },
+    "residuals_last": {
+      "res_flow_v": 36.0149,
+      "res_flow_p": 2.38497,
+      "res_tke": 7.04983,
+      "res_ted": 4355.69,
+      "res_fvap": 6.58361e-07
+    },
+    "last_metrics": {
+      "H_m": 158.702,
+      "eff_tt": 0.865792,
+      "torque_Nm": 718.183,
+      "power_W": 269245.0,
+      "q_m3s": 0.15,
+      "m_outlet_kg_s": 149.714,
+      "mass_imbalance_1": 3.82452e-07,
+      "mass_imbalance_2": 0.00418974,
+      "mass_imbalance_3": 7.11098e-06,
+      "DPtt_Pa": 1554070.0
+    },
+    "quality_flags": [],
+    "convergence_status": "stable_early_stop_candidate",
+    "engineering_performance_claim": "requires_engineering_review",
+    "interpretation": "Merged root+continuation history assesses the final tail across stages. A stable early-stop is still a review candidate, not automatic engineering certification."
+  },
+  "restart_continuity": {
+    "parent_last_iteration": {
+      "userdef.H": "159.555",
+      "userdef.Eff_tt": "0.85915",
+      "userdef.Torque2": "727.624",
+      "userdef.PC2": "272784",
+      "userdef.mImbalance2": "0.0168482"
+    },
+    "continuation_first_iteration": {
+      "userdef.H": "159.531",
+      "userdef.Eff_tt": "0.859226",
+      "userdef.Torque2": "727.45",
+      "userdef.PC2": "272719",
+      "userdef.mImbalance2": "0.0159566"
+    },
+    "note": "Iteration numbering resumes at 501/500. Check actual metric shift; restart MGI face count may differ."
+  },
+  "cross_checks": {
+    "rho_kg_m3": 998.2,
+    "g_m_s2": 9.81,
+    "q_m3s": 0.15,
+    "H_m": 158.702,
+    "hydraulic_power_W": 233109.6390126,
+    "efficiency_from_rho_g_Q_H": 0.8657900388590317,
+    "reported_Eff_tt": 0.865792
+  },
+  "checkpoints": {
+    "1": {
+      "userdef.H": "18.5835",
+      "userdef.Eff_tt": "20.5699",
+      "userdef.Torque2": "3.53966",
+      "userdef.PC2": "1327.01",
+      "userdef.mImbalance2": "1"
+    },
+    "10": {
+      "userdef.H": "57.9459",
+      "userdef.Eff_tt": "0.245648",
+      "userdef.Torque2": "924.22",
+      "userdef.PC2": "346487",
+      "userdef.mImbalance2": "0.222153"
+    },
+    "50": {
+      "userdef.H": "106.525",
+      "userdef.Eff_tt": "0.480794",
+      "userdef.Torque2": "868.074",
+      "userdef.PC2": "325438",
+      "userdef.mImbalance2": "0.185137"
+    },
+    "100": {
+      "userdef.H": "110.954",
+      "userdef.Eff_tt": "0.543223",
+      "userdef.Torque2": "800.26",
+      "userdef.PC2": "300015",
+      "userdef.mImbalance2": "0.185052"
+    },
+    "200": {
+      "userdef.H": "134.793",
+      "userdef.Eff_tt": "0.64696",
+      "userdef.Torque2": "816.315",
+      "userdef.PC2": "306034",
+      "userdef.mImbalance2": "0.185831"
+    },
+    "300": {
+      "userdef.H": "153.292",
+      "userdef.Eff_tt": "0.745804",
+      "userdef.Torque2": "805.307",
+      "userdef.PC2": "301907",
+      "userdef.mImbalance2": "0.185157"
+    },
+    "400": {
+      "userdef.H": "161.064",
+      "userdef.Eff_tt": "0.822263",
+      "userdef.Torque2": "767.458",
+      "userdef.PC2": "287717",
+      "userdef.mImbalance2": "0.157143"
+    },
+    "500": {
+      "userdef.H": "159.555",
+      "userdef.Eff_tt": "0.85915",
+      "userdef.Torque2": "727.624",
+      "userdef.PC2": "272784",
+      "userdef.mImbalance2": "0.0168482"
+    },
+    "501": {
+      "userdef.H": "159.531",
+      "userdef.Eff_tt": "0.859226",
+      "userdef.Torque2": "727.45",
+      "userdef.PC2": "272719",
+      "userdef.mImbalance2": "0.0159566"
+    },
+    "550": {
+      "userdef.H": "158.447",
+      "userdef.Eff_tt": "0.860166",
+      "userdef.Torque2": "721.72",
+      "userdef.PC2": "270571",
+      "userdef.mImbalance2": "0.00175854"
+    },
+    "600": {
+      "userdef.H": "158.374",
+      "userdef.Eff_tt": "0.860749",
+      "userdef.Torque2": "720.895",
+      "userdef.PC2": "270261",
+      "userdef.mImbalance2": "0.00805951"
+    },
+    "650": {
+      "userdef.H": "158.55",
+      "userdef.Eff_tt": "0.862739",
+      "userdef.Torque2": "720.035",
+      "userdef.PC2": "269939",
+      "userdef.mImbalance2": "0.0106932"
+    },
+    "700": {
+      "userdef.H": "158.684",
+      "userdef.Eff_tt": "0.864742",
+      "userdef.Torque2": "718.975",
+      "userdef.PC2": "269541",
+      "userdef.mImbalance2": "0.00651122"
+    },
+    "750": {
+      "userdef.H": "158.64",
+      "userdef.Eff_tt": "0.865254",
+      "userdef.Torque2": "718.35",
+      "userdef.PC2": "269307",
+      "userdef.mImbalance2": "0.0039964"
+    },
+    "780": {
+      "userdef.H": "158.651",
+      "userdef.Eff_tt": "0.865566",
+      "userdef.Torque2": "718.138",
+      "userdef.PC2": "269227",
+      "userdef.mImbalance2": "0.00394674"
+    },
+    "790": {
+      "userdef.H": "158.67",
+      "userdef.Eff_tt": "0.865652",
+      "userdef.Torque2": "718.156",
+      "userdef.PC2": "269235",
+      "userdef.mImbalance2": "0.00407055"
+    },
+    "800": {
+      "userdef.H": "158.697",
+      "userdef.Eff_tt": "0.865766",
+      "userdef.Torque2": "718.181",
+      "userdef.PC2": "269244",
+      "userdef.mImbalance2": "0.00416216"
+    },
+    "803": {
+      "userdef.H": "158.702",
+      "userdef.Eff_tt": "0.865792",
+      "userdef.Torque2": "718.183",
+      "userdef.PC2": "269245",
+      "userdef.mImbalance2": "0.00418974"
+    }
+  },
+  "acceptance": {
+    "mechanical_all_stages": true,
+    "convergence_status": "stable_early_stop_candidate",
+    "stability_ok": true,
+    "mass_balance_ok": true,
+    "engineering_performance_claim": "requires_engineering_review"
+  },
+  "root500_analysis": {
+    "mechanical_ok": true,
+    "issues": [],
+    "warnings": [
+      "WARNING(Sim01): Not enought cores available, thread pinning is disabled."
+    ],
+    "stage_count": 1,
+    "stages": [
+      {
+        "job_id": "job_650d3accbeffbbe2",
+        "operation": "sim_run",
+        "first_iteration": 1,
+        "last_iteration": 500,
+        "iteration_count": 500,
+        "requested_iterations": 500,
+        "mechanical_ok": true,
+        "issues": []
+      }
+    ],
+    "iterations": 500,
+    "first_iteration": 1,
+    "last_iteration": 500,
+    "stage_rows_merged": 500,
+    "requested_iterations": 500,
+    "stopped_before_limit": false,
+    "recent_window": 20,
+    "stability": {
+      "H_m": {
+        "mean": 159.8437,
+        "std": 0.18433810469380701,
+        "relative_std_percent": 0.1153239725393037,
+        "threshold_percent": 0.05,
+        "min": 159.555,
+        "max": 160.167
+      },
+      "eff_tt": {
+        "mean": 0.8581588,
+        "std": 0.0009762458491049943,
+        "relative_std_percent": 0.1137605125187779,
+        "threshold_percent": 0.05,
+        "min": 0.856251,
+        "max": 0.859192
+      },
+      "torque_Nm": {
+        "mean": 729.7851,
+        "std": 1.6456811707586185,
+        "relative_std_percent": 0.22550216094554665,
+        "threshold_percent": 0.05,
+        "min": 727.624,
+        "max": 732.888
+      },
+      "power_W": {
+        "mean": 273594.05,
+        "std": 616.9170783654375,
+        "relative_std_percent": 0.22548629195899456,
+        "threshold_percent": 0.05,
+        "min": 272784.0,
+        "max": 274757.0
+      }
+    },
+    "stability_ok": false,
+    "mass_balance_ok": false,
+    "mass_imbalances": {
+      "mass_imbalance_1": 0.000557806,
+      "mass_imbalance_2": 0.0168482,
+      "mass_imbalance_3": 4.959e-05
+    },
+    "last_mass_imbalance_2": 0.0168482,
+    "residuals_first": {
+      "res_flow_v": 4097.16,
+      "res_flow_p": 2802.32,
+      "res_tke": 3010.85,
+      "res_ted": 40736.4,
+      "res_fvap": 0.000798162
+    },
+    "residuals_last": {
+      "res_flow_v": 406.069,
+      "res_flow_p": 20.5022,
+      "res_tke": 75.8363,
+      "res_ted": 47086.0,
+      "res_fvap": 8.30381e-06
+    },
+    "last_metrics": {
+      "H_m": 159.555,
+      "eff_tt": 0.85915,
+      "torque_Nm": 727.624,
+      "power_W": 272784.0,
+      "q_m3s": 0.15,
+      "m_outlet_kg_s": 149.715,
+      "mass_imbalance_1": 0.000557806,
+      "mass_imbalance_2": 0.0168482,
+      "mass_imbalance_3": 4.959e-05,
+      "DPtt_Pa": 1562410.0
+    },
+    "quality_flags": [
+      "mass_imbalance_above_one_percent"
+    ],
+    "convergence_status": "unstable_tail",
+    "engineering_performance_claim": "not_authorized",
+    "interpretation": "Merged root+continuation history assesses the final tail across stages. A stable early-stop is still a review candidate, not automatic engineering certification."
+  }
+}

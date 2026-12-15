@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from cfturbo_mcp.application.experiments import build_curve_summary, normalize_flows
+from cfturbo_mcp.application.experiments import (
+    build_curve_summary, normalize_flows, should_continue_curve_point,
+)
 from cfturbo_mcp.domain.errors import SimericsRunError
 
 
@@ -41,3 +43,12 @@ def test_curve_all_stable_points_still_requires_review():
     mixed = build_curve_summary([points[0], _point(0.16, iterations=500, status="unstable_tail")])
     assert mixed["curve_status"] == "contains_unstable_or_unresolved_points"
     assert mixed["engineering_performance_claim"] == "not_authorized"
+
+
+def test_auto_continuation_only_for_mechanically_valid_non_candidates():
+    assert should_continue_curve_point({"mechanical_ok": True, "convergence_status": "smoke_only_not_converged"}) is True
+    assert should_continue_curve_point({"mechanical_ok": True, "convergence_status": "unstable_tail"}) is True
+    assert should_continue_curve_point({"mechanical_ok": True, "convergence_status": "stable_core_mass_balance_unresolved"}) is True
+    assert should_continue_curve_point({"mechanical_ok": True, "convergence_status": "stable_early_stop_candidate"}) is False
+    assert should_continue_curve_point({"mechanical_ok": True, "convergence_status": "stable_at_iteration_limit"}) is False
+    assert should_continue_curve_point({"mechanical_ok": False, "convergence_status": "unstable_tail"}) is False
