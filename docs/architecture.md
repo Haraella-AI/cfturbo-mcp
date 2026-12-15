@@ -189,7 +189,7 @@ composition.py 是唯一知道所有具体类的地方。
 | `CftParameter` | semantic_id、group、unit、constraint、writable、raw_path | 对 Agent 暴露的语义参数 |
 | `ExportBundle` | id、design_id、spro、sdsp、STL 清单、版本/哈希 | 不可变 CFturbo 导出包 |
 | `SimCase` | id、bundle_id、spro 工件、网格工件/哈希、物理/工况设置 | 可运行算例 |
-| `RunSpec` | case_id、iterations、threads、restart_from、tags | 一次求解请求 |
+| `RunSpec` | case_id、iterations、restart_from、tags | 一次求解请求 |
 | `RunResult` | job_id、日志/结果工件、最终指标、残差、收敛报告、诊断 | 一次求解产物 |
 | `ConvergenceReport` | stopped_early、iterations、last_window_std、residual_trend、mass_imbalance、verdict | 工程可用性结论 |
 | `JobRecord` | id、operation、resource、state、stage、pid、目录、error、timestamps | 长任务可查询、可恢复 |
@@ -336,13 +336,13 @@ ctx.mcpManager.register('cfturbo', {
 })
 ```
 
-`renderServerArgs` 只生成白名单参数（stateDir、CFturbo/Simerics 路径、线程数、日志级别），不拼 shell 字符串。Python 包正常安装后 `serverRoot` 留空；仓库开发期指向 `src/`。
+`renderServerArgs` 只生成白名单参数（stateDir、CFturbo/Simerics 路径、日志级别），不拼 shell 字符串。Python 包正常安装后 `serverRoot` 留空；仓库开发期指向 `src/`。
 
 ### Client `client.js`
 
 - 通过 `ctx.slots.inject('plugins.row.config', ...)` 注册现有插件配置页原生表单（与 pumpvalve 一致）。
 - 字典放 `locale/zh.json`、`locale/en.json`；`icon.svg`、`docs/DETAIL.md` 提供插件管理器展示。
-- v1 字段：Python 解释器路径、MCP 工作目录/`stateDir`、服务源码目录（开发期可空）、CFturbo 路径、SimericsMP+ 路径、线程数、启动超时、工具调用超时、日志级别。路径均可由预检给出诊断，不把本机用户名写死进包。
+- v1 字段：Python 解释器路径、MCP 工作目录/`stateDir`、服务源码目录（开发期可空）、CFturbo 路径、SimericsMP+ 路径、启动超时、工具调用超时、日志级别。路径均可由预检给出诊断，不把本机用户名写死进包。
 - 不需要访问令牌表单；CFturbo 许可问题通过交互终端解决，不在插件里存许可证。凭据仅当后续引入远程/令牌传输时再走 `ctx.remote.credentials`。
 - UI 尽量只做配置，不嵌入工作流仪表盘。任务进度通过 `job_get` 和日志文件返回；避免把 DSH Client 变成另一个任务数据库。
 

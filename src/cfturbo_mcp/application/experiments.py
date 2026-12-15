@@ -8,13 +8,15 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from cfturbo_mcp.adapters.simerics.case import inspect_spro, sha256_file
+from cfturbo_mcp.adapters.simerics.case import (
+    contained_path, copy_mesh_case, inspect_spro, sha256_file, sole_sgrd_include,
+)
 from cfturbo_mcp.adapters.simerics.results import analyze_history, assess_run
 from cfturbo_mcp.adapters.simerics.runner import SimericsRunner
 from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
 from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.errors import SimericsRunError
-from cfturbo_mcp.domain.jobs import JobRecord
+from cfturbo_mcp.domain.errors import JobCancelled, SimericsRunError
+from cfturbo_mcp.domain.jobs import JobRecord, JobState
 from cfturbo_mcp.jobs.service import JobService
 
 
@@ -85,9 +87,17 @@ class PumpCurveService:
         flows = normalize_flows(flows_m3s)
         if not 1 <= iterations <= 2000:
             raise SimericsRunError("iterations must be between 1 and 2000")
+        if not 10 <= per_point_timeout_s <= 3600:
+            raise SimericsRunError("per_point_timeout_s must be between 10 and 3600")
+        if not 2 <= recent_window <= 500:
+            raise SimericsRunError("recent_window must be between 2 and 500")
+        sgrd_name = str(sole_sgrd_include(info)["name"])
+        source_sgrd = contained_path(path.resolve().parent, sgrd_name)
         return self.simerics.launcher.submit("pump_curve_run", "experiments", {
             "source_spro": str(path.resolve()), "flows_m3s": flows, "iterations": int(iterations),
             "per_point_timeout_s": int(per_point_timeout_s), "recent_window": int(recent_window),
+            "source_spro_sha256": info["sha256"],
+            "source_sgrd_sha256": sha256_file(source_sgrd),
         })
 
     def _attach(self, job_id: str, path: Path, role: str) -> None:
@@ -109,71 +119,162 @@ class PumpCurveService:
             raise SimericsRunError("SimericsMP+.exe is not configured or missing")
         work = self.config.jobs_dir / job_id / "work"
         work.mkdir(parents=True, exist_ok=True)
+        source_sgrd = contained_path(
+            source.parent, str(sole_sgrd_include(source_info)["name"]),
+        )
+        expected_spro = str(payload.get("source_spro_sha256") or source_info["sha256"])
+        expected_sgrd = str(payload.get("source_sgrd_sha256") or sha256_file(source_sgrd))
+        if source_info["sha256"] != expected_spro or sha256_file(source_sgrd) != expected_sgrd:
+            raise SimericsRunError(
+                "source SPRO/SGrd changed after this curve job was submitted; submit a new curve job"
+            )
+        # Freeze a private snapshot and derive every flow point from it.  The
+        # original source may change after this point without mixing cases.
+        snapshot_dir = work / "source_snapshot"
+        if snapshot_dir.exists():
+            shutil.rmtree(snapshot_dir)
+        snapshot_spro = copy_mesh_case(source, source_info, snapshot_dir)
+        snapshot_info = inspect_spro(snapshot_spro)
+        if not snapshot_info["mesh_ready"]:
+            raise SimericsRunError("curve source snapshot is unexpectedly not mesh-ready")
+        snapshot_sgrd = contained_path(
+            snapshot_dir, str(sole_sgrd_include(snapshot_info)["name"]),
+        )
+        if (
+            snapshot_info["sha256"] != expected_spro
+            or sha256_file(snapshot_sgrd) != expected_sgrd
+        ):
+            raise SimericsRunError(
+                "source SPRO/SGrd changed while the curve snapshot was being created; retry"
+            )
         points: list[dict[str, Any]] = []
         mesh_hashes: set[str] = set()
-        for index, flow in enumerate(flows, 1):
-            self.jobs.store.update_job(
-                job_id, stage=f"curve_point_{index}_of_{len(flows)}",
-                progress=(index - 1) / len(flows),
-                progress_message=f"Deriving and solving flow point {flow} m³/s ({index}/{len(flows)})",
-                next_poll_ms=2000,
-            )
-            derived = self.simerics.set_operating_point(str(source), flow_rate_m3s=flow)
-            derived_spro = Path(derived["case_spro"])
-            mesh_hashes.add(derived["mesh_sgrd_sha256"])
-            point_dir = work / f"point_{index:02d}"
-            point_dir.mkdir(parents=True, exist_ok=True)
-            dest = point_dir / derived_spro.name
-            shutil.copyfile(derived_spro, dest)
-            sgrd_src = Path(derived["case_sgrd"])
-            shutil.copyfile(sgrd_src, point_dir / sgrd_src.name)
-            stem = dest.stem
-            out_path = point_dir / f"{stem}.out"
-            integrals_path = point_dir / f"{stem}_integrals.txt"
-            stderr_path = point_dir / "sim.stderr.log"
-            stdout_path = point_dir / "sim.stdout.log"
-            run_info = SimericsRunner(self.config.simerics_plus_exe).run(
-                dest, iterations=iterations, timeout_s=per_point_timeout,
-                stdout_path=stdout_path, stderr_path=stderr_path,
-                on_tick=lambda elapsed, idx=index: self.jobs.store.update_job(
-                    job_id, progress=(idx - 1 + 0.5) / len(flows),
-                    progress_message=f"Solving flow point {idx}/{len(flows)}: elapsed {elapsed:.0f}s",
-                ),
-            )
-            if not out_path.is_file() or not integrals_path.is_file():
-                raise SimericsRunError(f"flow point {flow}: expected solver result files are missing")
-            assessment = assess_run(out_path, integrals_path, stderr_path, iterations)
-            for suffix, role in ((".out", "out"), ("_integrals.txt", "integrals.txt"), (".sres", "sres")):
-                candidate = point_dir / f"{stem}{suffix}"
-                self._attach(job_id, candidate, f"curve.point.{index:02d}.{role}")
-            self._attach(job_id, stdout_path, f"curve.point.{index:02d}.stdout.log")
-            self._attach(job_id, stderr_path, f"curve.point.{index:02d}.stderr.log")
-            if not assessment["mechanical_ok"]:
-                raise SimericsRunError(f"flow point {flow} failed integrity checks: " + "; ".join(assessment["issues"]))
-            analysis = analyze_history(out_path, integrals_path, stderr_path, iterations, recent_window=recent_window)
-            points.append({
-                "flow_rate_m3s": flow, "flow_rate_m3h": round(flow * 3600.0, 10),
-                "derived_id": derived["derived_id"], "derived_case_spro": derived["case_spro"],
-                "mesh_sgrd_sha256": derived["mesh_sgrd_sha256"],
-                "mechanical_ok": True, "iterations": analysis["iterations"],
-                "convergence_status": analysis["convergence_status"],
-                "engineering_performance_claim": analysis["engineering_performance_claim"],
-                "stability_ok": analysis["stability_ok"], "mass_balance_ok": analysis["mass_balance_ok"],
-                "metrics": assessment["metrics_last"], "quality_flags": analysis["quality_flags"],
-                "stability": {key: {"relative_std_percent": value.get("relative_std_percent"), "std": value.get("std")} for key, value in analysis["stability"].items()},
-                "residuals_last": analysis["residuals_last"], "warnings": analysis["warnings"],
-                "runner_duration_ms": run_info["duration_ms"], "cells": assessment["cells"], "faces": assessment["faces"],
-                "output_files": {"out": str(out_path), "integrals": str(integrals_path), "sres": str(point_dir / f"{stem}.sres")},
+        current_flow: float | None = None
+        try:
+            with self.simerics.resource_guard(job_id):
+                for index, flow in enumerate(flows, 1):
+                    current_flow = flow
+                    if self.jobs.cancellation_requested(job_id):
+                        raise JobCancelled("curve job cancelled before the next flow point")
+                    self.jobs.store.update_job(
+                        job_id, stage=f"curve_point_{index}_of_{len(flows)}",
+                        progress=(index - 1) / len(flows),
+                        progress_message=f"Deriving and solving flow point {flow} m³/s ({index}/{len(flows)})",
+                        next_poll_ms=2000,
+                    )
+                    point_dir = work / f"point_{index:02d}"
+                    derived = self.simerics.derive_operating_point(
+                        snapshot_spro, point_dir, flow_rate_m3s=flow,
+                    )
+                    if derived["mesh_sgrd_sha256"] != expected_sgrd:
+                        raise SimericsRunError(
+                            f"flow point {flow}: derived SGrd hash differs from the frozen source mesh"
+                        )
+                    mesh_hashes.add(derived["mesh_sgrd_sha256"])
+                    dest = Path(derived["case_spro"])
+                    stem = dest.stem
+                    out_path = point_dir / f"{stem}.out"
+                    integrals_path = point_dir / f"{stem}_integrals.txt"
+                    stderr_path = point_dir / "sim.stderr.log"
+                    stdout_path = point_dir / "sim.stdout.log"
+                    run_info: dict[str, Any] | None = None
+                    run_error: BaseException | None = None
+                    try:
+                        run_info = SimericsRunner(self.config.simerics_plus_exe).run(
+                            dest, iterations=iterations, timeout_s=per_point_timeout,
+                            stdout_path=stdout_path, stderr_path=stderr_path,
+                            on_tick=lambda elapsed, idx=index: self.jobs.store.update_job(
+                                job_id, progress=(idx - 1 + 0.5) / len(flows),
+                                progress_message=f"Solving flow point {idx}/{len(flows)}: elapsed {elapsed:.0f}s",
+                            ),
+                            should_cancel=lambda: self.jobs.cancellation_requested(job_id),
+                            on_start=lambda pid: self.jobs.store.update_job(job_id, solver_pid=pid),
+                        )
+                    except BaseException as exc:
+                        run_error = exc
+                    finally:
+                        for suffix, role in (
+                            (".out", "out"), ("_integrals.txt", "integrals.txt"),
+                            (".sres", "sres"), ("_points.txt", "points.txt"),
+                        ):
+                            self._attach(
+                                job_id, point_dir / f"{stem}{suffix}",
+                                f"curve.point.{index:02d}.{role}",
+                            )
+                        self._attach(job_id, stdout_path, f"curve.point.{index:02d}.stdout.log")
+                        self._attach(job_id, stderr_path, f"curve.point.{index:02d}.stderr.log")
+                    if run_error is not None:
+                        raise run_error
+                    assert run_info is not None
+                    if not out_path.is_file() or not integrals_path.is_file():
+                        raise SimericsRunError(f"flow point {flow}: expected solver result files are missing")
+                    assessment = assess_run(out_path, integrals_path, stderr_path, iterations)
+                    if not assessment["mechanical_ok"]:
+                        raise SimericsRunError(f"flow point {flow} failed integrity checks: " + "; ".join(assessment["issues"]))
+                    actual_flow = assessment["metrics_last"].get("q_m3s")
+                    if actual_flow is None or not math.isclose(
+                        actual_flow, flow, rel_tol=1e-5, abs_tol=1e-12,
+                    ):
+                        raise SimericsRunError(
+                            f"flow point {flow}: solver reported q_m3s={actual_flow!r}, not the requested flow"
+                        )
+                    analysis = analyze_history(
+                        out_path, integrals_path, stderr_path, iterations,
+                        recent_window=recent_window,
+                    )
+                    points.append({
+                        "flow_rate_m3s": flow, "flow_rate_m3h": round(flow * 3600.0, 10),
+                        "derived_id": derived["derived_id"], "derived_case_spro": derived["case_spro"],
+                        "mesh_sgrd_sha256": derived["mesh_sgrd_sha256"],
+                        "mechanical_ok": True, "iterations": analysis["iterations"],
+                        "convergence_status": analysis["convergence_status"],
+                        "engineering_performance_claim": analysis["engineering_performance_claim"],
+                        "stability_ok": analysis["stability_ok"], "mass_balance_ok": analysis["mass_balance_ok"],
+                        "metrics": assessment["metrics_last"], "quality_flags": analysis["quality_flags"],
+                        "stability": {key: {"relative_std_percent": value.get("relative_std_percent"), "std": value.get("std")} for key, value in analysis["stability"].items()},
+                        "residuals_last": analysis["residuals_last"], "warnings": analysis["warnings"],
+                        "runner_duration_ms": run_info["duration_ms"], "cells": assessment["cells"], "faces": assessment["faces"],
+                        "output_files": {
+                            "out": str(out_path), "integrals": str(integrals_path),
+                            "sres": str(point_dir / f"{stem}.sres"),
+                        },
+                    })
+                    checkpoint = {
+                        "completed_points": points, "source_spro_sha256": expected_spro,
+                        "source_sgrd_sha256": expected_sgrd, "requested_point_count": len(flows),
+                    }
+                    checkpoint_path = work / "curve_checkpoint.json"
+                    checkpoint_path.write_text(json.dumps(checkpoint, ensure_ascii=False, indent=2), encoding="utf-8")
+                    self._attach(job_id, checkpoint_path, f"curve.checkpoint.{index:02d}.json")
+                    self.jobs.store.update_job(
+                        job_id, progress=index / len(flows),
+                        progress_message=f"Flow point {index}/{len(flows)} mechanically valid: {flow} m³/s",
+                        next_poll_ms=1000,
+                    )
+        except Exception as exc:
+            partial = build_curve_summary(points) if points else {
+                "points": [], "summary_table": [],
+                "all_mechanically_valid": False,
+                "note": "No flow point completed.",
+            }
+            partial.update({
+                "curve_status": "incomplete_due_to_failure",
+                "engineering_performance_claim": "not_authorized",
+                "source_spro": str(source), "source_snapshot_spro": str(snapshot_spro),
+                "source_spro_sha256": expected_spro, "source_sgrd_sha256": expected_sgrd,
+                "failed_flow_m3s": current_flow, "error": f"{type(exc).__name__}: {exc}",
             })
-            (work / "curve_checkpoint.json").write_text(json.dumps({"completed_points": points}, ensure_ascii=False, indent=2), encoding="utf-8")
-            self.jobs.store.update_job(job_id, progress=index / len(flows),
-                                        progress_message=f"Flow point {index}/{len(flows)} mechanically valid: {flow} m³/s",
-                                        next_poll_ms=1000)
-        if len(mesh_hashes) != 1:
-            raise SimericsRunError("curve points did not reuse one identical mesh hash")
+            try:
+                self.jobs.store.update_job(job_id, result=partial)
+            except Exception:
+                pass
+            raise
+        if len(mesh_hashes) != 1 or next(iter(mesh_hashes)) != expected_sgrd:
+            raise SimericsRunError("curve points did not reuse one identical frozen mesh hash")
         summary = build_curve_summary(points)
         summary.update({
-            "source_spro": str(source), "source_sgrd_sha256": next(iter(mesh_hashes)),
+            "source_spro": str(source), "source_snapshot_spro": str(snapshot_spro),
+            "source_spro_sha256": expected_spro, "source_sgrd_sha256": expected_sgrd,
             "requested_iterations": iterations, "point_count": len(points),
             "recent_window": recent_window,
         })

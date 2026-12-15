@@ -23,11 +23,9 @@ window.__ModuleLoader__.load({
       cfturboExe: 'CFturbo 可执行文件',
       cfturboExeHint: 'CFturbo 可执行文件，用于按需的批处理更新与 Simerics 导出；提交作业后把手动打开的 Windows Terminal 用于一次性 worker',
       simericsPlusExe: 'SimericsMP+ 可执行文件',
-      simericsPlusExeHint: '后续后台求解与 GUI 建网格使用的推荐程序',
+      simericsPlusExeHint: 'GUI 建网格、后台求解与曲线实验使用的 SimericsMP+ 程序',
       simericsMpExe: 'SimericsMP 可执行文件（可选）',
       simericsMpExeHint: '非 Plus 版本，仅作为兼容性探测路径',
-      threads: '求解线程数',
-      threadsHint: '传给 MCP Server 的默认并行线程数，1–128',
       startupTimeoutMs: '启动超时（毫秒）',
       startupTimeoutHint: '启动 Python、MCP 握手并发现工具的预算',
       toolCallTimeoutMs: '工具调用超时（毫秒）',
@@ -56,11 +54,9 @@ window.__ModuleLoader__.load({
       cfturboExe: 'CFturbo executable',
       cfturboExeHint: 'CFturbo executable used for on-demand parameter updates and Simerics export; run each job in a one-shot manually opened Windows Terminal worker',
       simericsPlusExe: 'SimericsMP+ executable',
-      simericsPlusExeHint: 'Preferred executable for future GUI mesh preparation and background solves',
+      simericsPlusExeHint: 'SimericsMP+ executable used for GUI meshing, background solves and curves',
       simericsMpExe: 'SimericsMP executable (optional)',
       simericsMpExeHint: 'Non-Plus compatibility probe only',
-      threads: 'Solver threads',
-      threadsHint: 'Default solver parallelism passed to the MCP server, 1–128',
       startupTimeoutMs: 'Startup timeout (ms)',
       startupTimeoutHint: 'Budget to start Python, complete MCP negotiation and discover tools',
       toolCallTimeoutMs: 'Tool call timeout (ms)',
@@ -84,14 +80,13 @@ window.__ModuleLoader__.load({
       cfturboExe: 'C:\\Program Files\\CFturbo 2026.2.2\\CFturbo.exe',
       simericsPlusExe: 'C:\\Program Files\\Simerics\\SimericsMP+.exe',
       simericsMpExe: 'C:\\Program Files\\Simerics\\SimericsMP.exe',
-      threads: 4,
       startupTimeoutMs: 30000,
       toolCallTimeoutMs: 60000,
       logLevel: 'INFO',
     }
-    const NUMBERS = new Set(['threads', 'startupTimeoutMs', 'toolCallTimeoutMs'])
+    const NUMBERS = new Set(['startupTimeoutMs', 'toolCallTimeoutMs'])
     const PATH_FIELDS = ['pythonExe', 'serverRoot', 'stateDir', 'cfturboExe', 'simericsPlusExe', 'simericsMpExe']
-    const CONTROL_FIELDS = ['threads', 'startupTimeoutMs', 'toolCallTimeoutMs', 'logLevel']
+    const CONTROL_FIELDS = ['startupTimeoutMs', 'toolCallTimeoutMs', 'logLevel']
     const LOG_LEVELS = new Set(['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'])
 
     const styles = {
@@ -160,7 +155,7 @@ window.__ModuleLoader__.load({
         try {
           const ops = []
           for (const key of PATH_FIELDS) ops.push({ op: 'set', path: [key], value: view[key].trim() })
-          for (const key of ['threads', 'startupTimeoutMs', 'toolCallTimeoutMs']) {
+          for (const key of ['startupTimeoutMs', 'toolCallTimeoutMs']) {
             const n = Number(view[key])
             ops.push({ op: 'set', path: [key], value: Number.isFinite(n) && n > 0 ? Math.trunc(n) : DEFAULTS[key] })
           }

@@ -36,7 +36,6 @@ test('volatile refs are read and values are normalized', () => {
     pythonExe: { get: () => ' C:/venv/python.exe ' },
     stateDir: { get: () => 'C:/state' },
     serverRoot: { get: () => '' },
-    threads: { get: () => '8' },
     startupTimeoutMs: { get: () => 9000 },
     toolCallTimeoutMs: { get: () => 45000 },
     logLevel: { get: () => 'debug' },
@@ -44,9 +43,9 @@ test('volatile refs are read and values are normalized', () => {
   const entry = buildEntry(config)
   assert.equal(entry.command, 'C:/venv/python.exe')
   assert.equal(entry.env.PYTHONPATH, undefined)
-  assert.equal(entry.args[entry.args.indexOf('--threads') + 1], '8')
   assert.equal(entry.args[entry.args.indexOf('--log-level') + 1], 'DEBUG')
   assert.equal(entry.cwd, 'C:/state')
+  assert.equal(entry.startupTimeoutMs, 9000)
   assert.equal(entry.args[entry.args.indexOf('--simerics-mp-exe') + 1], DEFAULTS.simericsMpExe)
 })
 
@@ -54,12 +53,13 @@ test('blank python interpreter disables registration', () => {
   assert.equal(buildEntry({ ...DEFAULTS, pythonExe: '' }), null)
 })
 
-test('timeouts and threads are bounded', () => {
-  const c = normalizeConfig({ ...DEFAULTS, threads: 0, startupTimeoutMs: -1, toolCallTimeoutMs: 'bad', logLevel: 'LOUD' })
-  assert.equal(c.threads, 1)
+test('timeouts are bounded and the ineffective threads option is gone', () => {
+  const c = normalizeConfig({ ...DEFAULTS, threads: 64, startupTimeoutMs: -1, toolCallTimeoutMs: 'bad', logLevel: 'LOUD' })
   assert.equal(c.startupTimeoutMs, 1)
   assert.equal(c.toolCallTimeoutMs, DEFAULTS.toolCallTimeoutMs)
   assert.equal(c.logLevel, 'INFO')
+  assert.equal(c.threads, undefined)
+  assert.equal(buildEntry(DEFAULTS).args.includes('--threads'), false)
 })
 
 test('host and client source are syntactically valid and client does not request credentials', () => {
@@ -98,11 +98,45 @@ test('apply registers through mcpManager and disposes before re-registration', (
   listeners.get('loader/volatile-update')()
   assert.equal(calls.length, 1)
 
-  config.threads = 8
+  config.startupTimeoutMs = 9000
   listeners.get('loader/volatile-update')()
   assert.deepEqual(calls.slice(1).map((item) => item.kind), ['dispose', 'register'])
-  assert.equal(calls[2].entry.args[calls[2].entry.args.indexOf('--threads') + 1], '8')
+  assert.equal(calls[2].entry.startupTimeoutMs, 9000)
 
   cleanup()
   assert.equal(calls.at(-1).kind, 'dispose')
+})
+
+test('a failed re-registration can recover by reverting to the old config', () => {
+  const calls = []
+  const listeners = new Map()
+  let cleanup = null
+  let failNext = false
+  const ctx = {
+    mcpManager: {
+      register(server, entry) {
+        calls.push({ kind: 'register', server, entry })
+        if (failNext) {
+          failNext = false
+          throw new Error('name conflict')
+        }
+        return () => calls.push({ kind: 'dispose', server })
+      },
+    },
+    on(event, callback) { listeners.set(event, callback) },
+    effect(factory) { cleanup = factory() },
+  }
+  const config = { ...DEFAULTS }
+  apply(ctx, config)
+  failNext = true
+  config.startupTimeoutMs = 9000
+  listeners.get('loader/volatile-update')()
+  assert.deepEqual(calls.slice(1).map((item) => item.kind), ['dispose', 'register'])
+
+  // Reverting to the old config must actually call register again; the old
+  // registration was disposed even though the failed snapshot equals `last`.
+  config.startupTimeoutMs = DEFAULTS.startupTimeoutMs
+  listeners.get('loader/volatile-update')()
+  assert.deepEqual(calls.slice(3).map((item) => item.kind), ['register'])
+  cleanup()
 })

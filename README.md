@@ -6,7 +6,7 @@ CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH �
 
 - Python `cfturbo-mcp` MCP Server：stdio 传输，命名空间在 DSH 中为 `mcp__cfturbo__*`；
 - `env_preflight`：运行环境、应用路径、存储、终端 worker 和能力标志诊断；
-- `job_get` / `job_cancel`：SQLite 持久化作业查询与取消请求；
+- `job_get` / `job_cancel`：SQLite 持久化作业查询、原子领取/租约心跳与中断恢复；运行中作业会在 worker 的控制检查处终止外部进程并确认取消；
 - content-addressed 工件库；
 - DSH Host/Client 插件和图形配置页。
 - `cft_parameters`：带显式单位的可写设计点参数目录；
@@ -19,6 +19,8 @@ CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH �
 - `sim_set_operating_point`：从 GUI 网格项目派生不改源文件的工况副本，可改流量（m³/s 或 m³/h）、入口总压、转速，只改白名单表达式并复用原 SGrd；
 - `sim_analyze`：对已成功的 `sim_run` 计算末段均值/样本标准差/相对波动、范围、残差端点与质量守恒，并输出受约束的收敛状态。
 - `pump_curve_run`：在一个固定 GUI 网格上异步批量运行多流量点，逐点派生、求解、解析、尾部稳定分析并确认所有点 SGrd 哈希一致；结果由 `sim_get_results` 读取为汇总表和逐点记录。
+
+Simerics 作业通过状态目录内的 OS 文件锁串行执行；CFturbo 文件邮箱使用单实例互斥量和原子请求认领。曲线作业会冻结源 SPRO/SGrd 快照，并在失败时保留已完成点的 checkpoint 与部分日志。终态作业、工作目录、无引用的旧工件和派生案例默认保留 30 天，可由 `--retention-days` 或 `CFTURBO_MCP_RETENTION_DAYS` 调整（设为 0 禁用）；派生目录还可用 `CFTURBO_MCP_DERIVED_RETENTION_DAYS` 单独覆盖。
 
 **默认不需要常驻终端。** 没有 CFturbo 作业时没有 worker/终端；提交更新或导出后，工具返回值中的 `terminal_command` 就是本次要执行的命令。打开一个 Windows Terminal，粘贴并执行，worker 只处理这一个作业，完成后 PowerShell 退出、窗口自动关闭。`env_preflight` 在空闲时返回 `terminal_bridge.status=on_demand` 和同一条 `manual_command`。
 

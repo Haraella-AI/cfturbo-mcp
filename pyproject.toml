@@ -20,6 +20,9 @@ dev = ["pytest>=8.0"]
 [tool.hatch.build.targets.wheel]
 packages = ["src/cfturbo_mcp"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"scripts/terminal_worker.ps1" = "cfturbo_mcp/resources/terminal_worker.ps1"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

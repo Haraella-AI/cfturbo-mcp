@@ -43,14 +43,14 @@ class ServerConfig:
     cfturbo_exe: Path | None
     simerics_plus_exe: Path | None
     simerics_mp_exe: Path | None
-    threads: int = 4
     log_level: str = "INFO"
+    retention_days: int = 30
 
     def __post_init__(self) -> None:
-        if not 1 <= self.threads <= 128:
-            raise ValueError("threads must be between 1 and 128")
         if self.log_level.upper() not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise ValueError("log_level must be DEBUG, INFO, WARNING, ERROR or CRITICAL")
+        if not 0 <= self.retention_days <= 3650:
+            raise ValueError("retention_days must be between 0 and 3650")
 
     @property
     def db_path(self) -> Path:
@@ -85,19 +85,23 @@ class ServerConfig:
         cfturbo_exe: str | os.PathLike[str] | None = None,
         simerics_plus_exe: str | os.PathLike[str] | None = None,
         simerics_mp_exe: str | os.PathLike[str] | None = None,
-        threads: int = 4,
         log_level: str = "INFO",
+        retention_days: int | str | None = None,
     ) -> "ServerConfig":
         state = _pick(state_dir, "CFTURBO_MCP_STATE_DIR", _default_state_dir())
         assert state is not None
         simerics_plus = _pick(simerics_plus_exe, "CFTURBO_MCP_SIMERICS_PLUS_EXE", DEFAULT_SIMERICS_PLUS)
         simerics_mp = _pick(simerics_mp_exe, "CFTURBO_MCP_SIMERICS_MP_EXE", DEFAULT_SIMERICS_MP)
         cfturbo = _pick(cfturbo_exe, "CFTURBO_MCP_CFTURBO_EXE", DEFAULT_CFTURBO)
+        retention = (
+            retention_days if retention_days is not None
+            else os.environ.get("CFTURBO_MCP_RETENTION_DAYS", "30")
+        )
         return cls(
             state_dir=state.resolve(),
             cfturbo_exe=cfturbo.resolve() if cfturbo else None,
             simerics_plus_exe=simerics_plus.resolve() if simerics_plus else None,
             simerics_mp_exe=simerics_mp.resolve() if simerics_mp else None,
-            threads=int(threads),
             log_level=log_level.upper(),
+            retention_days=int(retention),
         )

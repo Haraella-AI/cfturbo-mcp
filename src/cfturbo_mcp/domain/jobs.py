@@ -49,6 +49,9 @@ class JobRecord(BaseModel):
     error_code: str | None = None
     error_message: str | None = None
     cancel_requested: bool = False
+    lease_owner: str | None = None
+    lease_expires_at: datetime | None = None
+    heartbeat_at: datetime | None = None
     result: dict[str, Any] | None = None
     next_poll_ms: int | None = Field(default=None, ge=0)
     payload: dict[str, Any] = Field(default_factory=dict, exclude=True)

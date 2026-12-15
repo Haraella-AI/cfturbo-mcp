@@ -17,6 +17,8 @@ RESIDUAL_KEYS = {
     "Flow:V": "res_flow_v", "Flow:P": "res_flow_p", "Turbulence:tke": "res_tke",
     "Turbulence:ted": "res_ted", "Cavitation:Fvap": "res_fvap",
 }
+MASS_IMBALANCE_KEYS = ("mass_imbalance_1", "mass_imbalance_2", "mass_imbalance_3")
+MASS_BALANCE_LIMIT = 0.01
 
 
 def _number(raw: str) -> float | None:
@@ -100,19 +102,28 @@ def assess_run(out_path: Path, integrals_path: Path, stderr_path: Path | None, r
     if out["last_iteration"] is not None and out["last_iteration"] > requested_iterations:
         issues.append("solver exceeded requested iteration limit")
     last = integrals["last"]
+    mass_imbalances = {key: last.get(key) for key in MASS_IMBALANCE_KEYS}
+    mass_balance_ok = all(
+        value is not None and abs(value) <= MASS_BALANCE_LIMIT
+        for value in mass_imbalances.values()
+    )
     flags: list[str] = []
     if out["iteration_count"] < 50:
         flags.append("too_few_iterations_for_performance")
     eff = last.get("eff_tt")
-    if eff is not None and (eff < 0 or eff > 1):
+    if eff is None:
+        flags.append("efficiency_unavailable")
+    elif eff < 0 or eff > 1:
         flags.append("efficiency_outside_zero_to_one")
-    imb = last.get("mass_imbalance_2")
-    if imb is not None and abs(imb) > 0.01:
+    if any(value is None for value in mass_imbalances.values()):
+        flags.append("mass_imbalance_unavailable")
+    if any(value is not None and abs(value) > MASS_BALANCE_LIMIT for value in mass_imbalances.values()):
         flags.append("mass_imbalance_above_one_percent")
-    if out["last_iteration"] is not None and out["last_iteration"] < requested_iterations:
-        convergence_status = "stopped_before_limit_requires_stability_review"
-    elif out["iteration_count"] < 50:
+    too_few = out["iteration_count"] < 50
+    if too_few:
         convergence_status = "smoke_only_not_converged"
+    elif out["last_iteration"] is not None and out["last_iteration"] < requested_iterations:
+        convergence_status = "stopped_before_limit_requires_stability_review"
     else:
         convergence_status = "iteration_limit_reached_not_convergence_certified"
     mechanical_ok = not issues
@@ -128,6 +139,8 @@ def assess_run(out_path: Path, integrals_path: Path, stderr_path: Path | None, r
         "solver_errors": out["errors"], "stderr_bytes": len(stderr_text.encode("utf-8")),
         "convergence_status": "mechanically_invalid" if not mechanical_ok else convergence_status,
         "quality_flags": flags, "engineering_performance_claim": "not_authorized",
+        "mass_balance_ok": mechanical_ok and mass_balance_ok,
+        "mass_imbalances": mass_imbalances,
     }
 
 
@@ -165,13 +178,17 @@ def analyze_history(
         item["relative_std_percent"] is not None and item["relative_std_percent"] <= item["threshold_percent"]
         for item in stability.values()
     )
-    imbalance = assessment["metrics_last"].get("mass_imbalance_2")
-    mass_balance_ok = assessment["mechanical_ok"] and imbalance is not None and abs(imbalance) <= 0.01
+    imbalances = assessment["mass_imbalances"]
+    imbalance_2 = imbalances.get("mass_imbalance_2")
+    mass_balance_ok = bool(assessment["mechanical_ok"] and assessment["mass_balance_ok"])
     if not assessment["mechanical_ok"]:
         status = "mechanically_invalid"
         claim = "not_authorized"
     elif out["iteration_count"] < 50:
         status = "smoke_only_not_converged"
+        claim = "not_authorized"
+    elif "efficiency_outside_zero_to_one" in assessment["quality_flags"]:
+        status = "quality_metrics_invalid"
         claim = "not_authorized"
     elif not stability_ok:
         status = "unstable_tail"
@@ -192,7 +209,8 @@ def analyze_history(
         "last_iteration": out["last_iteration"], "requested_iterations": requested_iterations,
         "stopped_before_limit": assessment["stopped_before_limit"],
         "recent_window": window, "stability": stability, "stability_ok": stability_ok,
-        "mass_balance_ok": mass_balance_ok, "last_mass_imbalance_2": imbalance,
+        "mass_balance_ok": mass_balance_ok,
+        "last_mass_imbalance_2": imbalance_2, "last_mass_imbalances": imbalances,
         "residuals_first": out["first_residuals"], "residuals_last": out["last_residuals"],
         "warnings": assessment["warnings"], "issues": assessment["issues"],
         "quality_flags": assessment["quality_flags"], "convergence_status": status,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,59 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def contained_path(base: Path, name: str) -> Path:
+    """Resolve a project-relative reference without allowing it to escape *base*.
+
+    CFturbo normally emits plain basenames.  Supporting safe nested relative
+    paths is harmless, but absolute paths, drive-qualified names, alternate
+    data streams and any ``..`` component are rejected outright.  The final
+    resolved path must also stay below the resolved base (so a symlink cannot
+    redirect a copy outside the job directory).
+    """
+    if not isinstance(name, str) or not name or "\x00" in name:
+        raise ValueError("project reference must be a non-empty relative path")
+    raw = Path(name)
+    if raw.is_absolute() or raw.drive or name.startswith(("/", "\\")):
+        raise ValueError(f"project reference must be relative: {name}")
+    if any(part in {"", ".", ".."} or ":" in part for part in raw.parts):
+        raise ValueError(f"unsafe project reference: {name}")
+    base_resolved = base.resolve()
+    candidate = (base_resolved / raw).resolve()
+    try:
+        candidate.relative_to(base_resolved)
+    except ValueError as exc:
+        raise ValueError(f"project reference escapes its base directory: {name}") from exc
+    return candidate
+
+
+def sole_sgrd_include(info: dict[str, Any]) -> dict[str, Any]:
+    grids = [
+        item for item in info.get("grid_includes", [])
+        if str(item.get("name", "")).lower().endswith(".sgrd")
+    ]
+    if len(grids) != 1:
+        raise ValueError(
+            f"mesh-ready SPRO must contain exactly one .sgrd include, found {len(grids)}"
+        )
+    return grids[0]
+
+
+def copy_mesh_case(source_spro: Path, info: dict[str, Any], target_dir: Path) -> Path:
+    """Copy an SPRO and all validated includes into *target_dir* safely."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    destination = target_dir / source_spro.name
+    shutil.copyfile(source_spro, destination)
+    for item in info.get("grid_includes", []):
+        name = str(item["name"])
+        source_file = contained_path(source_spro.parent, name)
+        if not source_file.is_file():
+            raise ValueError(f"mesh include is missing: {name}")
+        target_file = contained_path(target_dir, name)
+        target_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source_file, target_file)
+    return destination
 
 
 def inspect_spro(path: Path) -> dict[str, Any]:
@@ -47,15 +101,40 @@ def inspect_spro(path: Path) -> dict[str, Any]:
         iteration = int(it.group(1)) if it else None
         save_interval = int(sv.group(1)) if sv else None
     includes = []
+    invalid_references: list[str] = []
     for name in include_names:
-        candidate = (path.parent / name).resolve()
-        includes.append({"name": name, "exists": candidate.is_file(), "bytes": candidate.stat().st_size if candidate.is_file() else None})
-    missing_stls = [name for name in stl_files if not (path.parent / name).is_file()]
+        try:
+            candidate = contained_path(path.parent, name)
+        except ValueError:
+            invalid_references.append(name)
+            includes.append({"name": name, "exists": False, "bytes": None, "safe": False})
+            continue
+        exists = candidate.is_file()
+        includes.append({
+            "name": name, "exists": exists,
+            "bytes": candidate.stat().st_size if exists else None, "safe": True,
+        })
+    missing_stls = []
+    for name in stl_files:
+        try:
+            stl_path = contained_path(path.parent, name)
+        except ValueError:
+            invalid_references.append(name)
+            missing_stls.append(name)
+            continue
+        if not stl_path.is_file():
+            missing_stls.append(name)
     has_general_mesh = general_mesh_builds > 0 and bool(stl_files)
-    mesh_ready = bool(include_names) and all(item["exists"] for item in includes) and any(name.lower().endswith(".sgrd") for name in include_names)
+    sgrd_names = [name for name in include_names if name.lower().endswith(".sgrd")]
+    mesh_ready = (
+        bool(include_names)
+        and not invalid_references
+        and all(item["exists"] for item in includes)
+        and len(sgrd_names) == 1
+    )
     if mesh_ready:
         mesh_state = "mesh_ready_gui_saved"
-    elif has_general_mesh:
+    elif has_general_mesh and not invalid_references:
         mesh_state = "needs_gui_first_mesh"
     else:
         mesh_state = "incomplete_or_unknown"
@@ -64,6 +143,8 @@ def inspect_spro(path: Path) -> dict[str, Any]:
         "program": attr("program"), "version": attr("version"),
         "mesh_state": mesh_state, "needs_gui_first_mesh": mesh_state == "needs_gui_first_mesh",
         "mesh_ready": mesh_ready, "grid_includes": includes,
+        "invalid_references": invalid_references,
+        "sgrd_include": sgrd_names[0] if len(sgrd_names) == 1 else None,
         "general_mesh_builds": general_mesh_builds, "stl_count": len(stl_files),
         "missing_stls": missing_stls, "stl_files": stl_files,
         "modules": modules, "iteration": iteration, "save_result_interval": save_interval,

@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +34,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     error_code TEXT,
     error_message TEXT,
     cancel_requested INTEGER NOT NULL DEFAULT 0,
+    lease_owner TEXT,
+    lease_expires_at TEXT,
+    heartbeat_at TEXT,
     result_json TEXT,
     next_poll_ms INTEGER,
     payload_json TEXT NOT NULL
@@ -72,6 +75,9 @@ _UPDATABLE = {
     "result",
     "next_poll_ms",
     "cancel_requested",
+    "lease_owner",
+    "lease_expires_at",
+    "heartbeat_at",
     "started_at",
     "finished_at",
 }
@@ -115,6 +121,16 @@ class SqliteJobStore:
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.executescript(_SCHEMA)
+            columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(jobs)").fetchall()
+            }
+            for name, declaration in {
+                "lease_owner": "TEXT",
+                "lease_expires_at": "TEXT",
+                "heartbeat_at": "TEXT",
+            }.items():
+                if name not in columns:
+                    connection.execute(f"ALTER TABLE jobs ADD COLUMN {name} {declaration}")
 
     def ping(self) -> bool:
         with self._connect() as connection:
@@ -144,6 +160,9 @@ class SqliteJobStore:
             error_code=row["error_code"],
             error_message=row["error_message"],
             cancel_requested=bool(row["cancel_requested"]),
+            lease_owner=row["lease_owner"],
+            lease_expires_at=_dt(row["lease_expires_at"]),
+            heartbeat_at=_dt(row["heartbeat_at"]),
             result=json.loads(row["result_json"]) if row["result_json"] else None,
             next_poll_ms=row["next_poll_ms"],
             payload=json.loads(row["payload_json"]),
@@ -238,11 +257,15 @@ class SqliteJobStore:
         state = JobState(state)
         now = utc_now()
         with self._connect() as connection:
+            # BEGIN IMMEDIATE makes the read/check/update sequence one write
+            # transaction.  A deferred SELECT followed by an unconditional
+            # UPDATE allowed a concurrent cancel to be overwritten.
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
             if row is None:
                 raise JobNotFoundError(f"job not found: {job_id}")
             current = JobState(row["state"])
-            if current in TERMINAL_STATES and state != current:
+            if current in TERMINAL_STATES:
                 raise InvalidJobTransition(f"job {job_id} is already {current.value}")
             allowed = {
                 JobState.QUEUED: {JobState.QUEUED, JobState.RUNNING, JobState.CANCELLED, JobState.INTERRUPTED},
@@ -296,22 +319,163 @@ class SqliteJobStore:
             values.append(value)
         values.append(job_id)
         with self._connect() as connection:
-            if connection.execute("SELECT 1 FROM jobs WHERE id = ?", (job_id,)).fetchone() is None:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("SELECT state FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            if row is None:
                 raise JobNotFoundError(f"job not found: {job_id}")
+            if JobState(row["state"]) in TERMINAL_STATES:
+                raise InvalidJobTransition(
+                    f"cannot update terminal job {job_id} ({row['state']})"
+                )
             connection.execute(f"UPDATE jobs SET {', '.join(assignments)} WHERE id = ?", values)
         return self.require_job(job_id)
 
     def cancel(self, job_id: str) -> JobRecord:
-        job = self.require_job(job_id)
-        if job.terminal:
-            return job
-        if job.state == JobState.QUEUED:
-            return self.transition(job_id, JobState.CANCELLED, "cancelled", "Cancelled before start")
+        now = utc_now()
         with self._connect() as connection:
-            connection.execute("UPDATE jobs SET cancel_requested = 1, updated_at = ? WHERE id = ?",
-                               (_iso(utc_now()), job_id))
-            self._event(connection, job_id, job.state, job.stage, "Cancellation requested")
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            if row is None:
+                raise JobNotFoundError(f"job not found: {job_id}")
+            current = JobState(row["state"])
+            if current == JobState.QUEUED:
+                connection.execute(
+                    """UPDATE jobs
+                       SET state = ?, stage = ?, updated_at = ?, finished_at = ?, next_poll_ms = NULL
+                       WHERE id = ? AND state = ?""",
+                    (JobState.CANCELLED.value, "cancelled", _iso(now), _iso(now), job_id,
+                     JobState.QUEUED.value),
+                )
+                self._event(connection, job_id, JobState.CANCELLED, "cancelled", "Cancelled before start")
+            elif current not in TERMINAL_STATES:
+                connection.execute(
+                    "UPDATE jobs SET cancel_requested = 1, updated_at = ? WHERE id = ?",
+                    (_iso(now), job_id),
+                )
+                self._event(connection, job_id, current, row["stage"], "Cancellation requested")
         return self.require_job(job_id)
+
+    def claim(self, job_id: str, owner: str, *, lease_seconds: float = 30.0,
+              worker_pid: int | None = None) -> JobRecord | None:
+        """Atomically turn one queued job into this worker's running lease."""
+        now = utc_now()
+        expires = now + timedelta(seconds=lease_seconds)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            changed = connection.execute(
+                """UPDATE jobs
+                   SET state = ?, stage = 'starting', updated_at = ?,
+                       started_at = COALESCE(started_at, ?),
+                       lease_owner = ?, lease_expires_at = ?, heartbeat_at = ?,
+                       worker_pid = COALESCE(?, worker_pid),
+                       progress_message = ?, next_poll_ms = ?
+                   WHERE id = ? AND state = ?""",
+                (JobState.RUNNING.value, _iso(now), _iso(now), owner, _iso(expires), _iso(now),
+                 worker_pid, "Detached worker claimed job", 1000, job_id, JobState.QUEUED.value),
+            )
+            if changed.rowcount != 1:
+                return None
+            self._event(
+                connection, job_id, JobState.RUNNING, "starting", "Detached worker claimed job",
+                {"owner": owner},
+            )
+        return self.require_job(job_id)
+
+    def renew_lease(self, job_id: str, owner: str, *, lease_seconds: float = 30.0) -> bool:
+        now = utc_now()
+        expires = now + timedelta(seconds=lease_seconds)
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE jobs
+                   SET lease_expires_at = ?, heartbeat_at = ?, updated_at = ?
+                   WHERE id = ? AND state = ? AND lease_owner = ?""",
+                (_iso(expires), _iso(now), _iso(now), job_id, JobState.RUNNING.value, owner),
+            )
+            return cursor.rowcount == 1
+
+    def recover_stale_jobs(self, *, job_id: str | None = None,
+                           max_queued_age_seconds: float = 300.0) -> list[str]:
+        """Mark abandoned queued/running work as interrupted.
+
+        This is deliberately conservative: a job is only interrupted when its
+        lease has expired (or it never got a lease after the launch grace
+        period).  Requeuing is not attempted because a previous worker or
+        external solver may still be alive; callers can submit a new job.
+        """
+        now = utc_now()
+        recovered: list[str] = []
+        sql = "SELECT * FROM jobs WHERE state IN (?, ?)"
+        params: list[Any] = [JobState.QUEUED.value, JobState.RUNNING.value]
+        if job_id is not None:
+            sql += " AND id = ?"
+            params.append(job_id)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(sql, params).fetchall()
+            for row in rows:
+                state = JobState(row["state"])
+                reason: str | None = None
+                if state == JobState.RUNNING:
+                    expires = _dt(row["lease_expires_at"])
+                    if expires is not None and expires <= now:
+                        reason = "WORKER_LEASE_EXPIRED"
+                    elif expires is None:
+                        updated = _dt(row["updated_at"])
+                        if updated is not None and (now - updated).total_seconds() > max_queued_age_seconds:
+                            reason = "WORKER_LEASE_MISSING"
+                else:
+                    created = _dt(row["created_at"])
+                    if created is not None and (now - created).total_seconds() > max_queued_age_seconds:
+                        reason = "WORKER_NOT_STARTED"
+                if reason is None:
+                    continue
+                cursor = connection.execute(
+                    """UPDATE jobs
+                       SET state = ?, stage = 'interrupted', updated_at = ?, finished_at = ?,
+                           error_code = ?, error_message = ?, next_poll_ms = NULL
+                       WHERE id = ? AND state = ?""",
+                    (JobState.INTERRUPTED.value, _iso(now), _iso(now), reason,
+                     "The job worker lease expired or its worker never started.",
+                     row["id"], state.value),
+                )
+                if cursor.rowcount == 1:
+                    recovered.append(row["id"])
+                    self._event(
+                        connection, row["id"], JobState.INTERRUPTED, "interrupted",
+                        "Worker lease expired or worker never started", {"reason": reason},
+                    )
+        return recovered
+
+    def terminal_jobs_before(self, cutoff: datetime) -> list[JobRecord]:
+        rows = []
+        placeholders = ",".join("?" for _ in TERMINAL_STATES)
+        with self._connect() as connection:
+            records = connection.execute(
+                f"SELECT * FROM jobs WHERE state IN ({placeholders})",
+                tuple(state.value for state in TERMINAL_STATES),
+            ).fetchall()
+        for row in records:
+            finished = _dt(row["finished_at"] or row["updated_at"])
+            if finished is not None and finished < cutoff:
+                rows.append(self._record(row))
+        return rows
+
+    def delete_jobs(self, job_ids: list[str]) -> int:
+        if not job_ids:
+            return 0
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            deleted = 0
+            for job_id in job_ids:
+                deleted += connection.execute(
+                    "DELETE FROM jobs WHERE id = ?", (job_id,),
+                ).rowcount
+            return deleted
+
+    def referenced_artifact_paths(self) -> set[str]:
+        with self._connect() as connection:
+            rows = connection.execute("SELECT DISTINCT path FROM job_artifacts").fetchall()
+        return {row["path"] for row in rows}
 
     def attach_artifact(self, job_id: str, ref: ArtifactRef) -> None:
         with self._connect() as connection:

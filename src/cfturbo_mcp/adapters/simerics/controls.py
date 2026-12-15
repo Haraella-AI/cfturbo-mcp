@@ -19,11 +19,13 @@ def apply_expression_updates(text: str, updates: dict[str, float]) -> tuple[str,
     changed = 0
     for expression, value in updates.items():
         pattern = re.compile(rf"(?m)^(\s*{re.escape(expression)}\s*=\s*)[^\r\n]+$")
-        replacement = rf"\g<1>{format(float(value), '.15g')}"
-        text, count = pattern.subn(replacement, text, count=1)
-        if count != 1:
+        matches = list(pattern.finditer(text))
+        if len(matches) != 1:
             raise ValueError(f"operating-point expression could not be located exactly once: {expression}")
-        changed += count
+        match = matches[0]
+        replacement = f"{match.group(1)}{format(float(value), '.15g')}"
+        text = text[:match.start()] + replacement + text[match.end():]
+        changed += 1
     return text, changed
 
 

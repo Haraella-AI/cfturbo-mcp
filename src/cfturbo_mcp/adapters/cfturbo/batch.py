@@ -86,3 +86,21 @@ def read_version(cft_path: Path) -> str:
         return ".".join(parts[:2])
     except (ET.ParseError, OSError) as exc:
         raise ValueError(f"not a readable CFturbo XML project: {cft_path}: {exc}") from exc
+
+
+def parse_project_values(cft_path: Path) -> dict[str, object]:
+    """Parse the saved project itself so verification does not trust only .cft-res."""
+    try:
+        root = ET.parse(cft_path).getroot()
+    except (ET.ParseError, OSError) as exc:
+        raise ValueError(f"not a readable CFturbo XML project: {cft_path}: {exc}") from exc
+    if root.tag != "CFturboFile":
+        raise ValueError(f"unexpected CFturbo project root element: {root.tag}")
+    values: dict[str, float] = {}
+    parents = root.findall(".//DesignPoint_Pump")
+    if len(parents) != 1:
+        raise ValueError("CFturbo project must contain exactly one DesignPoint_Pump")
+    for child in parents[0]:
+        if child.tag in {"QFlow", "Head"} and child.text:
+            values[child.tag] = float(child.text)
+    return {"version": root.get("Version"), "values": values}

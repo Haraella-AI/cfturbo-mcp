@@ -37,10 +37,26 @@ $CFTurboExe = [IO.Path]::GetFullPath($CFTurboExe)
 $terminalRoot = Join-Path $StateDir 'runtime\terminal'
 $requestsDir = Join-Path $terminalRoot 'requests'
 $responsesDir = Join-Path $terminalRoot 'responses'
+$processingDir = Join-Path $terminalRoot 'processing'
 $workerFile = Join-Path $terminalRoot 'worker.json'
 $jobsRoot = [IO.Path]::GetFullPath((Join-Path $StateDir 'jobs'))
-foreach ($dir in @($terminalRoot, $requestsDir, $responsesDir)) {
+foreach ($dir in @($terminalRoot, $requestsDir, $responsesDir, $processingDir)) {
     [void][IO.Directory]::CreateDirectory($dir)
+}
+
+# One OS mutex per state directory guarantees there can never be two live
+# workers, even if two Windows Terminal prompts start at the same instant.
+$mutexHash = [Convert]::ToHexString(
+    [Security.Cryptography.SHA256]::HashData($utf8.GetBytes($StateDir.ToLowerInvariant()))
+).Substring(0, 32)
+$script:instanceMutex = $null
+$createdNew = $false
+$script:instanceMutex = [Threading.Mutex]::new($false, "CFturboTerminalWorker_$mutexHash", [ref]$createdNew)
+if (-not $createdNew) {
+    Write-Host '[terminal-worker] another live worker already owns this state directory; refusing duplicate'
+    $script:instanceMutex.Dispose()
+    $script:instanceMutex = $null
+    exit 3
 }
 
 $script:workerId = "twp_${PID}_$([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(3)).ToLowerInvariant())"
@@ -153,8 +169,21 @@ function Invoke-CFturboRequest($Request) {
         [void]$args.Add($logFile)
         $timeoutSeconds = [double]$p.timeout_s
         if ($timeoutSeconds -lt 1 -or $timeoutSeconds -gt 900) { throw 'timeout_s must be between 1 and 900' }
+        $cancelPath = $null
+        if ($p.ContainsKey('cancel_file') -and -not [string]::IsNullOrWhiteSpace([string]$p['cancel_file'])) {
+            $cancelFile = Get-SafeName $p 'cancel_file' @('.cancel')
+            $cancelPath = Join-Path $workdir $cancelFile
+        }
     } catch {
         return (New-ErrorReceipt $Request $_.Exception.Message)
+    }
+
+    if ($null -ne $cancelPath -and (Test-Path -LiteralPath $cancelPath -PathType Leaf)) {
+        $base.status = 'cancelled'
+        $base.finished_at = [DateTime]::UtcNow.ToString('o')
+        $base.error = 'CFturbo request was cancelled before process launch'
+        $base.duration_ms = 0
+        return $base
     }
 
     $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -172,16 +201,31 @@ function Invoke-CFturboRequest($Request) {
         $deadline = [DateTime]::UtcNow.AddSeconds($timeoutSeconds)
         while (-not $proc.HasExited) {
             Write-Heartbeat
+            if ($null -ne $cancelPath -and (Test-Path -LiteralPath $cancelPath -PathType Leaf)) {
+                try { $proc.Kill($true) } catch { try { $proc.Kill() } catch {} }
+                $exited = $proc.WaitForExit(5000)
+                $base.status = if ($exited) { 'cancelled' } else { 'error' }
+                $base.finished_at = [DateTime]::UtcNow.ToString('o')
+                $base.duration_ms = [int]$watch.Elapsed.TotalMilliseconds
+                if ($exited) { $base.returncode = $proc.ExitCode }
+                $base.error = if ($exited) { 'CFturbo process cancelled' } else { 'cancelled but process exit was not confirmed' }
+                return $base
+            }
             if ([DateTime]::UtcNow -ge $deadline) {
                 try { $proc.Kill($true) } catch { try { $proc.Kill() } catch {} }
-                [void]$proc.WaitForExit(5000)
+                $exited = $proc.WaitForExit(5000)
                 $base.status = 'timeout'
                 $base.finished_at = [DateTime]::UtcNow.ToString('o')
                 $base.duration_ms = [int]$watch.Elapsed.TotalMilliseconds
-                $base.returncode = $proc.ExitCode
                 $base.timed_out = $true
                 $base.log_file = $logFile
-                $base.error = "CFturbo process exceeded $timeoutSeconds seconds and was killed"
+                if ($exited) {
+                    $base.returncode = $proc.ExitCode
+                    $base.error = "CFturbo process exceeded $timeoutSeconds seconds and was killed"
+                } else {
+                    $base.status = 'error'
+                    $base.error = "CFturbo exceeded $timeoutSeconds seconds and process exit was not confirmed"
+                }
                 return $base
             }
             Start-Sleep -Milliseconds 100
@@ -199,18 +243,6 @@ function Invoke-CFturboRequest($Request) {
         $base.error = $_.Exception.Message
         return $base
     }
-}
-
-# One live worker per state directory.
-$existing = Read-JsonOrNull $workerFile
-if ($null -ne $existing -and $existing.pid -ne $PID) {
-    try {
-        $age = ([DateTime]::UtcNow - [DateTime]::Parse([string]$existing.updated_at).ToUniversalTime()).TotalSeconds
-        if ($age -le 5 -and $existing.state -in @('idle', 'busy')) {
-            Write-Host "[terminal-worker] another live worker is already running (pid=$($existing.pid)); refusing duplicate"
-            exit 3
-        }
-    } catch {}
 }
 
 if ($Once -and $StartupDelayMilliseconds -gt 0) {
@@ -239,15 +271,45 @@ try {
             Start-Sleep -Milliseconds $PollMilliseconds
             continue
         }
-        $requestPath = $files[0].FullName
+        $claimSource = $files[0]
+        $claimPath = Join-Path $processingDir "$($script:workerId)_$([Guid]::NewGuid().ToString('N'))_$($claimSource.Name)"
+        try {
+            [IO.File]::Move($claimSource.FullName, $claimPath)
+        } catch {
+            # Another worker claimed this request first; scan again.
+            continue
+        }
+        $requestPath = $claimPath
         $request = Read-JsonOrNull $requestPath
         if ($null -eq $request -or [string]::IsNullOrWhiteSpace([string]$request.request_id)) {
             Remove-Item -LiteralPath $requestPath -Force -ErrorAction SilentlyContinue
             continue
         }
         $requestId = [string]$request.request_id
+        if ($requestId -notmatch '^req_[0-9]+_[0-9a-fA-F]+$') {
+            Remove-Item -LiteralPath $requestPath -Force -ErrorAction SilentlyContinue
+            continue
+        }
         $responsePath = Join-Path $responsesDir "$requestId.json"
         if (Test-Path -LiteralPath $responsePath) {
+            Remove-Item -LiteralPath $requestPath -Force -ErrorAction SilentlyContinue
+            continue
+        }
+        $freshRequest = $true
+        try {
+            $createdAt = [DateTimeOffset]::Parse([string]$request.created_at).UtcDateTime
+            $requestTimeout = [double]$request.payload.timeout_s
+            $ageSeconds = ([DateTime]::UtcNow - $createdAt).TotalSeconds
+            if ($requestTimeout -le 0 -or $ageSeconds -gt ($requestTimeout + 180)) {
+                $freshRequest = $false
+            }
+        } catch {
+            $freshRequest = $false
+        }
+        if (-not $freshRequest) {
+            try {
+                Write-JsonAtomic $responsePath (New-ErrorReceipt $request 'stale request expired before execution')
+            } catch {}
             Remove-Item -LiteralPath $requestPath -Force -ErrorAction SilentlyContinue
             continue
         }
@@ -271,6 +333,11 @@ try {
     $current = Read-JsonOrNull $workerFile
     if ($null -ne $current -and $current.worker_id -eq $script:workerId) {
         Remove-Item -LiteralPath $workerFile -Force -ErrorAction SilentlyContinue
+    }
+    if ($null -ne $script:instanceMutex) {
+        try { $script:instanceMutex.ReleaseMutex() } catch {}
+        try { $script:instanceMutex.Dispose() } catch {}
+        $script:instanceMutex = $null
     }
     Write-Host '[terminal-worker] stopped'
 }

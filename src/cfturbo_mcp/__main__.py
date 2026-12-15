@@ -22,8 +22,9 @@ def _common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--cfturbo-exe", default=None)
     parser.add_argument("--simerics-plus-exe", default=None)
     parser.add_argument("--simerics-mp-exe", default=None)
-    parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
+    parser.add_argument("--retention-days", type=int, default=None,
+                        help="Days to keep terminal jobs, work directories and unreferenced artifacts; 0 disables (default 30)")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -50,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     config = ServerConfig.from_values(
         state_dir=args.state_dir, cfturbo_exe=args.cfturbo_exe,
         simerics_plus_exe=args.simerics_plus_exe, simerics_mp_exe=args.simerics_mp_exe,
-        threads=args.threads, log_level=args.log_level,
+        log_level=args.log_level, retention_days=args.retention_days,
     )
     runtime = build_runtime(config)
     if args.command == "worker":
@@ -72,6 +73,9 @@ def main(argv: list[str] | None = None) -> int:
     # Import lazily so ``version`` and ``preflight`` stay lightweight.
     from cfturbo_mcp.mcp_server.server import create_server
 
+    runtime.job_store.recover_stale_jobs()
+    from cfturbo_mcp.composition import cleanup_expired_state
+    cleanup_expired_state(runtime)
     create_server(runtime).run(transport="stdio")
     return 0
 

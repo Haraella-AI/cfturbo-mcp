@@ -76,11 +76,9 @@ export const Config = z ? z.object({
   cfturboExe: z.string().default(DEFAULTS.cfturboExe).volatile()
     .description('CFturbo executable checked by env_preflight'),
   simericsPlusExe: z.string().default(DEFAULTS.simericsPlusExe).volatile()
-    .description('SimericsMP+ executable used by the future Simerics adapter'),
+    .description('SimericsMP+ executable used for GUI mesh building, background solves and flow curves'),
   simericsMpExe: z.string().default(DEFAULTS.simericsMpExe).volatile()
     .description('Optional non-Plus SimericsMP executable'),
-  threads: z.number().step(1).min(1).max(128).default(DEFAULTS.threads).volatile()
-    .description('Solver thread count passed to the MCP server'),
   startupTimeoutMs: z.number().step(1).min(1000).default(DEFAULTS.startupTimeoutMs).volatile()
     .description('MCP connection and initial tool discovery timeout in milliseconds'),
   toolCallTimeoutMs: z.number().step(1).min(1000).default(DEFAULTS.toolCallTimeoutMs).volatile()
@@ -108,11 +106,16 @@ export function apply(ctx, config) {
       return
     }
     const snapshot = JSON.stringify(entry)
-    if (snapshot === last) return
+    // Only skip when this exact snapshot is still live.  After a failed
+    // re-registration `last` is cleared, so reverting to the previously good
+    // config must reconnect instead of matching a stale snapshot.
+    if (snapshot === last && dispose !== null) return
     try {
       if (dispose) {
-        dispose()
+        const previous = dispose
         dispose = null
+        last = ''
+        previous()
       }
       try {
         mkdirSync(values.stateDir, { recursive: true })
@@ -126,6 +129,7 @@ export function apply(ctx, config) {
     } catch (err) {
       lastError = String(err?.message || err)
       console.error(`[cfturbo-mcp] failed to register MCP server: ${lastError}`)
+      last = ''
     }
   }
   mount()

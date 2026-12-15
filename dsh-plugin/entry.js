@@ -15,7 +15,6 @@ export const DEFAULTS = {
   cfturboExe: 'C:\\Program Files\\CFturbo 2026.2.2\\CFturbo.exe',
   simericsPlusExe: 'C:\\Program Files\\Simerics\\SimericsMP+.exe',
   simericsMpExe: 'C:\\Program Files\\Simerics\\SimericsMP.exe',
-  threads: 4,
   startupTimeoutMs: 30000,
   toolCallTimeoutMs: 60000,
   logLevel: 'INFO',
@@ -50,7 +49,6 @@ export function normalizeConfig(config = {}) {
     cfturboExe: text(read('cfturboExe'), DEFAULTS.cfturboExe),
     simericsPlusExe: text(read('simericsPlusExe'), DEFAULTS.simericsPlusExe),
     simericsMpExe: text(read('simericsMpExe'), DEFAULTS.simericsMpExe),
-    threads: positiveInt(read('threads'), DEFAULTS.threads, 128),
     startupTimeoutMs: positiveInt(read('startupTimeoutMs'), DEFAULTS.startupTimeoutMs, 600000),
     toolCallTimeoutMs: positiveInt(read('toolCallTimeoutMs'), DEFAULTS.toolCallTimeoutMs, 3600000),
     logLevel: ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'].includes(String(read('logLevel')).toUpperCase())
@@ -70,7 +68,6 @@ export function buildEntry(config = {}) {
     '--state-dir', c.stateDir,
     '--cfturbo-exe', c.cfturboExe,
     '--simerics-plus-exe', c.simericsPlusExe,
-    '--threads', String(c.threads),
     '--log-level', c.logLevel,
   ]
   if (c.simericsMpExe) args.push('--simerics-mp-exe', c.simericsMpExe)

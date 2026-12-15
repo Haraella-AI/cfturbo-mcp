@@ -23,6 +23,10 @@ class InvalidJobTransition(CftError):
     code = "INVALID_JOB_TRANSITION"
 
 
+class JobCancelled(CftError):
+    code = "JOB_CANCELLED"
+
+
 class ArtifactError(CftError):
     code = "ARTIFACT_ERROR"
 

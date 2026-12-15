@@ -28,7 +28,8 @@ from typing import Any, Iterator
 
 from pydantic import BaseModel
 
-from cfturbo_mcp.domain.errors import TerminalRequestError, TerminalUnavailableError
+from cfturbo_mcp.adapters.windows.resource_lock import ExclusiveFileLock
+from cfturbo_mcp.domain.errors import JobCancelled, TerminalRequestError, TerminalUnavailableError
 
 PROTOCOL_VERSION = 1
 ALLOWED_REQUESTS = ("cfturbo.batch_update", "cfturbo.export")
@@ -54,7 +55,15 @@ def read_json(path: Path) -> Any | None:
 
 
 def find_project_terminal_script() -> Path | None:
-    """Locate scripts/terminal_worker.ps1 in this source/editable installation."""
+    """Locate the packaged worker first, then the source/editable checkout."""
+    try:
+        from importlib.resources import files
+
+        packaged = files("cfturbo_mcp").joinpath("resources", "terminal_worker.ps1")
+        if packaged.is_file():
+            return Path(str(packaged))
+    except (ImportError, OSError, TypeError):
+        pass
     here = Path(__file__).resolve()
     for parent in here.parents:
         candidate = parent / "scripts" / "terminal_worker.ps1"
@@ -150,31 +159,40 @@ class TerminalBroker:
         )
 
     @contextmanager
-    def _one_cfturbo_at_a_time(self, wait_timeout_s: float) -> Iterator[None]:
-        self.lock_file.parent.mkdir(parents=True, exist_ok=True)
-        deadline = time.monotonic() + wait_timeout_s
-        while True:
-            try:
-                descriptor = os.open(self.lock_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                with os.fdopen(descriptor, "w", encoding="ascii") as handle:
-                    handle.write(f"{os.getpid()}\n{utc_iso()}\n")
-                break
-            except FileExistsError:
-                try:
-                    if time.time() - self.lock_file.stat().st_mtime > 900:
-                        self.lock_file.unlink(missing_ok=True)
-                        continue
-                except OSError:
-                    continue
-                if time.monotonic() >= deadline:
-                    raise TerminalRequestError("timed out waiting for another CFturbo terminal job to finish")
-                time.sleep(0.1)
+    def _one_cfturbo_at_a_time(
+        self, wait_timeout_s: float, should_cancel: Any = None,
+    ) -> Iterator[None]:
+        lock = ExclusiveFileLock(self.lock_file)
+        lock.acquire(wait_timeout_s=wait_timeout_s, should_cancel=should_cancel)
         try:
             yield
         finally:
-            self.lock_file.unlink(missing_ok=True)
+            lock.release()
 
-    def execute(self, kind: str, payload: dict[str, Any], *, timeout_s: float) -> dict[str, Any]:
+    @staticmethod
+    def _signal_cancel(request: dict[str, Any]) -> None:
+        try:
+            working_dir = Path(str(request.get("payload", {}).get("working_dir", "")))
+            cancel_name = str(request.get("payload", {}).get("cancel_file", ""))
+            if working_dir.is_dir() and cancel_name and Path(cancel_name).name == cancel_name:
+                (working_dir / cancel_name).write_text("cancel\n", encoding="utf-8")
+        except OSError:
+            pass
+
+    @staticmethod
+    def _clear_cancel(request: dict[str, Any]) -> None:
+        try:
+            working_dir = Path(str(request.get("payload", {}).get("working_dir", "")))
+            cancel_name = str(request.get("payload", {}).get("cancel_file", ""))
+            if cancel_name and Path(cancel_name).name == cancel_name:
+                (working_dir / cancel_name).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def execute(
+        self, kind: str, payload: dict[str, Any], *, timeout_s: float,
+        should_cancel: Any = None,
+    ) -> dict[str, Any]:
         """Enqueue one whitelisted command and wait for its one-shot worker.
 
         A receipt describes a returned process, not business success. Callers
@@ -185,14 +203,17 @@ class TerminalBroker:
         """
         if kind not in ALLOWED_REQUESTS:
             raise TerminalRequestError(f"request kind is not allowed: {kind}")
-        with self._one_cfturbo_at_a_time(timeout_s + 20):
+        with self._one_cfturbo_at_a_time(timeout_s + 20, should_cancel=should_cancel):
             request_id = f"req_{time.time_ns()}_{secrets.token_hex(4)}"
             request = {
                 "schema_version": PROTOCOL_VERSION,
                 "request_id": request_id,
                 "kind": kind,
                 "created_at": utc_iso(),
-                "payload": {**payload, "timeout_s": float(timeout_s)},
+                "payload": {
+                    **payload, "timeout_s": float(timeout_s),
+                    "cancel_file": f"{request_id}.cancel",
+                },
             }
             request_path = self.requests_dir / f"{request_id}.json"
             response_path = self.responses_dir / f"{request_id}.json"
@@ -210,20 +231,49 @@ class TerminalBroker:
             human_grace = max(30.0, min(timeout_s, 120.0))
             wait_worker_until = time.monotonic() + human_grace
             deadline = time.monotonic() + timeout_s + 20.0
+            last_cancel_check = 0.0
+            cancel_sent = False
+            cancel_deadline: float | None = None
             while True:
                 response = read_json(response_path)
                 if isinstance(response, dict):
+                    self._clear_cancel(request)
                     if response.get("schema_version") != PROTOCOL_VERSION or response.get("request_id") != request_id:
                         raise TerminalRequestError("terminal worker returned a mismatched receipt")
-                    if response.get("status") == "error":
+                    if response.get("status") in {"error", "expired"}:
                         raise TerminalRequestError(str(response.get("error") or "terminal worker rejected the request"))
+                    if response.get("status") == "cancelled":
+                        raise JobCancelled(str(response.get("error") or "CFturbo job was cancelled"))
                     return response
+                now = time.monotonic()
+                if should_cancel is not None and not cancel_sent and now - last_cancel_check >= 0.2:
+                    last_cancel_check = now
+                    if should_cancel():
+                        cancel_sent = True
+                        self._signal_cancel(request)
+                        try:
+                            request_path.unlink()
+                            removed = True
+                        except FileNotFoundError:
+                            removed = False
+                        if removed:
+                            raise JobCancelled("CFturbo job cancelled before the worker claimed the request")
+                        # A worker already claimed the request; wait for its
+                        # explicit cancelled receipt so we know the process
+                        # has stopped before reporting a terminal state.
+                        worker_seen = True
+                        cancel_deadline = now + 30.0
+                if cancel_deadline is not None and now >= cancel_deadline:
+                    raise TerminalRequestError(
+                        "cancellation was requested but the CFturbo worker did not confirm process exit"
+                    )
                 if not worker_seen:
                     current = self.health()
                     if current.status in {"ready", "busy"}:
                         worker_seen = True
                         deadline = time.monotonic() + timeout_s + 20.0
                     elif time.monotonic() >= wait_worker_until:
+                        self._signal_cancel(request)
                         request_path.unlink(missing_ok=True)
                         command = self.manual_command()
                         raise TerminalUnavailableError(
@@ -231,6 +281,7 @@ class TerminalBroker:
                             f"{int(human_grace)} seconds. Open Windows Terminal and run: {command or 'terminal_worker.ps1'}"
                         )
                 elif time.monotonic() >= deadline:
+                    self._signal_cancel(request)
                     request_path.unlink(missing_ok=True)
                     raise TerminalRequestError(f"timed out waiting for CFturbo terminal worker receipt ({timeout_s}s)")
                 time.sleep(0.05)

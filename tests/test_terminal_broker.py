@@ -8,7 +8,7 @@ import pytest
 from cfturbo_mcp.adapters.windows.terminal_broker import (
     TerminalBroker, read_json, utc_iso, write_json_atomic,
 )
-from cfturbo_mcp.domain.errors import TerminalUnavailableError
+from cfturbo_mcp.domain.errors import JobCancelled, TerminalUnavailableError
 
 
 def test_missing_and_stale_worker_are_not_ready(tmp_path):
@@ -70,3 +70,49 @@ def test_on_demand_mode_exposes_manual_one_shot_command_without_worker(tmp_path)
     assert command is not None
     assert str(script) in command and str(exe) in command and str(tmp_path) in command
     assert "-Once" in command and "-ExitHost" in command
+
+
+def test_claimed_request_cancellation_waits_for_cancelled_receipt(tmp_path):
+    broker = TerminalBroker(tmp_path)
+    work = tmp_path / "work"
+    work.mkdir()
+    processing = broker.root / "processing"
+    processing.mkdir()
+    write_json_atomic(broker.worker_file, {
+        "state": "idle", "pid": 42, "worker_id": "fake", "updated_at": utc_iso(),
+    })
+    claimed = threading.Event()
+
+    def fake_worker():
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            requests = list(broker.requests_dir.glob("req_*.json"))
+            if requests:
+                claim = processing / requests[0].name
+                requests[0].rename(claim)
+                req = read_json(claim)
+                claimed.set()
+                cancel_file = work / req["payload"]["cancel_file"]
+                until = time.time() + 5
+                while time.time() < until and not cancel_file.exists():
+                    time.sleep(0.01)
+                write_json_atomic(broker.responses_dir / f"{req['request_id']}.json", {
+                    "schema_version": 1, "request_id": req["request_id"],
+                    "kind": req["kind"], "status": "cancelled", "error": "cancelled fake process",
+                })
+                claim.unlink(missing_ok=True)
+                return
+            time.sleep(0.01)
+
+    thread = threading.Thread(target=fake_worker, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(JobCancelled, match="cancelled"):
+            broker.execute(
+                "cfturbo.batch_update", {"working_dir": str(work)}, timeout_s=10,
+                should_cancel=claimed.is_set,
+            )
+    finally:
+        thread.join(timeout=2)
+    assert claimed.is_set()
+    assert list(broker.requests_dir.glob("req_*.json")) == []

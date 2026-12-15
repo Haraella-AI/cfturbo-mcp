@@ -74,9 +74,11 @@ class PreflightService:
         checks: list[Check] = []
         notes = [
             "CFturbo runs on demand without a persistent terminal: when a job needs CFturbo, open Windows Terminal and run the reported manual_command; the one-shot worker exits and closes its window after the job.",
-            "Simerics GUI first-mesh (SGrd), background solving, derived operating points and tail-stability analysis are implemented. Curves/NPSH, engineering certification and optimization remain future work.",
+            "Simerics GUI first-mesh (SGrd), background solving, derived operating points, tail-stability analysis and fixed-mesh flow curves are implemented. NPSH, engineering certification and optimization remain future work.",
         ]
         blocked = False
+        job_store_ok = False
+        filesystem_writable = False
         try:
             cfg.ensure_directories()
             checks.append(Check(id="state_dir", status="ok", summary="State directory is available",
@@ -94,6 +96,7 @@ class PreflightService:
                 job_count = connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
             finally:
                 connection.close()
+            job_store_ok = True
             checks.append(Check(id="job_store", status="ok", summary="SQLite job store is readable",
                                 detail=str(cfg.db_path)))
         except sqlite3.Error as exc:
@@ -105,6 +108,7 @@ class PreflightService:
             probe = cfg.state_dir / f".preflight-{os.getpid()}.tmp"
             probe.write_text("ok", encoding="utf-8")
             probe.unlink()
+            filesystem_writable = True
             checks.append(Check(id="filesystem_write", status="ok", summary="State directory is writable"))
         except OSError as exc:
             blocked = True
@@ -136,16 +140,6 @@ class PreflightService:
                                     summary=f"Optional {app.id} executable not present",
                                     detail=app.configured_path or "No path configured"))
 
-        capabilities = {
-            "mcp.core": True,
-            "job_store": not blocked,
-            "artifact_store": True,
-            "cfturbo.batch": True,
-            "simerics.gui_mesh": True,
-            "simerics.run": True,
-            "baseline": False,
-            "optimization": False,
-        }
         terminal_health: dict[str, object]
         if self.terminal is None:
             terminal_health = {"status": "unavailable", "detail": "terminal broker not configured"}
@@ -166,11 +160,25 @@ class PreflightService:
                 checks.append(Check(id="terminal_bridge", status="warning",
                                     summary=f"CFturbo terminal worker is {evidence.status}",
                                     detail="Inside an interactive Windows Terminal run: & <repo>/scripts/terminal_worker.ps1 -StateDir <stateDir> -CFTurboExe <path>"))
+        terminal_usable = terminal_health.get("status") in {"ready", "busy", "on_demand"}
+        apps_by_id = {item.id: item for item in applications}
+        simerics_usable = bool(
+            apps_by_id["simerics_mp_plus"].exists and filesystem_writable
+        )
+        capabilities = {
+            "mcp.core": True,
+            "job_store": job_store_ok and filesystem_writable,
+            "artifact_store": filesystem_writable,
+            "cfturbo.batch": bool(apps_by_id["cfturbo"].exists and terminal_usable),
+            "simerics.gui_mesh": simerics_usable,
+            "simerics.run": simerics_usable,
+            "simerics.curves": simerics_usable,
+        }
         checks.extend([
-            Check(id="capability.cfturbo.batch", status="ok" if terminal_health.get("status") in {"ready", "busy", "on_demand"} else "info",
+            Check(id="capability.cfturbo.batch", status="ok" if capabilities["cfturbo.batch"] else "info",
                   summary="CFturbo batch update/export uses a one-shot interactive Windows Terminal worker that exits after its job"),
-            Check(id="capability.simerics", status="ok",
-                  summary="Simerics GUI first-mesh and SimericsMP+ background solver/result parser are implemented"),
+            Check(id="capability.simerics", status="ok" if simerics_usable else "info",
+                  summary="Simerics GUI first-mesh, background solver, result parser and fixed-mesh curves are implemented"),
         ])
 
         has_app_warning = any(item.status == "error" for item in checks) and not blocked

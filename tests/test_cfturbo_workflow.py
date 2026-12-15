@@ -31,15 +31,20 @@ def _runtime(tmp_path):
 class FakeTerminal:
     """Behaves like the interactive worker at the file boundary, without launching CFturbo."""
 
-    def __init__(self, *, export_ok=True):
+    def __init__(self, *, export_ok=True, bad_project=False, bad_sdsp=False):
         self.calls = []
         self.export_ok = export_ok
+        self.bad_project = bad_project
+        self.bad_sdsp = bad_sdsp
 
     def health(self):
         return {"status": "ready", "state": "idle", "pid": 1}
 
-    def execute(self, kind, payload, *, timeout_s):
+    def execute(self, kind, payload, *, timeout_s, should_cancel=None):
         self.calls.append((kind, payload, timeout_s))
+        if should_cancel is not None and should_cancel():
+            from cfturbo_mcp.domain.errors import JobCancelled
+            raise JobCancelled("test cancellation")
         work = Path(payload["working_dir"])
         if kind == "cfturbo.batch_update":
             batch = ET.parse(work / payload["batch_file"]).getroot()
@@ -57,12 +62,26 @@ class FakeTerminal:
                 value = float(child.text) * (1.002 if child.tag == "Head" else 1.0)
                 values.append(f'<{child.tag} Type="Float" Unit="{child.attrib.get("Unit", "")}">{value:.17g}</{child.tag}>')
             (work / "input.cft-res").write_text(result.format(values="\n".join(values), state="success"), encoding="utf-8")
-            (work / "updated.cft").write_text(SOURCE, encoding="utf-8")
+            project = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<CFturboFile Version="2026.2"><CFturboProject><DesignPoint_Pump>'
+                + "".join(values)
+                + "</DesignPoint_Pump></CFturboProject></CFturboFile>"
+            )
+            (work / "updated.cft").write_text(
+                SOURCE if self.bad_project else project, encoding="utf-8",
+            )
             (work / payload["log_file"]).write_text("Batch mode terminated. Export-like test fixture.\n", encoding="utf-8")
             return {"status": "process_returned", "returncode": -1073741510, "duration_ms": 1234}
         if kind == "cfturbo.export":
-            (work / "input.spro").write_text("<simulation program='SimericsMP'/>", encoding="utf-8")
+            (work / "input.spro").write_text(
+                '<simulation program="SimericsMP+" version="6.1.2">'
+                '<surface file="input_Co1_A.stl"/><surface file="input_Co2_B.stl"/>'
+                '<build operation="general mesh"/></simulation>', encoding="utf-8"
+            )
             (work / "input.sdsp").write_text("<views/>", encoding="utf-8")
+            if self.bad_sdsp:
+                (work / "input.sdsp").write_text("", encoding="utf-8")
             (work / "input_Co1_A.stl").write_bytes(b"solid a\nendsolid a\n")
             (work / "input_Co2_B.stl").write_bytes(b"solid b\nendsolid b\n")
             marker = "Export completed successfully!" if self.export_ok else "Export canceled! Requirements not complied!"
@@ -124,3 +143,30 @@ def test_export_without_success_marker_fails_job(tmp_path):
     assert failed.state == JobState.FAILED
     assert failed.error_code == "WORKFLOW_VALIDATION_FAILED"
     assert "success marker" in failed.error_message
+
+
+def test_update_rejects_output_project_that_disagrees_with_cft_res(tmp_path):
+    runtime = _runtime(tmp_path)
+    runtime.cfturbo.terminal = FakeTerminal(bad_project=True)
+    source = tmp_path / "source.cft"
+    source.write_text(SOURCE, encoding="utf-8")
+    job = runtime.job_store.create_job(
+        "cft_apply_updates", "cfturbo",
+        {"source_cft": str(source), "updates": {"design.head_m": 160.0}, "timeout_s": 60},
+    )
+    assert run_job(runtime, job.id) == 1
+    failed = runtime.job_store.require_job(job.id)
+    assert failed.state == JobState.FAILED
+    assert "DesignPoint_Pump" in failed.error_message or "does not match" in failed.error_message
+
+
+def test_export_rejects_empty_sdsp_even_with_success_marker(tmp_path):
+    runtime = _runtime(tmp_path)
+    runtime.cfturbo.terminal = FakeTerminal(bad_sdsp=True)
+    source = tmp_path / "source.cft"
+    source.write_text(SOURCE, encoding="utf-8")
+    job = runtime.job_store.create_job(
+        "cft_export_simerics", "cfturbo", {"source_cft": str(source), "timeout_s": 60},
+    )
+    assert run_job(runtime, job.id) == 1
+    assert "incomplete" in runtime.job_store.require_job(job.id).error_message

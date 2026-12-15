@@ -29,6 +29,7 @@ class JobService:
         return self.store.create_job(operation, resource, payload, parent_job_id=parent_job_id)
 
     def get_view(self, job_id: str, *, include_events: bool = True) -> dict[str, Any]:
+        self.store.recover_stale_jobs(job_id=job_id)
         job = self.store.require_job(job_id)
         view = job.model_dump(mode="json", exclude={"payload"})
         view["terminal"] = job.terminal
@@ -42,6 +43,7 @@ class JobService:
         return view
 
     def cancel_view(self, job_id: str) -> dict[str, Any]:
+        self.store.recover_stale_jobs(job_id=job_id)
         before = self.store.require_job(job_id)
         after = self.store.cancel(job_id)
         if before.terminal:
@@ -49,7 +51,11 @@ class JobService:
         elif after.state.value == "cancelled":
             message = "Job cancelled before it started."
         else:
-            message = "A cancellation request has been recorded. The current CFturbo terminal worker does not yet interrupt an in-flight process; cancellation is not guaranteed."
+            message = "Cancellation requested; the running worker will stop the job at its next control check."
         view = self.get_view(job_id)
         view["cancel_outcome"] = message
         return view
+
+    def cancellation_requested(self, job_id: str) -> bool:
+        job = self.store.require_job(job_id)
+        return job.cancel_requested or job.state.value != "running"

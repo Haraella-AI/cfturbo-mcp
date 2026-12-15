@@ -14,7 +14,6 @@
         cfturboExe: 'C:/Program Files/CFturbo 2026.2.2/CFturbo.exe'
         simericsPlusExe: 'C:/Program Files/Simerics/SimericsMP+.exe'
         simericsMpExe: 'C:/Program Files/Simerics/SimericsMP.exe'
-        threads: 4
         startupTimeoutMs: 30000
         toolCallTimeoutMs: 60000
         logLevel: INFO

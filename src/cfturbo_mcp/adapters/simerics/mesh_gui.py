@@ -12,10 +12,11 @@ from __future__ import annotations
 import subprocess
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from cfturbo_mcp.adapters.simerics.case import inspect_spro
-from cfturbo_mcp.domain.errors import SimericsMeshError
+from cfturbo_mcp.adapters.simerics.case import contained_path, inspect_spro, sole_sgrd_include
+from cfturbo_mcp.adapters.simerics.runner import _kill_process_tree
+from cfturbo_mcp.domain.errors import JobCancelled, SimericsMeshError
 
 
 class GuiMeshBuilder:
@@ -58,7 +59,7 @@ class GuiMeshBuilder:
             win32api.CloseHandle(handle)
 
     @staticmethod
-    def _press_save(hwnd: int) -> None:
+    def _press_save(hwnd: int) -> bool:
         import win32api
         import win32con
         import win32gui
@@ -69,6 +70,12 @@ class GuiMeshBuilder:
         except Exception:
             pass
         time.sleep(0.2)
+        try:
+            if win32gui.GetForegroundWindow() != hwnd:
+                # Never broadcast Ctrl+S into someone else's foreground app.
+                return False
+        except Exception:
+            return False
         vk_control, vk_s, key_up = 0x11, 0x53, win32con.KEYEVENTF_KEYUP
         win32api.keybd_event(vk_control, 0, 0, 0)
         try:
@@ -78,6 +85,7 @@ class GuiMeshBuilder:
             win32api.keybd_event(vk_s, 0, key_up, 0)
         finally:
             win32api.keybd_event(vk_control, 0, key_up, 0)
+        return True
 
     @staticmethod
     def _close(proc: subprocess.Popen[bytes], hwnd: int | None) -> None:
@@ -91,13 +99,14 @@ class GuiMeshBuilder:
         try:
             proc.wait(timeout=8)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            _kill_process_tree(proc)
             try:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 pass
 
-    def build(self, spro_path: Path, *, timeout_s: float = 600.0) -> dict[str, Any]:
+    def build(self, spro_path: Path, *, timeout_s: float = 600.0,
+              should_cancel: Callable[[], bool] | None = None) -> dict[str, Any]:
         import win32con
         import win32gui
 
@@ -124,6 +133,8 @@ class GuiMeshBuilder:
             # Phase 1: wait for the project window (not the initial splash).
             title = ""
             while time.monotonic() < deadline:
+                if should_cancel is not None and should_cancel():
+                    raise JobCancelled("GUI meshing cancelled while waiting for the project window")
                 if proc.poll() is not None:
                     raise SimericsMeshError(f"Simerics GUI exited before meshing (exit={proc.returncode})")
                 windows = self._visible_windows(proc.pid)
@@ -143,6 +154,8 @@ class GuiMeshBuilder:
             previous = self._cpu_seconds(proc.pid)
             while time.monotonic() < deadline:
                 time.sleep(1.0)
+                if should_cancel is not None and should_cancel():
+                    raise JobCancelled("GUI meshing cancelled while building the volume mesh")
                 if proc.poll() is not None:
                     raise SimericsMeshError(f"Simerics GUI exited while building mesh (exit={proc.returncode})")
                 current = self._cpu_seconds(proc.pid)
@@ -158,6 +171,8 @@ class GuiMeshBuilder:
             last_save = 0.0
             saved: dict[str, Any] | None = None
             while time.monotonic() < deadline:
+                if should_cancel is not None and should_cancel():
+                    raise JobCancelled("GUI meshing cancelled while saving the mesh")
                 now = time.monotonic()
                 if now - last_save >= 4.0:
                     self._press_save(hwnd)
@@ -167,19 +182,29 @@ class GuiMeshBuilder:
                 except (OSError, ValueError):
                     after = None
                 if after and after["mesh_ready"] and after["sha256"] != before["sha256"]:
-                    sgrd = workdir / after["grid_includes"][0]["name"]
-                    size1 = sgrd.stat().st_size
-                    time.sleep(0.8)
-                    after2 = inspect_spro(spro_path)
-                    if after2["mesh_ready"] and sgrd.stat().st_size == size1 and size1 > 1_000_000:
-                        saved = after2
-                        break
+                    try:
+                        sgrd = contained_path(workdir, str(sole_sgrd_include(after)["name"]))
+                        size1 = sgrd.stat().st_size
+                    except (OSError, ValueError):
+                        sgrd = None
+                        size1 = -1
+                    if sgrd is not None:
+                        time.sleep(0.8)
+                        after2 = inspect_spro(spro_path)
+                        if (
+                            after2["mesh_ready"]
+                            and sgrd.stat().st_size == size1
+                            and after2["sha256"] == after["sha256"]
+                            and size1 > 1_000_000
+                        ):
+                            saved = after2
+                            break
                 if proc.poll() is not None and saved is None:
                     raise SimericsMeshError(f"Simerics GUI exited before save completed (exit={proc.returncode})")
                 time.sleep(0.5)
             if saved is None:
                 raise SimericsMeshError("timed out waiting for GUI-built SGrd and rewritten include-SPRO")
-            sgrd_path = workdir / saved["grid_includes"][0]["name"]
+            sgrd_path = contained_path(workdir, str(sole_sgrd_include(saved)["name"]))
             return {
                 "gui_pid": proc.pid, "gui_title": title,
                 "duration_ms": int((time.monotonic() - started) * 1000),

@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import math
 import shutil
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-from cfturbo_mcp.adapters.cfturbo.batch import parse_result, read_version, render_update_batch
+from cfturbo_mcp.adapters.cfturbo.batch import (
+    parse_project_values, parse_result, read_version, render_update_batch,
+)
+from cfturbo_mcp.adapters.simerics.case import inspect_spro
 from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
 from cfturbo_mcp.adapters.windows.terminal_broker import TerminalBroker
 from cfturbo_mcp.config import ServerConfig
@@ -105,6 +110,7 @@ class CfturboDesignService:
                 "stderr_file": "cf-turbo.stderr.log",
             },
             timeout_s=timeout_s,
+            should_cancel=lambda: self.jobs.cancellation_requested(job_id),
         )
         if response.get("status") == "timeout":
             raise WorkflowValidationError(str(response.get("error") or "CFturbo update timed out"))
@@ -123,6 +129,26 @@ class CfturboDesignService:
         if not output_file.is_file() or output_file.stat().st_size == 0:
             raise WorkflowValidationError("CFturbo did not write a non-empty updated .cft file")
         realized_internal = dict(parsed["values"])  # tag -> internal value
+        try:
+            project = parse_project_values(output_file)
+        except ValueError as exc:
+            raise WorkflowValidationError(f"cannot parse saved CFturbo project: {exc}") from exc
+        project_version = str(project.get("version") or "")
+        if project_version.split(".")[:2] != version.split(".")[:2]:
+            raise WorkflowValidationError(
+                f"saved CFturbo project version {project_version!r} does not match input {version!r}"
+            )
+        project_values = project.get("values", {})
+        assert isinstance(project_values, dict)
+        for tag, expected_value in realized_internal.items():
+            actual_value = project_values.get(tag)
+            if actual_value is None or not math.isclose(
+                float(actual_value), float(expected_value), rel_tol=1e-9, abs_tol=1e-12,
+            ):
+                raise WorkflowValidationError(
+                    f"saved project value for {tag} ({actual_value!r}) does not match "
+                    f"the realized .cft-res value ({expected_value!r})"
+                )
         realized = realize_requested(requested_keys, realized_internal)
         missing_realized = [key for key in requested_keys if key not in realized]
         if missing_realized:
@@ -175,6 +201,7 @@ class CfturboDesignService:
                 "stderr_file": "cf-turbo-export.stderr.log",
             },
             timeout_s=timeout_s,
+            should_cancel=lambda: self.jobs.cancellation_requested(job_id),
         )
         if response.get("status") == "timeout":
             raise WorkflowValidationError(str(response.get("error") or "CFturbo export timed out"))
@@ -195,8 +222,27 @@ class CfturboDesignService:
             raise WorkflowValidationError("CFturbo export success marker not found in logs")
         if not spro.is_file() or spro.stat().st_size == 0:
             raise WorkflowValidationError("Simerics .spro was not exported")
-        if not sdsp.is_file() or not stl_files:
+        if not sdsp.is_file() or sdsp.stat().st_size == 0 or not stl_files:
             raise WorkflowValidationError("CFturbo export is incomplete: .sdsp or STL files are missing")
+        try:
+            ET.parse(sdsp)
+        except (ET.ParseError, OSError) as exc:
+            raise WorkflowValidationError(f"exported .sdsp is not valid XML: {exc}") from exc
+        if any(stl.stat().st_size == 0 for stl in stl_files):
+            raise WorkflowValidationError("CFturbo export contains an empty STL file")
+        try:
+            exported = inspect_spro(spro)
+        except ValueError as exc:
+            raise WorkflowValidationError(f"exported .spro cannot be inspected: {exc}") from exc
+        if (
+            exported["mesh_state"] != "needs_gui_first_mesh"
+            or exported["missing_stls"]
+            or exported["invalid_references"]
+            or exported["stl_count"] < 1
+        ):
+            raise WorkflowValidationError(
+                "exported .spro is not a complete fresh GUI-mesh-ready export"
+            )
         artifacts = [self.artifacts.put_file(spro, "simerics.spro"),
                      self.artifacts.put_file(sdsp, "simerics.sdsp")]
         for index, stl in enumerate(stl_files, 1):

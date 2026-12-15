@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.jobs import JobRecord
+from cfturbo_mcp.domain.jobs import JobRecord, JobState
 
 
 class JobLauncher:
@@ -30,7 +30,6 @@ class JobLauncher:
         command = [
             sys.executable, "-m", "cfturbo_mcp", "worker", job.id,
             "--state-dir", str(self.config.state_dir),
-            "--threads", str(self.config.threads),
             "--log-level", self.config.log_level,
         ]
         if self.config.cfturbo_exe:
@@ -44,9 +43,19 @@ class JobLauncher:
             kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
         else:
             kwargs["start_new_session"] = True
-        with log_path.open("ab") as log_handle:
-            process = subprocess.Popen(
-                command, cwd=str(self.config.state_dir), stdin=subprocess.DEVNULL,
-                stdout=log_handle, stderr=subprocess.STDOUT, close_fds=True, env=env, **kwargs,
+        try:
+            with log_path.open("ab") as log_handle:
+                subprocess.Popen(
+                    command, cwd=str(self.config.state_dir), stdin=subprocess.DEVNULL,
+                    stdout=log_handle, stderr=subprocess.STDOUT, close_fds=True, env=env, **kwargs,
+                )
+        except Exception as exc:
+            # Do not leave an orphan queued row the caller cannot identify
+            # after submit raised.
+            self.jobs.store.transition(
+                job.id, JobState.INTERRUPTED, "launch_failed", "could not launch worker",
+                error_code="WORKER_LAUNCH_FAILED", error_message=str(exc),
+                next_poll_ms=None,
             )
-        return self.jobs.store.update_job(job.id, worker_pid=process.pid)
+            raise
+        return self.jobs.store.require_job(job.id)
