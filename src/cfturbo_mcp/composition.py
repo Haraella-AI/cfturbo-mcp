@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any
 
 from cfturbo_mcp.adapters.cfturbo.codec import CfturboCodec
 from cfturbo_mcp.adapters.simerics.platform import SimericsPlatform
@@ -12,9 +13,14 @@ from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
 from cfturbo_mcp.adapters.storage.designs import SqliteDesignStore
 from cfturbo_mcp.adapters.storage.jobs import SqliteJobStore, SqliteStorageDiagnostics
 from cfturbo_mcp.adapters.windows.resource_lock import ExclusiveFileLock
+from cfturbo_mcp.adapters.windows.screenshot import (
+    capture_window_png,
+    list_visible_windows,
+)
 from cfturbo_mcp.adapters.windows.terminal_broker import TerminalBroker
 from cfturbo_mcp.application.cfturbo_design import CfturboDesignService
 from cfturbo_mcp.application.designs import DesignService
+from cfturbo_mcp.application.desktop_capture import DesktopCaptureService
 from cfturbo_mcp.application.experiments import PumpCurveService
 from cfturbo_mcp.application.npsh import NpshService
 from cfturbo_mcp.application.preflight import Check, PreflightReport, PreflightService
@@ -26,6 +32,14 @@ from cfturbo_mcp.jobs.service import JobService
 from cfturbo_mcp.logging import configure_logging
 
 
+class _WindowsDesktopCapture:
+    def list_visible_windows(self) -> list[dict[str, Any]]:
+        return list_visible_windows()
+
+    def capture_window_png(self, hwnd: int) -> dict[str, Any]:
+        return capture_window_png(hwnd)
+
+
 @dataclass(slots=True)
 class Runtime:
     config: ServerConfig
@@ -34,6 +48,7 @@ class Runtime:
     artifact_store: ArtifactStore
     jobs: JobService
     preflight: PreflightService
+    desktop_capture: DesktopCaptureService
     terminal: TerminalBroker
     launcher: JobLauncher
     designs: DesignService
@@ -50,6 +65,7 @@ def build_runtime(config: ServerConfig) -> Runtime:
     design_store = SqliteDesignStore(config.state_dir)
     artifact_store = ArtifactStore(config.state_dir)
     jobs = JobService(job_store)
+    desktop_capture = DesktopCaptureService(_WindowsDesktopCapture(), artifact_store)
     terminal = TerminalBroker(config.state_dir, cfturbo_exe=config.cfturbo_exe)
     launcher = JobLauncher(jobs, config)
     simerics_platform = SimericsPlatform(config.simerics_plus_exe)
@@ -97,6 +113,7 @@ def build_runtime(config: ServerConfig) -> Runtime:
         artifact_store=artifact_store,
         jobs=jobs,
         preflight=preflight,
+        desktop_capture=desktop_capture,
         terminal=terminal,
         launcher=launcher,
         designs=designs,

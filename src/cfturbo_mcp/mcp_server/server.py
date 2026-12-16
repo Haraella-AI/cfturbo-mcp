@@ -12,6 +12,7 @@ from cfturbo_mcp.composition import Runtime, fallback_preflight_report
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.mcp_server.tools.cfturbo import register_cfturbo_tools
 from cfturbo_mcp.mcp_server.tools.designs import register_design_tools
+from cfturbo_mcp.mcp_server.tools.desktop import register_desktop_tools
 from cfturbo_mcp.mcp_server.tools.experiments import register_experiment_tools
 from cfturbo_mcp.mcp_server.tools.npsh import register_npsh_tools
 from cfturbo_mcp.mcp_server.tools.simerics import register_simerics_tools
@@ -37,6 +38,8 @@ INSTRUCTIONS = (
     "(explicit iterations and optional save_result_interval); sim_continue only when the model "
     "explicitly chooses it; pump_curve_run for one fixed-mesh multi-flow batch; pump_npsh_run for "
     "model-supplied NPSHa points; sim_get_results and sim_analyze for raw facts/statistics. "
+    "app_list_windows and app_screenshot are read-only observation (no input/focus/restore); "
+    "app_screenshot saves a PNG artifact and may return inline image content. "
     "sim_analyze merges only explicitly supplied, parent-linked history_job_ids. Use job_get to "
     "follow jobs; next_poll_ms is a polling hint. Results never include tool-authored convergence "
     "verdicts or engineering authorization labels; large logs and binaries remain files."
@@ -52,6 +55,7 @@ def create_server(runtime: Runtime) -> MCPServer:
         version=__version__,
     )
     register_system_tools(server, runtime)
+    register_desktop_tools(server, runtime)
     register_design_tools(server, runtime)
     register_cfturbo_tools(server, runtime)
     register_simerics_tools(server, runtime)

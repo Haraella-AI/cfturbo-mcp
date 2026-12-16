@@ -76,6 +76,8 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
         by_name = {tool["name"]: tool for tool in tools["result"]["tools"]}
         assert set(by_name) == {
             "env_preflight",
+            "app_list_windows",
+            "app_screenshot",
             "job_get",
             "job_cancel",
             "design_register",

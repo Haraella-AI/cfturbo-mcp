@@ -55,6 +55,10 @@ class DesignArtifactError(CftError):
     code = "DESIGN_ARTIFACT_INVALID"
 
 
+class WindowCaptureError(CftError):
+    code = "WINDOW_CAPTURE_FAILED"
+
+
 class WorkflowValidationError(CftError):
     code = "WORKFLOW_VALIDATION_FAILED"
 

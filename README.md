@@ -2,10 +2,12 @@
 
 CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH 连接插件。
 
-当前进度：**工程执行基础 + 设计参数/候选谱系基础完成**。当前共 **20 个工具**。已提供：
+当前进度：**工程执行基础 + 设计参数/候选谱系 + 项目检查/手工网格登记/只读截图完成**。当前共 **22 个工具**。已提供：
 
 - Python `cfturbo-mcp` MCP Server：stdio 传输，命名空间在 DSH 中为 `mcp__cfturbo__*`；
 - `env_preflight`：运行环境、应用路径、存储、终端 worker 和能力标志诊断；
+- `app_list_windows`：只读列出当前可见且带标题的 Windows 顶层窗口（id、标题、类名、进程/PID、边界、最小化/前台状态）；不激活、不移动窗口；
+- `app_screenshot`：按 `window_id` 只读截取一个明确指定的可见窗口，保存不可变 PNG 工件并返回窗口/尺寸/方法/哈希；`include_image=true` 时同时返回 MCP 图像内容。优先 `PrintWindow`，不可用时报告 `visible_screen_region` 回退（可能被遮挡）；最小化/不可见窗口只返回说明，不自动恢复、置前、点击或键入；
 - `job_get` / `job_cancel`：SQLite 持久化作业查询、原子领取/租约心跳与中断恢复；运行中作业会在 worker 的控制检查处终止外部进程并确认取消；
 - content-addressed 工件库；
 - DSH Host/Client 插件和图形配置页。
@@ -55,6 +57,8 @@ Simerics 路径：`cft_export_simerics` → `sim_inspect_case` 查看状态 → 
 手工 GUI 网格的验证、来源证明与登记方式见 [人工 GUI 网格的验证与登记](docs/mesh-adoption.md)。
 
 `design_inspect` 的项目级字段、模式判断口径和限制见 [CFturbo 项目级设计检查](docs/design-inspection.md)。
+
+只读窗口枚举/截图工具的范围、图片返回和隐私边界见 [只读应用截图](docs/app-screenshots.md)。
 
 续算用 `sim_continue(parent_job_id, total_iterations)`：读取父最终 `.sres`，新目录保留父 SPRO+SGrd+结果文件，后台调用 `SimericsMP+.exe -run <result>.sres`。`total_iterations` 必须大于父已完成迭代与旧上限；实现会只给本轮配置“新增迭代数 = total - 父末次迭代”。续算仅证明迭代接续与结果可解析，不自动证明数值连续或收敛。
 
