@@ -11,6 +11,7 @@ The helpers deliberately fail safe:
 from __future__ import annotations
 
 import os
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +28,14 @@ def process_start_time(pid: int) -> float | None:
             handle = win32api.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
             try:
                 times = win32process.GetProcessTimes(handle)
-                return float(times["CreationTime"]) if isinstance(times, dict) else float(times[0])
+                raw = times["CreationTime"] if isinstance(times, dict) else times[0]
+                # ``GetProcessTimes`` returns pywintypes.datetime (a datetime
+                # subclass) in current pywin32 versions. Calling float() on it
+                # raises TypeError, which previously turned every Windows
+                # process identity into None and disabled PID-reuse checks.
+                if isinstance(raw, datetime):
+                    return float(raw.timestamp())
+                return float(raw)
             finally:
                 win32api.CloseHandle(handle)
         except Exception:

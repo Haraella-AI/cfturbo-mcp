@@ -6,7 +6,7 @@
 
 ## 1. 工具分工
 
-- `sim_mesh` 已从 MCP 工具注册中移除，不再由模型调用 GUI 自动化；历史作业/旧代码路径不作为当前工作流推荐。
+- `sim_mesh` 已从 MCP 工具注册与 worker 分派中移除，自动 GUI 驱动实现也已删除；历史未完成作业会失败并提示重新走手工网格登记流程。
 - `sim_inspect_case` 对 `needs_gui_first_mesh` 或“已有 SGrd include 但未绑定”的手工保存文件返回 `manual_guidance`，说明需要手工做的软件步骤；不创建作业。
 - `sim_prepare_case(fresh_spro)` 复制 fresh export 的 SPRO、SDSP、STL 到隔离目录，并在快照旁写 `<case_spro>.mesh-source.json`，记录原始导出 SPRO SHA-256、STL 清单/每个哈希/大小和几何摘要。
 - `sim_adopt_gui_mesh(saved_spro, reference_spro=None)` 校验用户在 GUI 保存的 SPRO，生成新的隔离 case、`.mesh-manifest.json`，供 `sim_run` 固定输入并提交。
@@ -51,5 +51,5 @@
 
 - 如果用户直接在唯一的原始导出文件上建网格并覆盖它，原始 fresh SPRO 已不存在，MCP 无法证明原始来源；应采用 `sim_prepare_case` 快照后手工建网格，或另留 pristine reference。
 - 本工具要求 GUI 保存目录保留原 STL 和 baseline。若已删除这些文件，无法验证来源，需重新从 pristine export 准备并人工建网格。
-- 旧的无 baseline 旧 case 若没有 STL，需重新准备；旧的有效 `.mesh-manifest.json` 绑定仍可被 `sim_inspect_case`、`sim_run` 和派生工具读取。`sim_mesh` 的后端历史处理保留用于旧作业兼容，但不再注册为 MCP 工具。
+- 旧的无 baseline 旧 case 若没有 STL，需重新准备；旧的有效 `.mesh-manifest.json` 绑定仍可被 `sim_inspect_case`、`sim_run` 和派生工具读取。`sim_mesh` 的自动 GUI 后端已删除，不再执行旧作业。
 - MCP 只验证文件事实，不会确认 Simerics 界面是否真正完成网格，也不会自动修复 GUI 状态；遇到缺失或过小 SGrd 时由用户根据 `manual_guidance` 手工检查。

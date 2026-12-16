@@ -6,11 +6,11 @@
 
 ## 1. 当前基线
 
-- 当前 20 个 MCP 工具，最近一次回归为 Python 85 passed；Ruff、Mypy 通过。
+- 当前 23 个 MCP 工具；工具全集与验证命令见 [README](../README.md) 和 [architecture.md](architecture.md)。
 - 已完成 CFturbo 设计参数扩展：设计流量、扬程、转速、入口总压，以及叶轮 `d2`、`b2`、`dS`、`dH`、叶片数。参数来自 CFturbo 2026.2 实际 batch 模板并经过真实保存验证。
 - 已完成不可变 Design 快照与父子候选谱系：`design_register`、`design_inspect`、`candidate_fork`；`cft_apply_updates(parent_design_id=...)` 成功后记录实际生效值和调整项。
 - Simerics 侧已有案例检查、隔离快照、脚本化求解/续算、原始结果解析、流量曲线与 NPSH 批量执行。
-- 当前唯一直接操作 GUI 的自动化是 `sim_mesh`：自动打开 Simerics GUI、等待建网格、发送 Ctrl+S、保存退出。它是 Simerics GUI 而不是 CFturbo GUI，但仍属于本计划要退出主流程的高维护成本自动化。
+- 当前已无自动操作 GUI 的工具：`sim_mesh` 已从 MCP 注册中移除，首次 Simerics GUI 网格由用户手工建立并保存，再通过 `sim_adopt_gui_mesh` 做文件校验与登记。
 
 ## 2. 原则与边界
 
@@ -60,7 +60,7 @@
 
 | 工具 | 处置 |
 |---|---|
-| `sim_mesh` | **不再作为推荐的自动工具。**它控制 Simerics GUI 并发送 Ctrl+S，与辅助设计原则不符。保留已有有效网格的兼容性；等 `sim_adopt_gui_mesh` 完成后从 MCP 工具注册/说明中移除或明确弃用，避免模型继续调用。 |
+| `sim_mesh` | **已移除。**自动 GUI 建网格与保存路径已从工具注册和 worker 分派中删除；只保留已有有效网格绑定，新网格走手工 GUI 建网格 + `sim_adopt_gui_mesh` 登记。 |
 
 `sim_mesh` 不能直接删除：当前 `sim_run` 要求网格带服务生成的绑定清单，手工在 GUI 保存的网格尚无该清单。必须先实现只做文件验证、哈希绑定和登记的替代工具。
 

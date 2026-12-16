@@ -2,12 +2,14 @@ import hashlib
 import os
 import sqlite3
 import threading
+from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
 from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
 from cfturbo_mcp.adapters.storage.jobs import SqliteJobStore
-from cfturbo_mcp.adapters.windows.processes import process_start_time
+from cfturbo_mcp.adapters.windows.processes import process_is_alive, process_start_time
 from cfturbo_mcp.composition import build_runtime
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.domain.errors import (
@@ -15,7 +17,7 @@ from cfturbo_mcp.domain.errors import (
     JobCancelled,
     JobNotFoundError,
 )
-from cfturbo_mcp.domain.jobs import TERMINAL_STATES, JobState
+from cfturbo_mcp.domain.jobs import TERMINAL_STATES, JobState, utc_now
 from cfturbo_mcp.jobs.runner import run_job
 from cfturbo_mcp.jobs.service import JobService
 
@@ -42,6 +44,13 @@ def test_job_lifecycle_persists_and_hides_payload(tmp_path):
     assert service.get_view(job.id)["terminal"] is True
     with pytest.raises(InvalidJobTransition):
         store.transition(job.id, JobState.RUNNING, "again")
+
+
+def test_windows_process_identity_is_populated_and_checked():
+    started = process_start_time(os.getpid())
+    assert isinstance(started, float)
+    assert process_is_alive(os.getpid(), started) is True
+    assert process_is_alive(os.getpid(), started + 1.0) is False
 
 
 def test_queued_job_cancel_and_running_cancel_request(tmp_path):
@@ -364,3 +373,40 @@ def test_retention_cleanup_removes_old_terminal_jobs_work_and_unreferenced_blobs
     assert runtime.job_store.get_job(job.id) is None
     assert not (runtime.config.jobs_dir / job.id).exists()
     assert not blob.exists()
+
+
+def test_terminal_jobs_before_keeps_parents_referenced_by_another_job(tmp_path):
+    runtime = build_runtime(ServerConfig.from_values(state_dir=tmp_path / "state"))
+    parent = runtime.job_store.create_job("sim_run", "simerics", {})
+    child = runtime.job_store.create_job("sim_continue", "simerics", {}, parent_job_id=parent.id)
+    for job in (parent, child):
+        runtime.job_store.transition(job.id, JobState.RUNNING, "solving")
+        runtime.job_store.transition(job.id, JobState.SUCCEEDED, "verified")
+    expired = runtime.job_store.terminal_jobs_before(utc_now() + timedelta(days=1))
+    assert {job.id for job in expired} == {child.id}
+
+
+def test_create_job_removes_file_snapshot_and_never_leaves_a_queued_row_on_file_failure(tmp_path, monkeypatch):
+    store = SqliteJobStore(tmp_path / "state")
+    original = Path.write_text
+
+    def fail_request(self, *args, **kwargs):
+        if self.name == "request.json":
+            raise OSError("disk full (simulated)")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", fail_request)
+    with pytest.raises(OSError, match="disk full"):
+        store.create_job("sim_run", "simerics", {})
+    assert store.list_jobs() == []
+    assert not list((tmp_path / "state" / "jobs").glob("*"))
+
+
+def test_legacy_sim_mesh_job_fails_without_running_gui_automation(tmp_path):
+    runtime = build_runtime(ServerConfig.from_values(state_dir=tmp_path / "state"))
+    job = runtime.job_store.create_job("sim_mesh", "simerics", {})
+    assert run_job(runtime, job.id) == 1
+    failed = runtime.job_store.require_job(job.id)
+    assert failed.state == JobState.FAILED
+    assert failed.error_code == "WORKFLOW_VALIDATION_FAILED"
+    assert "no longer executed automatically" in failed.error_message

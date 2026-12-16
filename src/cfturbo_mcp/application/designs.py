@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from cfturbo_mcp.adapters.storage.designs import SqliteDesignStore
 from cfturbo_mcp.domain.artifacts import ArtifactRef
 from cfturbo_mcp.domain.designs import DesignLinkKind, DesignLinkRecord, DesignRecord
 from cfturbo_mcp.domain.errors import (
@@ -20,8 +19,8 @@ from cfturbo_mcp.domain.parameters import (
     describe_project_values,
 )
 from cfturbo_mcp.ports.cfturbo import CfturboCodecPort
-from cfturbo_mcp.ports.simerics import SimericsPlatformPort
-from cfturbo_mcp.ports.storage import ArtifactStorePort
+from cfturbo_mcp.ports.simerics import FileHashingPort
+from cfturbo_mcp.ports.storage import ArtifactStorePort, DesignRepository
 
 
 def _project_path(value: str) -> Path:
@@ -54,10 +53,10 @@ def _note(value: str | None) -> str | None:
 class DesignService:
     def __init__(
         self,
-        store: SqliteDesignStore,
+        store: DesignRepository,
         artifacts: ArtifactStorePort,
         codec: CfturboCodecPort,
-        platform: SimericsPlatformPort,
+        platform: FileHashingPort,
     ) -> None:
         self.store = store
         self.artifacts = artifacts
@@ -134,7 +133,9 @@ class DesignService:
                 "adjusted": adjusted,
             },
         )
-        self.store.insert(record)
+        # Visible only after the creating job succeeds in the same SQLite
+        # transaction; a crash cannot expose a successful-looking candidate.
+        self.store.insert(record, active=False)
         return record
 
     def require(self, design_id: str) -> DesignRecord:
@@ -160,7 +161,7 @@ class DesignService:
             created_at=utc_now(),
             details=details or {},
         )
-        return self.store.insert_link(record).model_dump(mode="json")
+        return self.store.insert_link(record, active=job_id is None).model_dump(mode="json")
 
     def links(self, design_id: str) -> list[dict[str, Any]]:
         self.store.require(design_id)

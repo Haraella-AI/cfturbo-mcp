@@ -14,6 +14,8 @@ import statistics
 from pathlib import Path
 from typing import Any
 
+from cfturbo_mcp.domain.simerics import RunAssessment
+
 METRIC_COLUMNS = {
     "H_m": "userdef.H",
     "eff_tt": "userdef.Eff_tt",
@@ -122,7 +124,7 @@ def parse_integrals(path: Path) -> dict[str, Any]:
 
 def assess_run(
     out_path: Path, integrals_path: Path, stderr_path: Path | None, requested_iterations: int
-) -> dict[str, Any]:
+) -> RunAssessment:
     """Mechanical integrity + raw parsed output. No convergence verdict or thresholds."""
     out = parse_out(out_path)
     integrals = parse_integrals(integrals_path)
@@ -502,7 +504,7 @@ def analyze_history_chain(stage_results: list[dict[str, Any]], *, recent_window:
     expected_first: int | None = None
     root_out: dict[str, Any] | None = None
     last_out: dict[str, Any] | None = None
-    last_assessment: dict[str, Any] | None = None
+    last_assessment: RunAssessment | None = None
     for index, result in enumerate(stage_results):
         outputs = result.get("outputs", {})
         out_path, integrals_path = Path(outputs["out"]), Path(outputs["integrals"])

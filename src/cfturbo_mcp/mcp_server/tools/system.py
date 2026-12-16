@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field, StringConstraints
 
 from cfturbo_mcp.composition import Runtime
 from cfturbo_mcp.domain.errors import CftError
 from cfturbo_mcp.domain.presentation import strip_legacy_model_verdicts
+from cfturbo_mcp.mcp_server.responses import tool_error
 
 JobId = Annotated[str, StringConstraints(pattern=r"^job_[0-9a-f]{16}$")]
 
@@ -45,7 +45,7 @@ def register_system_tools(server: MCPServer, runtime: Runtime) -> None:
         try:
             return _public_view(runtime.jobs.get_view(job_id))
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="job_cancel",
@@ -61,4 +61,4 @@ def register_system_tools(server: MCPServer, runtime: Runtime) -> None:
         try:
             return _public_view(runtime.jobs.cancel_view(job_id))
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc

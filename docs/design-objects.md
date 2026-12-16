@@ -2,7 +2,7 @@
 
 日期：2026-12-15
 
-本轮在模型边界整改之后补齐设计侧基础：扩展参数目录到实际验证的叶轮主要尺寸，建立不可变 Design 快照与父子候选谱系。当前共 **20 个 MCP 工具**（原计划 24 个中已实现 18 个，另有计划外的 `sim_continue` 和支撑设计登记的 `design_register`）。
+本轮在模型边界整改之后补齐设计侧基础：扩展参数目录到实际验证的叶轮主要尺寸，建立不可变 Design 快照与父子候选谱系。本轮完成时共 20 个 MCP 工具；仓库当前的工具全集为 **23 个**，完整清单与当前契约见 [README](../README.md) 和 [architecture.md](architecture.md)。
 
 ## 1. 当前可写参数
 
@@ -59,14 +59,14 @@ cft_apply_updates({"impeller.outlet_diameter_m": 0.315}, parent_design_id=candid
 design_inspect(子 design_id) → 实际参数、几何、变更和完整祖先
 ```
 
-后续 `cft_export_simerics` 可使用子 Design 工件路径导出；目前导出工具仍接收 `source_cft` 路径，没有单独的 `design_id` 参数或自动实验结果关联。
+后续 `cft_export_simerics` 可传 `design_id` 直接导出该不可变 Design 的工件（也可按 `source_cft` 路径调用）；两者同时传入时字节哈希必须一致。导出与更新一样是异步作业：提交后先拿 `job_id`/`terminal_command`，通过 `job_get` 获取结果；成功导出会记录来源与下游 provenance 关联。
 
 ## 4. 当前边界
 
 - 只做不可变设计记录和谱系，不评价哪个候选更好，不自动选择父前提或续算路径。
 - `candidate_fork` 是同一项目的候选身份分支；真正改变几何要由模型显式调用 `cft_apply_updates`。
 - 不是任意几何/叶型编辑器；当前只开放实际可用且验证过的设计点/主要尺寸/叶片数字段。
-- 修改参数后 CFturbo 会重建项目内部几何；必须另经 `cft_export_simerics → sim_mesh → sim_run` 才能得到新几何的 CFD 结果，参数保存成功不等于性能或网格质量合格。
+- 修改参数后 CFturbo 会重建项目内部几何；必须另经 `cft_export_simerics`（`job_get` 获取结果）→ 用户手工在 Simerics GUI 首次建网格并保存 → `sim_adopt_gui_mesh` 登记 → `sim_run` 才能得到新几何的 CFD 结果，参数保存成功不等于性能或网格质量合格。
 - CFturbo 仍在手工打开的 Windows Terminal 中由一次性 worker 执行；更新结果新增 `cf_turbo_warning_lines` 展示 `update.log` 的原始 `[WARN]`/`[ERROR]` 行，模型可据此判断是否需要进一步检查。
 
 ## 5. 真实 CFturbo 验证（本机 2026.2.2.135）

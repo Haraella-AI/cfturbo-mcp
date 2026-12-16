@@ -1,31 +1,52 @@
-"""Ports used by application services for Simerics file and solver operations."""
+"""Segregated Simerics contracts used by application services."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any, Protocol
 
+from cfturbo_mcp.domain.simerics import RunAssessment, SproInfo
 
-class SimericsPlatformPort(Protocol):
-    def inspect_spro(self, path: Path) -> dict[str, Any]: ...
+
+class FileHashingPort(Protocol):
+    def sha256_file(self, path: Path) -> str: ...
+
+
+class SproInspectionPort(FileHashingPort, Protocol):
+    def inspect_spro(self, path: Path) -> SproInfo: ...
+
+    def validate_sdsp(self, path: Path) -> None: ...
 
     def contained_path(self, base: Path, name: str) -> Path: ...
 
-    def copy_mesh_case(self, source_spro: Path, info: dict[str, Any], target_dir: Path) -> Path: ...
-
-    def copy_pinned_files(self, source_dir: Path, target_dir: Path, pins: dict[str, str]) -> None: ...
+    def sole_sgrd_include(self, info: Mapping[str, Any]) -> dict[str, Any]: ...
 
     def geometry_digest(self, files: list[Path]) -> str: ...
 
-    def sha256_file(self, path: Path) -> str: ...
 
-    def sole_sgrd_include(self, info: dict[str, Any]) -> dict[str, Any]: ...
+class CfturboExportPlatformPort(FileHashingPort, Protocol):
+    def validate_sdsp(self, path: Path) -> None: ...
+
+    def inspect_spro(self, path: Path) -> SproInfo: ...
+
+    def geometry_digest(self, files: list[Path]) -> str: ...
+
+    def write_spro_provenance(self, spro_path: Path, provenance: dict[str, Any]) -> dict[str, Any]: ...
+
+    def spro_provenance_path(self, spro_path: Path) -> Path: ...
+
+
+class MeshBindingPort(Protocol):
+    def copy_mesh_case(self, source_spro: Path, info: Mapping[str, Any], target_dir: Path) -> Path: ...
+
+    def copy_pinned_files(self, source_dir: Path, target_dir: Path, pins: dict[str, str]) -> None: ...
 
     def verify_mesh_binding(
         self,
         spro_path: Path,
-        info: dict[str, Any] | None = None,
+        info: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]: ...
 
     def refresh_mesh_manifest_spro_hash(self, spro_path: Path) -> dict[str, Any] | None: ...
@@ -47,28 +68,26 @@ class SimericsPlatformPort(Protocol):
 
     def spro_provenance_path(self, spro_path: Path) -> Path: ...
 
-    def write_mesh_source_baseline(self, spro_path: Path, info: dict[str, Any] | None = None) -> dict[str, Any]: ...
+    def write_mesh_source_baseline(self, spro_path: Path, info: Mapping[str, Any] | None = None) -> dict[str, Any]: ...
 
     def resolve_mesh_source_provenance(
         self,
         saved_spro: Path,
-        saved_info: dict[str, Any],
+        saved_info: Mapping[str, Any],
         reference_spro: Path | None = None,
     ) -> dict[str, Any]: ...
 
     def pin_input_files(
         self,
         spro_path: Path,
-        info: dict[str, Any] | None = None,
+        info: Mapping[str, Any] | None = None,
     ) -> dict[str, str]: ...
 
     def verify_pinned_files(self, base_dir: Path, pins: dict[str, str]) -> None: ...
 
-    def apply_expression_updates(
-        self,
-        text: str,
-        updates: dict[str, float],
-    ) -> tuple[str, int]: ...
+
+class CaseTransformPort(Protocol):
+    def apply_expression_updates(self, text: str, updates: dict[str, float]) -> tuple[str, int]: ...
 
     def normalize_operating_point(
         self,
@@ -81,6 +100,25 @@ class SimericsPlatformPort(Protocol):
         updates: dict[str, Any],
     ) -> tuple[str, dict[str, Any]]: ...
 
+
+class SolverExecutionPort(Protocol):
+    def run_solver(
+        self,
+        spro_path: Path,
+        *,
+        iterations: int,
+        timeout_s: float,
+        stdout_path: Path,
+        stderr_path: Path,
+        save_result_interval: int | None = None,
+        on_tick: Callable[..., Any] | None = None,
+        should_cancel: Callable[[], bool] | None = None,
+        on_start: Callable[..., Any] | None = None,
+        restart_from: Path | None = None,
+    ) -> dict[str, Any]: ...
+
+
+class ResultAnalysisPort(Protocol):
     def analyze_history_chain(
         self,
         stage_results: list[dict[str, Any]],
@@ -125,30 +163,29 @@ class SimericsPlatformPort(Protocol):
         integrals_path: Path,
         stderr_path: Path | None,
         requested_iterations: int,
-    ) -> dict[str, Any]: ...
+    ) -> RunAssessment: ...
 
-    def run_solver(
-        self,
-        spro_path: Path,
-        *,
-        iterations: int,
-        timeout_s: float,
-        stdout_path: Path,
-        stderr_path: Path,
-        save_result_interval: int | None = None,
-        on_tick: Callable[..., Any] | None = None,
-        should_cancel: Callable[[], bool] | None = None,
-        on_start: Callable[..., Any] | None = None,
-        restart_from: Path | None = None,
-    ) -> dict[str, Any]: ...
 
-    def build_mesh(
-        self,
-        spro_path: Path,
-        *,
-        timeout_s: float = 900.0,
-        should_cancel: Callable[[], bool] | None = None,
-    ) -> dict[str, Any]: ...
+class SimericsCasePlatformPort(SproInspectionPort, MeshBindingPort, CaseTransformPort, Protocol):
+    pass
+
+
+class SimericsRunPlatformPort(SproInspectionPort, MeshBindingPort, SolverExecutionPort, ResultAnalysisPort, Protocol):
+    pass
+
+
+class SimericsExperimentPlatformPort(
+    SproInspectionPort, MeshBindingPort, SolverExecutionPort, ResultAnalysisPort, Protocol
+):
+    pass
+
+
+class SimericsPlatformPort(
+    SproInspectionPort, MeshBindingPort, CaseTransformPort, SolverExecutionPort, ResultAnalysisPort, Protocol
+):
+    """Compatibility bundle for adapter implementations; consumers should use narrow ports."""
+
+    pass
 
 
 class ResourceLockPort(Protocol):
@@ -165,3 +202,21 @@ class ResourceLockPort(Protocol):
     def __enter__(self) -> ResourceLockPort: ...
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None: ...
+
+
+class SweepSimericsPort(Protocol):
+    """Narrow capability required by fixed-mesh curve and NPSH sweeps."""
+
+    def resource_guard(self, job_id: str) -> AbstractContextManager[None]: ...
+
+    def derive_operating_point(
+        self,
+        source: Path,
+        target_dir: Path,
+        *,
+        job_id: str | None = None,
+        flow_rate_m3s: float | None = None,
+        flow_rate_m3h: float | None = None,
+        inlet_total_pressure_pa: float | None = None,
+        rotational_speed_rpm: float | None = None,
+    ) -> dict[str, Any]: ...

@@ -76,13 +76,13 @@ export const Config = z ? z.object({
   cfturboExe: z.string().default(DEFAULTS.cfturboExe).volatile()
     .description('CFturbo executable checked by env_preflight'),
   simericsPlusExe: z.string().default(DEFAULTS.simericsPlusExe).volatile()
-    .description('SimericsMP+ executable used for GUI mesh building, background solves and flow curves'),
+    .description('SimericsMP+ executable used for background solves, adopted manual-mesh runs and flow curves; the first mesh is built manually by the user in the GUI'),
   simericsMpExe: z.string().default(DEFAULTS.simericsMpExe).volatile()
     .description('Optional non-Plus SimericsMP executable'),
-  startupTimeoutMs: z.number().step(1).min(1000).default(DEFAULTS.startupTimeoutMs).volatile()
-    .description('MCP connection and initial tool discovery timeout in milliseconds'),
-  toolCallTimeoutMs: z.number().step(1).min(1000).default(DEFAULTS.toolCallTimeoutMs).volatile()
-    .description('Per-tool-call timeout in milliseconds; long engineering work is submitted as a job'),
+  startupTimeoutMs: z.number().step(1).min(1000).max(600000).default(DEFAULTS.startupTimeoutMs).volatile()
+    .description('MCP connection and initial tool discovery timeout in milliseconds (1000-600000)'),
+  toolCallTimeoutMs: z.number().step(1).min(1000).max(3600000).default(DEFAULTS.toolCallTimeoutMs).volatile()
+    .description('Per-tool-call timeout in milliseconds (1000-3600000); long engineering work is submitted as a job'),
   logLevel: z.string().default(DEFAULTS.logLevel).volatile()
     .description('Server log level: DEBUG, INFO, WARNING, ERROR or CRITICAL'),
 }) : undefined

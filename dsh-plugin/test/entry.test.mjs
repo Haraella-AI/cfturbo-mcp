@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 
-import { DEFAULTS, SERVER, buildEntry, normalizeConfig } from '../entry.js'
+import { DEFAULTS, SERVER, buildEntry, defaultStateDir, normalizeConfig } from '../entry.js'
 const { apply } = await import('../index.js')
 const PYTHON = 'C:/venv/python.exe'
 const TEST_CONFIG = {
@@ -68,13 +69,47 @@ test('blank python interpreter disables registration', () => {
   assert.equal(buildEntry({ ...DEFAULTS, pythonExe: '' }), null)
 })
 
-test('timeouts are bounded and the ineffective threads option is gone', () => {
+test('timeouts clamp to 1000..max and the ineffective threads option is gone', () => {
   const c = normalizeConfig({ ...DEFAULTS, threads: 64, startupTimeoutMs: -1, toolCallTimeoutMs: 'bad', logLevel: 'LOUD' })
-  assert.equal(c.startupTimeoutMs, 1)
+  assert.equal(c.startupTimeoutMs, 1000)
   assert.equal(c.toolCallTimeoutMs, DEFAULTS.toolCallTimeoutMs)
   assert.equal(c.logLevel, 'INFO')
   assert.equal(c.threads, undefined)
   assert.equal(buildEntry(TEST_CONFIG).args.includes('--threads'), false)
+
+  const low = normalizeConfig({ ...DEFAULTS, startupTimeoutMs: 0, toolCallTimeoutMs: 999 })
+  assert.equal(low.startupTimeoutMs, 1000)
+  assert.equal(low.toolCallTimeoutMs, 1000)
+
+  const high = normalizeConfig({ ...DEFAULTS, startupTimeoutMs: 600001, toolCallTimeoutMs: 3600001 })
+  assert.equal(high.startupTimeoutMs, 600000)
+  assert.equal(high.toolCallTimeoutMs, 3600000)
+
+  const truncated = normalizeConfig({ ...DEFAULTS, startupTimeoutMs: 1500.9, toolCallTimeoutMs: '2500' })
+  assert.equal(truncated.startupTimeoutMs, 1500)
+  assert.equal(truncated.toolCallTimeoutMs, 2500)
+})
+
+test('blank, null and invalid timeouts fall back to defaults instead of clamping to 1', () => {
+  for (const blank of [null, undefined, '', '   ']) {
+    const c = normalizeConfig({ ...DEFAULTS, startupTimeoutMs: blank, toolCallTimeoutMs: blank })
+    assert.equal(c.startupTimeoutMs, DEFAULTS.startupTimeoutMs)
+    assert.equal(c.toolCallTimeoutMs, DEFAULTS.toolCallTimeoutMs)
+  }
+  const bad = normalizeConfig({ ...DEFAULTS, startupTimeoutMs: 'bad', toolCallTimeoutMs: NaN })
+  assert.equal(bad.startupTimeoutMs, DEFAULTS.startupTimeoutMs)
+  assert.equal(bad.toolCallTimeoutMs, DEFAULTS.toolCallTimeoutMs)
+})
+
+test('stateDir default follows Python: LOCALAPPDATA/cfturbo-mcp, then ~/.cfturbo-mcp', () => {
+  assert.equal(defaultStateDir({ LOCALAPPDATA: 'C:/Users/test/AppData/Local' }), resolve('C:/Users/test/AppData/Local/cfturbo-mcp'))
+  assert.equal(defaultStateDir({}), join(homedir(), '.cfturbo-mcp'))
+  assert.equal(
+    defaultStateDir({ LOCALAPPDATA: 'C:/Users/test/AppData/Local', CFTURBO_MCP_STATE_DIR: ' D:/explicit ' }),
+    'D:/explicit',
+  )
+  const empty = normalizeConfig({ ...DEFAULTS, stateDir: '' })
+  assert.equal(empty.stateDir, resolve(DEFAULTS.stateDir))
 })
 
 test('host and client source are syntactically valid and client does not request credentials', () => {
@@ -82,9 +117,25 @@ test('host and client source are syntactically valid and client does not request
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(host, /ctx\.mcpManager\.register\(SERVER, entry\)/)
   assert.match(host, /ctx\.on\('loader\/volatile-update', mount\)/)
+  assert.match(host, /startupTimeoutMs: z\.number\(\)\.step\(1\)\.min\(1000\)\.max\(600000\)/)
+  assert.match(host, /toolCallTimeoutMs: z\.number\(\)\.step\(1\)\.min\(1000\)\.max\(3600000\)/)
+  assert.doesNotMatch(host, /GUI mesh building/)
+  assert.doesNotMatch(client, /GUI meshing/)
+  assert.match(client, /startupTimeoutMs: \{ min: 1000, max: 600000 \}/)
+  assert.match(client, /toolCallTimeoutMs: \{ min: 1000, max: 3600000 \}/)
   assert.doesNotMatch(client, /credentials\.set/)
   assert.match(client, /plugins\.row\.config/)
   assert.match(client, /@local\/cfturbo-mcp-connection#cfturbo-mcp/)
+})
+
+test('locale descriptions describe 23 tools and the manual GUI mesh contract', () => {
+  for (const lang of ['zh', 'en']) {
+    const locale = JSON.parse(readFileSync(new URL(`../locale/${lang}.json`, import.meta.url), 'utf8'))
+    const text = locale.meta.description
+    assert.match(text, /23/)
+    assert.doesNotMatch(text, /Milestone 6/)
+    assert.doesNotMatch(text, /GUI meshing|GUI 建网格/)
+  }
 })
 
 test('apply registers through mcpManager and disposes before re-registration', () => {

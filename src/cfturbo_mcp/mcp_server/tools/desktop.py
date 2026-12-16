@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from mcp.server.mcpserver import Image, MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from cfturbo_mcp.composition import Runtime
 from cfturbo_mcp.domain.errors import CftError
+from cfturbo_mcp.mcp_server.responses import tool_error
 
 
 def register_desktop_tools(server: MCPServer, runtime: Runtime) -> None:
@@ -25,7 +25,7 @@ def register_desktop_tools(server: MCPServer, runtime: Runtime) -> None:
         try:
             return runtime.desktop_capture.list_windows()
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="app_screenshot",
@@ -47,7 +47,7 @@ def register_desktop_tools(server: MCPServer, runtime: Runtime) -> None:
         try:
             result = runtime.desktop_capture.screenshot(window_id)
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
         if include_image and result.get("captured"):
             image = result["image"]
             return [result, Image(path=image["absolute_path"], format="png")]

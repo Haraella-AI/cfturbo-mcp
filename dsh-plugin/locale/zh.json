@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "CFturbo 设计控制",
-    "description": "通过本地 stdio MCP 服务器控制 CFturbo 与 SimericsMP 泵设计流程，工具以 mcp__cfturbo__* 出现。当前 Milestone 6 提供环境预检、持久化作业、CFturbo 参数更新与导出、Simerics GUI 建网格、工况派生、后台求解、结果稳定性分析，以及固定网格多流量曲线实验。可在插件配置页修改 Python 解释器、源码目录、状态目录、应用路径与超时；保存后自动重建连接。CFturbo 按需在手动打开的 Windows Terminal 中执行一次性 worker；Simerics 作业通过持久化锁串行执行并支持取消。",
+    "description": "通过本地 stdio MCP 服务器控制 CFturbo 与 SimericsMP 泵设计流程，当前提供 23 个工具，以 mcp__cfturbo__* 出现。覆盖环境预检与只读窗口/截图、持久化作业、不可变设计谱系与 CFturbo 参数更新/导出、Simerics 算例检查与手工 GUI 网格登记（首次建网格由用户在 GUI 中完成，sim_adopt_gui_mesh 只做文件校验与哈希绑定）、工况与求解设置、后台求解/续算、结果读取与分析、固定网格多流量曲线与 NPSH 压力点实验。工具只返回执行与测量事实，不产生收敛、网格质量或工程结论。可在插件配置页修改 Python 解释器、源码目录、状态目录、应用路径与超时；保存后自动重建连接。CFturbo 按需在手动打开的 Windows Terminal 中执行一次性 worker；Simerics 作业通过持久化锁串行执行并支持取消。",
     "detail": "docs/DETAIL.md"
   }
 }

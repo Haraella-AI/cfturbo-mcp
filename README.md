@@ -15,8 +15,8 @@ CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH �
 - `design_inspect`：只读的项目级信息入口。查看已登记 Design 或未登记 `.cft`：单位明确的实际参数、叶轮几何、CFturbo 模式/只读系数/流体字段、项目组件、基于实际元素与已知模式的 `batch_inputs` 可用性评估，以及哈希、版本、变更记录、父子谱系和显式关联的导出/手工网格/派生 case/仿真作业；
 - `candidate_fork`：从已登记 Design 派生共享同一不可变 `.cft` 字节的子候选，不修改参数、不运行 CFturbo；
 - `cft_parameters`：带显式单位的可写 CFturbo 参数目录，覆盖设计流量、扬程、转速、入口总压、叶轮主要几何尺寸和叶片数；
-- `cft_apply_updates`：异步 CFturbo 批处理更新，返回实际生效值、调整项和 `.cft` 工件；可传 `parent_design_id`（可省略 `source_cft`）把成功结果记录为该 design 的不可变子 Design，保存 requested/realized/adjusted、job id 和谱系；
-- `cft_export_simerics`：异步 Simerics 导出，检查成功标记、`.spro/.sdsp/STL` 并登记工件；可传 `design_id` 从该不可变 Design 导出，并把成功导出、来源哈希和下游 provenance sidecar 关联回 Design；同时传 `source_cft` 时必须字节哈希一致；只按路径、不传 design_id 的旧调用不产生关联；
+- `cft_apply_updates`：提交异步 CFturbo 批处理更新作业，立即返回 `job_id` 和需在手动打开的 Windows Terminal 中执行的 `terminal_command`；结果通过 `job_get` 获取，包含实际生效值、调整项和 `.cft` 工件。可传 `parent_design_id`（可省略 `source_cft`）把成功结果记录为该 design 的不可变子 Design，保存 requested/realized/adjusted、job id 和谱系；
+- `cft_export_simerics`：提交异步 Simerics 导出作业，立即返回 `job_id` 和 `terminal_command`；通过 `job_get` 获取结果，成功后校验完成日志与 `.spro/.sdsp/STL` 并登记工件。可传 `design_id` 从该不可变 Design 导出，并把成功导出、来源哈希和下游 provenance sidecar 关联回 Design；同时传 `source_cft` 时必须字节哈希一致；只按路径、不传 design_id 的旧调用不产生关联；
 - `sim_inspect_case`：只读识别待 GUI 首次建网格的导出物或已保存的 SGrd include-SPRO；对 GUI-only 的首次建网格/尚未绑定的手工网格返回静态 `manual_guidance`，不创建 GUI 作业；
 - `sim_prepare_case`：生成不可变隔离快照，返回文件路径、`mesh_ready`、哈希、STL 数等结构事实；不替模型规定下一步；
 - `sim_set_solver`：固定网格副本白名单设置 flow 速度/压力松弛、数值格式、空化模型，并回读校验；

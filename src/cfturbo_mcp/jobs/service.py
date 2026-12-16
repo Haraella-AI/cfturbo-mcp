@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from cfturbo_mcp.domain.artifacts import ArtifactRef
 from cfturbo_mcp.domain.jobs import JobRecord
 from cfturbo_mcp.ports.storage import JobStore
 
@@ -20,13 +21,20 @@ class JobService:
         *,
         parent_job_id: str | None = None,
     ) -> JobRecord:
-        """Persist a queued job.
-
-        Milestone 1 exposes no mutating MCP tool that submits work.  The
-        detached worker launcher will call this same service when automation
-        tools are added; tests exercise the durable contract directly.
-        """
+        """Persist a queued job; callers launch a worker separately."""
         return self.store.create_job(operation, resource, payload, parent_job_id=parent_job_id)
+
+    def require_job(self, job_id: str) -> JobRecord:
+        return self.store.require_job(job_id)
+
+    def update_job(self, job_id: str, **fields: Any) -> JobRecord:
+        return self.store.update_job(job_id, **fields)
+
+    def attach_artifact(self, job_id: str, ref: ArtifactRef) -> None:
+        self.store.attach_artifact(job_id, ref)
+
+    def recover_stale_jobs(self, *, job_id: str | None = None) -> list[str]:
+        return self.store.recover_stale_jobs(job_id=job_id)
 
     def get_view(self, job_id: str, *, include_events: bool = True) -> dict[str, Any]:
         self.store.recover_stale_jobs(job_id=job_id)

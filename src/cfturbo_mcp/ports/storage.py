@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from cfturbo_mcp.domain.artifacts import ArtifactRef
+from cfturbo_mcp.domain.designs import DesignLinkRecord, DesignRecord
 from cfturbo_mcp.domain.jobs import JobEvent, JobRecord, JobState
 
 
@@ -78,6 +79,28 @@ class ArtifactStorePort(Protocol):
     def full_path(self, ref: ArtifactRef) -> Path: ...
 
     def verify(self, ref: ArtifactRef) -> bool: ...
+
+
+class DesignRepository(Protocol):
+    """Persistence contract for immutable designs and their explicit links."""
+
+    def new_id(self) -> str: ...
+
+    def insert(self, record: DesignRecord, *, active: bool = True) -> DesignRecord: ...
+
+    def get(self, design_id: str) -> DesignRecord | None: ...
+
+    def require(self, design_id: str) -> DesignRecord: ...
+
+    def children(self, design_id: str) -> list[DesignRecord]: ...
+
+    def ancestors(self, record: DesignRecord) -> list[DesignRecord]: ...
+
+    def get_by_job(self, job_id: str) -> DesignRecord | None: ...
+
+    def insert_link(self, record: DesignLinkRecord, *, active: bool = True) -> DesignLinkRecord: ...
+
+    def links(self, design_id: str) -> list[DesignLinkRecord]: ...
 
 
 class StorageDiagnosticsPort(Protocol):

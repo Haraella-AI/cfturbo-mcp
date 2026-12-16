@@ -197,6 +197,14 @@ def test_design_export_adopt_derive_run_continue_chain_records_success_links(tmp
     analysis = runtime.simerics.analyze_run(continued.id, history_job_ids=[first_run.id, continued.id])
     assert analysis["provenance"]["design_id"] == design_id
     assert len(runtime.designs.inspect(design_id=design_id)["related"]["exports"]) == 1
+    from datetime import timedelta
+
+    from cfturbo_mcp.domain.jobs import utc_now
+
+    protected = {job.id for job in runtime.job_store.terminal_jobs_before(utc_now() + timedelta(days=1))}
+    assert export_job.id not in protected
+    assert first_run.id not in protected
+    assert continued.id not in protected
 
     # A late failed job must not leave a false successful simulation association.
     bad_run = runtime.simerics.submit_run(str(adopted_id), iterations=10)

@@ -27,39 +27,39 @@ class JobLauncher:
     ) -> JobRecord:
         job = self.jobs.submit(operation, resource, payload, parent_job_id=parent_job_id)
         job_dir = self.config.jobs_dir / job.id
-        job_dir.mkdir(parents=True, exist_ok=True)
-        log_path = job_dir / "worker.log"
-        env = os.environ.copy()
-        env.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
-        command = [
-            sys.executable,
-            "-m",
-            "cfturbo_mcp",
-            "worker",
-            job.id,
-            "--state-dir",
-            str(self.config.state_dir),
-            "--log-level",
-            self.config.log_level,
-        ]
-        if self.config.cfturbo_exe:
-            command += ["--cfturbo-exe", str(self.config.cfturbo_exe)]
-        if self.config.simerics_plus_exe:
-            command += ["--simerics-plus-exe", str(self.config.simerics_plus_exe)]
-        if self.config.simerics_mp_exe:
-            command += ["--simerics-mp-exe", str(self.config.simerics_mp_exe)]
-        command += [
-            "--retention-days",
-            str(self.config.retention_days),
-            "--derived-retention-days",
-            str(self.config.derived_retention_days),
-        ]
-        kwargs: dict[str, Any] = {}
-        if os.name == "nt":
-            kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
-        else:
-            kwargs["start_new_session"] = True
         try:
+            job_dir.mkdir(parents=True, exist_ok=True)
+            log_path = job_dir / "worker.log"
+            env = os.environ.copy()
+            env.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
+            command = [
+                sys.executable,
+                "-m",
+                "cfturbo_mcp",
+                "worker",
+                job.id,
+                "--state-dir",
+                str(self.config.state_dir),
+                "--log-level",
+                self.config.log_level,
+            ]
+            if self.config.cfturbo_exe:
+                command += ["--cfturbo-exe", str(self.config.cfturbo_exe)]
+            if self.config.simerics_plus_exe:
+                command += ["--simerics-plus-exe", str(self.config.simerics_plus_exe)]
+            if self.config.simerics_mp_exe:
+                command += ["--simerics-mp-exe", str(self.config.simerics_mp_exe)]
+            command += [
+                "--retention-days",
+                str(self.config.retention_days),
+                "--derived-retention-days",
+                str(self.config.derived_retention_days),
+            ]
+            kwargs: dict[str, Any] = {}
+            if os.name == "nt":
+                kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+            else:
+                kwargs["start_new_session"] = True
             with log_path.open("ab") as log_handle:
                 subprocess.Popen(
                     command,

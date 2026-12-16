@@ -13,13 +13,26 @@ export const PLUGIN_NAME = 'cfturbo-mcp'
 const ENV = process.env
 const programFiles = ENV.ProgramFiles || ENV.PROGRAMFILES || ''
 
+/**
+ * Mirror Python's `config._default_state_dir`: an explicit
+ * CFTURBO_MCP_STATE_DIR wins, otherwise Windows LOCALAPPDATA/cfturbo-mcp,
+ * otherwise ~/.cfturbo-mcp. Kept as a pure helper so it can be tested without
+ * reloading the module under a different environment.
+ */
+export function defaultStateDir(env = process.env) {
+  const explicit = String(env.CFTURBO_MCP_STATE_DIR ?? '').trim()
+  if (explicit) return explicit
+  const localAppData = String(env.LOCALAPPDATA ?? '').trim()
+  return localAppData ? join(localAppData, 'cfturbo-mcp') : join(homedir(), '.cfturbo-mcp')
+}
+
 export const DEFAULTS = {
   // There is no portable way to guess which interpreter can import this
   // package. Leave it blank so installation is visible in config/preflight
   // instead of silently pointing at another checkout's virtual environment.
   pythonExe: ENV.CFTURBO_MCP_PYTHON || '',
   serverRoot: ENV.CFTURBO_MCP_SERVER_ROOT || '',
-  stateDir: ENV.CFTURBO_MCP_STATE_DIR || join(homedir(), '.cfturbo-mcp'),
+  stateDir: defaultStateDir(ENV),
   cfturboExe: ENV.CFTURBO_MCP_CFTURBO_EXE || (programFiles
     ? join(programFiles, 'CFturbo 2026.2.2', 'CFturbo.exe') : ''),
   simericsPlusExe: ENV.CFTURBO_MCP_SIMERICS_PLUS_EXE || (programFiles
@@ -36,11 +49,12 @@ function text(value, fallback = '') {
   return s || fallback
 }
 
-function positiveInt(value, fallback, max) {
+function boundedInt(value, fallback, min, max) {
+  if (value === null || value === undefined) return fallback
+  if (typeof value === 'string' && value.trim() === '') return fallback
   const n = Number(value)
   if (!Number.isFinite(n)) return fallback
-  const i = Math.max(1, Math.trunc(n))
-  return max ? Math.min(max, i) : i
+  return Math.min(max, Math.max(min, Math.trunc(n)))
 }
 
 /**
@@ -66,8 +80,11 @@ export function normalizeConfig(config = {}) {
     cfturboExe: text(read('cfturboExe')),
     simericsPlusExe: text(read('simericsPlusExe')),
     simericsMpExe: text(read('simericsMpExe')),
-    startupTimeoutMs: positiveInt(read('startupTimeoutMs'), DEFAULTS.startupTimeoutMs, 600000),
-    toolCallTimeoutMs: positiveInt(read('toolCallTimeoutMs'), DEFAULTS.toolCallTimeoutMs, 3600000),
+    // Blank/null/invalid values mean "not configured" -> use the default.
+    // Valid numbers are clamped to the same [1000, max] range as the Config
+    // schema and the client form.
+    startupTimeoutMs: boundedInt(read('startupTimeoutMs'), DEFAULTS.startupTimeoutMs, 1000, 600000),
+    toolCallTimeoutMs: boundedInt(read('toolCallTimeoutMs'), DEFAULTS.toolCallTimeoutMs, 1000, 3600000),
     logLevel: ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'].includes(String(read('logLevel')).toUpperCase())
       ? String(read('logLevel')).toUpperCase() : DEFAULTS.logLevel,
   }

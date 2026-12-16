@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from cfturbo_mcp.composition import Runtime
 from cfturbo_mcp.domain.errors import CftError
+from cfturbo_mcp.mcp_server.responses import submitted_job, tool_error
 
 
 def register_npsh_tools(server: MCPServer, runtime: Runtime) -> None:
@@ -78,13 +78,6 @@ def register_npsh_tools(server: MCPServer, runtime: Runtime) -> None:
                 flow_rate_m3s=flow_rate_m3s,
                 reference_npsha_m=reference_npsha_m,
             )
-            return {
-                "job_id": job.id,
-                "state": job.state.value,
-                "operation": job.operation,
-                "resource": job.resource,
-                "status_tool": "job_get",
-                "next_poll_ms": 2000,
-            }
+            return submitted_job(job)
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc

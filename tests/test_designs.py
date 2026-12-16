@@ -216,3 +216,60 @@ def test_provisional_child_is_rolled_back_when_creating_job_fails_after_record(t
     assert runtime.design_store.get_by_job(job.id) is None
     assert runtime.design_store.count() == 1
     assert runtime.designs.inspect(design_id=root["design_id"])["lineage"]["children"] == []
+
+
+def test_provisional_design_and_link_stay_hidden_through_crash_recovery(tmp_path):
+    runtime = _runtime(tmp_path)
+    source = tmp_path / "fixture.cft"
+    source.write_text(PROJECT, encoding="utf-8")
+    root = runtime.designs.register(str(source))
+    job = runtime.job_store.create_job("cft_apply_updates", "cfturbo", {})
+    assert runtime.job_store.claim(job.id, "dead-worker", lease_seconds=-1) is not None
+
+    runtime.designs.record_update(
+        parent_design_id=root["design_id"],
+        output_cft=source,
+        job_id=job.id,
+        requested={},
+        realized={},
+        adjusted={},
+    )
+    runtime.designs.record_link(
+        root["design_id"],
+        "simulation_run",
+        job_id=job.id,
+        artifact_sha256="a" * 64,
+        details={},
+    )
+    assert runtime.design_store.get_by_job(job.id) is None
+    assert runtime.design_store.links(root["design_id"]) == []
+    assert runtime.design_store.count() == 1
+
+    assert runtime.job_store.recover_stale_jobs(job_id=job.id) == [job.id]
+    assert runtime.job_store.require_job(job.id).state == JobState.INTERRUPTED
+    assert runtime.design_store.get_by_job(job.id) is None
+    assert runtime.design_store.links(root["design_id"]) == []
+    assert runtime.design_store.count() == 1
+
+
+def test_one_sweep_job_can_record_multiple_distinct_derived_case_links(tmp_path):
+    runtime = _runtime(tmp_path)
+    source = tmp_path / "fixture.cft"
+    source.write_text(PROJECT, encoding="utf-8")
+    root = runtime.designs.register(str(source))
+    job = runtime.job_store.create_job("pump_curve_run", "experiments", {})
+    for digest in ("a" * 64, "b" * 64):
+        runtime.designs.record_link(
+            root["design_id"],
+            "operating_point_case",
+            job_id=job.id,
+            artifact_sha256=digest,
+            details={"digest": digest},
+        )
+    assert runtime.design_store.links(root["design_id"]) == []
+    runtime.job_store.transition(job.id, JobState.RUNNING, "solving")
+    runtime.job_store.transition(job.id, JobState.SUCCEEDED, "verified")
+    assert {link.artifact_sha256 for link in runtime.design_store.links(root["design_id"])} == {
+        "a" * 64,
+        "b" * 64,
+    }

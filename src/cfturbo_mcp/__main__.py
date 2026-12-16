@@ -103,10 +103,14 @@ def main(argv: list[str] | None = None) -> int:
     from cfturbo_mcp.mcp_server.server import create_server
 
     runtime.job_store.recover_stale_jobs()
-    from cfturbo_mcp.composition import cleanup_expired_state
+    from cfturbo_mcp.composition import cleanup_expired_state, start_retention_cleanup
 
     cleanup_expired_state(runtime)
-    create_server(runtime).run(transport="stdio")
+    stop_cleanup = start_retention_cleanup(runtime)
+    try:
+        create_server(runtime).run(transport="stdio")
+    finally:
+        stop_cleanup.set()
     return 0
 
 

@@ -16,6 +16,7 @@ from cfturbo_mcp.adapters.simerics.case import (
 )
 from cfturbo_mcp.adapters.windows.processes import KillOnCloseJob
 from cfturbo_mcp.domain.errors import JobCancelled, SimericsRunError
+from cfturbo_mcp.domain.limits import MAX_STAGE_ITERATIONS
 
 
 def configure_iterations(
@@ -24,8 +25,8 @@ def configure_iterations(
     save_result_interval: int | None = None,
 ) -> dict[str, int | None]:
     """Change only explicitly requested controls; never infer save frequency from iterations."""
-    if not 1 <= iterations <= 100000:
-        raise SimericsRunError("iterations must be between 1 and 100000")
+    if not 1 <= iterations <= MAX_STAGE_ITERATIONS:
+        raise SimericsRunError(f"iterations must be between 1 and {MAX_STAGE_ITERATIONS}")
     text = spro_path.read_text(encoding="utf-8")
     tag = re.search(r'<module\b[^>]*\btype\s*=\s*"share"[^>]*>', text, re.S)
     if tag is None:

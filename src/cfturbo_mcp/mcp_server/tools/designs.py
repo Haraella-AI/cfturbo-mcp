@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from cfturbo_mcp.composition import Runtime
 from cfturbo_mcp.domain.designs import DESIGN_ID_PATTERN
 from cfturbo_mcp.domain.errors import CftError
+from cfturbo_mcp.mcp_server.responses import tool_error
 
 
 def register_design_tools(server: MCPServer, runtime: Runtime) -> None:
@@ -30,7 +30,7 @@ def register_design_tools(server: MCPServer, runtime: Runtime) -> None:
         try:
             return runtime.designs.register(source_cft, label=label, note=note)
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="design_inspect",
@@ -57,7 +57,7 @@ def register_design_tools(server: MCPServer, runtime: Runtime) -> None:
         try:
             return runtime.designs.inspect(design_id=design_id, source_cft=source_cft)
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="candidate_fork",
@@ -76,4 +76,4 @@ def register_design_tools(server: MCPServer, runtime: Runtime) -> None:
         try:
             return runtime.designs.fork(parent_design_id, label=label, note=note)
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc

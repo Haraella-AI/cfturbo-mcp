@@ -1,29 +1,19 @@
-"""Minimal Simerics loop tools: inspect, GUI mesh, background run, results."""
+"""Simerics case, manual-mesh adoption, run, continuation and result tools."""
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field, StringConstraints
 
 from cfturbo_mcp.composition import Runtime
 from cfturbo_mcp.domain.errors import CftError
+from cfturbo_mcp.domain.limits import MAX_RUN_ITERATIONS, MAX_TOTAL_ITERATIONS
 from cfturbo_mcp.domain.presentation import strip_legacy_model_verdicts
+from cfturbo_mcp.mcp_server.responses import submitted_job, tool_error
 
 JobId = Annotated[str, StringConstraints(pattern=r"^job_[0-9a-f]{16}$")]
-
-
-def _submitted(job: Any) -> dict[str, Any]:
-    return {
-        "job_id": job.id,
-        "state": job.state.value,
-        "operation": job.operation,
-        "resource": job.resource,
-        "status_tool": "job_get",
-        "next_poll_ms": 1000,
-    }
 
 
 def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
@@ -42,7 +32,7 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         try:
             return runtime.simerics.inspect_case(source_spro)
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="sim_adopt_gui_mesh",
@@ -76,7 +66,7 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         try:
             return runtime.simerics.adopt_gui_mesh(saved_spro, reference_spro=reference_spro)
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="sim_run",
@@ -103,7 +93,9 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         iterations: Annotated[
             int,
             Field(
-                ge=1, le=2000, description="Requested steady iterations; 500 is full default export, 10 is a smoke test"
+                ge=1,
+                le=MAX_RUN_ITERATIONS,
+                description="Requested steady iterations; 500 is full default export, 10 is a smoke test",
             ),
         ] = 500,
         save_result_interval: Annotated[
@@ -119,13 +111,13 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         timeout_s: Annotated[int, Field(ge=10, le=3600, description="Maximum background solver wall time")] = 1200,
     ) -> dict[str, Any]:
         try:
-            return _submitted(
+            return submitted_job(
                 runtime.simerics.submit_run(
                     source_spro, iterations=iterations, save_result_interval=save_result_interval, timeout_s=timeout_s
                 )
             )
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="sim_continue",
@@ -146,7 +138,7 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
             int,
             Field(
                 ge=2,
-                le=20000,
+                le=MAX_TOTAL_ITERATIONS,
                 description=(
                     "New total iteration limit, greater than both parent last iteration and previous requested limit"
                 ),
@@ -165,7 +157,7 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         ] = 1200,
     ) -> dict[str, Any]:
         try:
-            return _submitted(
+            return submitted_job(
                 runtime.simerics.submit_continue(
                     parent_job_id,
                     total_iterations=total_iterations,
@@ -174,7 +166,7 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
                 )
             )
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="sim_get_results",
@@ -200,18 +192,21 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         max_rows: Annotated[int, Field(ge=1, le=500, description="Hard cap on returned series rows")] = 100,
     ) -> dict[str, Any]:
         try:
-            return strip_legacy_model_verdicts(
-                runtime.simerics.get_results(
-                    job_id,
-                    first_n=first_n,
-                    last_n=last_n,
-                    iteration_start=iteration_start,
-                    iteration_end=iteration_end,
-                    max_rows=max_rows,
-                )
+            return cast(
+                dict[str, Any],
+                strip_legacy_model_verdicts(
+                    runtime.simerics.get_results(
+                        job_id,
+                        first_n=first_n,
+                        last_n=last_n,
+                        iteration_start=iteration_start,
+                        iteration_end=iteration_end,
+                        max_rows=max_rows,
+                    )
+                ),
             )
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="sim_inspect_results",
@@ -284,7 +279,7 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
                 max_rows=max_rows,
             )
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="sim_set_operating_point",
@@ -316,7 +311,7 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
                 rotational_speed_rpm=rotational_speed_rpm,
             )
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="sim_prepare_case",
@@ -333,7 +328,7 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         try:
             return runtime.simerics.prepare_case(source_spro)
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="sim_set_solver",
@@ -375,7 +370,7 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
                 cavitation_model=cavitation_model,
             )
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc
 
     @server.tool(
         name="sim_analyze",
@@ -427,4 +422,4 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
                 max_rows=max_rows,
             )
         except CftError as exc:
-            raise ToolError(f"{exc.code}: {exc.message}") from exc
+            raise tool_error(exc) from exc

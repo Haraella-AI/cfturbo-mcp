@@ -12,6 +12,8 @@ import os
 import subprocess
 import sys
 
+from cfturbo_mcp.domain.limits import MAX_RUN_ITERATIONS, MAX_TOTAL_ITERATIONS
+
 
 class Rpc:
     def __init__(self, state_dir):
@@ -99,6 +101,10 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
             "sim_set_solver",
             "pump_npsh_run",
         }
+        assert by_name["sim_run"]["inputSchema"]["properties"]["iterations"]["maximum"] == MAX_RUN_ITERATIONS
+        assert (
+            by_name["sim_continue"]["inputSchema"]["properties"]["total_iterations"]["maximum"] == MAX_TOTAL_ITERATIONS
+        )
         assert "capability flags" in by_name["env_preflight"]["description"]
         assert "job_id" in by_name["job_get"]["inputSchema"]["properties"]
 

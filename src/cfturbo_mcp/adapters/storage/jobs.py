@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import shutil
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -110,6 +111,33 @@ def _dt(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
+def _table_exists(connection: sqlite3.Connection, name: str) -> bool:
+    return (
+        connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone()
+        is not None
+    )
+
+
+def _has_active_column(connection: sqlite3.Connection, name: str) -> bool:
+    if not _table_exists(connection, name):
+        return False
+    return "active" in {row["name"] for row in connection.execute(f"PRAGMA table_info({name})").fetchall()}
+
+
+def _set_design_effects(connection: sqlite3.Connection, job_id: str, *, active: bool) -> None:
+    """Make job-owned design effects visible only after a committed success."""
+    if _has_active_column(connection, "designs"):
+        connection.execute(
+            "UPDATE designs SET active = ? WHERE created_by_job_id = ?",
+            (int(active), job_id),
+        )
+    if _has_active_column(connection, "design_links"):
+        connection.execute(
+            "UPDATE design_links SET active = ? WHERE job_id = ?",
+            (int(active), job_id),
+        )
+
+
 class SqliteJobStore:
     def __init__(self, state_dir: Path) -> None:
         self.state_dir = state_dir.resolve()
@@ -148,7 +176,7 @@ class SqliteJobStore:
 
     def ping(self) -> bool:
         with self._connect() as connection:
-            return connection.execute("SELECT 1").fetchone()[0] == 1
+            return bool(connection.execute("SELECT 1").fetchone()[0] == 1)
 
     def count_jobs(self) -> int:
         with self._connect() as connection:
@@ -198,36 +226,41 @@ class SqliteJobStore:
         now = utc_now()
         job_id = f"job_{secrets.token_hex(8)}"
         body = dict(payload or {})
-        with self._connect() as connection:
-            connection.execute(
-                """
-                INSERT INTO jobs (id, operation, resource, state, stage, parent_job_id,
-                                  created_at, updated_at, payload_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    job_id,
-                    operation,
-                    resource,
-                    JobState.QUEUED.value,
-                    "submitted",
-                    parent_job_id,
-                    _iso(now),
-                    _iso(now),
-                    _json(body),
-                ),
-            )
-            connection.execute(
-                "INSERT INTO job_events (job_id, at, state, stage, message) VALUES (?, ?, ?, ?, ?)",
-                (job_id, _iso(now), JobState.QUEUED.value, "submitted", "Job queued"),
-            )
         job_dir = self.state_dir / "jobs" / job_id
-        job_dir.mkdir(parents=True, exist_ok=True)
-        (job_dir / "request.json").write_text(
-            _json({"id": job_id, "operation": operation, "resource": resource, "payload": body}) + "\n",
-            encoding="utf-8",
-        )
-        return self.get_job(job_id)  # type: ignore[return-value]
+        try:
+            job_dir.mkdir(parents=True, exist_ok=False)
+            (job_dir / "request.json").write_text(
+                _json({"id": job_id, "operation": operation, "resource": resource, "payload": body}) + "\n",
+                encoding="utf-8",
+            )
+            with self._connect() as connection:
+                connection.execute(
+                    """
+                    INSERT INTO jobs (id, operation, resource, state, stage, parent_job_id,
+                                      created_at, updated_at, payload_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        job_id,
+                        operation,
+                        resource,
+                        JobState.QUEUED.value,
+                        "submitted",
+                        parent_job_id,
+                        _iso(now),
+                        _iso(now),
+                        _json(body),
+                    ),
+                )
+                connection.execute(
+                    "INSERT INTO job_events (job_id, at, state, stage, message) VALUES (?, ?, ?, ?, ?)",
+                    (job_id, _iso(now), JobState.QUEUED.value, "submitted", "Job queued"),
+                )
+        except Exception:
+            if job_dir.is_dir():
+                shutil.rmtree(job_dir, ignore_errors=True)
+            raise
+        return self.require_job(job_id)
 
     def get_job(self, job_id: str) -> JobRecord | None:
         with self._connect() as connection:
@@ -322,6 +355,11 @@ class SqliteJobStore:
             # arrives after this commit observes a terminal job instead.
             if current == JobState.RUNNING and state == JobState.SUCCEEDED and row["cancel_requested"]:
                 raise JobCancelled("job cancellation was requested before completion was committed")
+            if state in TERMINAL_STATES:
+                # Activating/hiding job-owned design effects is in this same
+                # transaction as the terminal job state. A crash can no longer
+                # leave an INTERRUPTED job with active designs or links.
+                _set_design_effects(connection, job_id, active=state == JobState.SUCCEEDED)
             assignments = ["state = ?", "stage = ?", "updated_at = ?"]
             values: list[Any] = [state.value, stage, _iso(now)]
             if state == JobState.RUNNING and row["started_at"] is None:
@@ -522,6 +560,7 @@ class SqliteJobStore:
                 )
                 if cursor.rowcount == 1:
                     recovered.append(row["id"])
+                    _set_design_effects(connection, row["id"], active=False)
                     self._event(
                         connection,
                         row["id"],
@@ -540,7 +579,24 @@ class SqliteJobStore:
                 f"SELECT * FROM jobs WHERE state IN ({placeholders})",
                 tuple(state.value for state in TERMINAL_STATES),
             ).fetchall()
+            protected = {
+                row["parent_job_id"]
+                for row in connection.execute(
+                    "SELECT DISTINCT parent_job_id FROM jobs WHERE parent_job_id IS NOT NULL"
+                ).fetchall()
+            }
+            if _has_active_column(connection, "design_links"):
+                protected.update(
+                    row["job_id"]
+                    for row in connection.execute(
+                        "SELECT DISTINCT job_id FROM design_links WHERE job_id IS NOT NULL AND active = 1"
+                    ).fetchall()
+                )
         for row in records:
+            # Retain lineage parents and job rows still referenced by active
+            # design provenance; otherwise cleanup breaks live references.
+            if row["id"] in protected:
+                continue
             finished = _dt(row["finished_at"] or row["updated_at"])
             if finished is not None and finished < cutoff:
                 rows.append(self._record(row))
@@ -551,6 +607,12 @@ class SqliteJobStore:
             return 0
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            if _has_active_column(connection, "design_links"):
+                placeholders = ",".join("?" for _ in job_ids)
+                connection.execute(
+                    f"UPDATE design_links SET active = 0 WHERE job_id IN ({placeholders})",
+                    tuple(job_ids),
+                )
             deleted = 0
             for job_id in job_ids:
                 deleted += connection.execute(

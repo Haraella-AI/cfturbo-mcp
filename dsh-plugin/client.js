@@ -23,13 +23,13 @@ window.__ModuleLoader__.load({
       cfturboExe: 'CFturbo 可执行文件',
       cfturboExeHint: 'CFturbo 可执行文件，用于按需的批处理更新与 Simerics 导出；提交作业后把手动打开的 Windows Terminal 用于一次性 worker',
       simericsPlusExe: 'SimericsMP+ 可执行文件',
-      simericsPlusExeHint: 'GUI 建网格、后台求解与曲线实验使用的 SimericsMP+ 程序',
+      simericsPlusExeHint: '后台求解、已登记的手工网格运行与曲线实验使用的 SimericsMP+ 程序；首次网格由用户在 GUI 中手工建立并保存',
       simericsMpExe: 'SimericsMP 可执行文件（可选）',
       simericsMpExeHint: '非 Plus 版本，仅作为兼容性探测路径',
       startupTimeoutMs: '启动超时（毫秒）',
-      startupTimeoutHint: '启动 Python、MCP 握手并发现工具的预算',
+      startupTimeoutHint: '启动 Python、MCP 握手并发现工具的预算；范围 1000–600000 毫秒，留空或无效时使用默认值 30000',
       toolCallTimeoutMs: '工具调用超时（毫秒）',
-      toolCallTimeoutHint: '长任务应提交为异步作业，单次调用只做提交/查询',
+      toolCallTimeoutHint: '范围 1000–3600000 毫秒，留空或无效时使用默认值 60000；长任务应提交为异步作业，单次调用只做提交/查询',
       logLevel: '日志级别',
       logLevelHint: 'DEBUG、INFO、WARNING、ERROR 或 CRITICAL',
       save: '保存并重连',
@@ -54,13 +54,13 @@ window.__ModuleLoader__.load({
       cfturboExe: 'CFturbo executable',
       cfturboExeHint: 'CFturbo executable used for on-demand parameter updates and Simerics export; run each job in a one-shot manually opened Windows Terminal worker',
       simericsPlusExe: 'SimericsMP+ executable',
-      simericsPlusExeHint: 'SimericsMP+ executable used for GUI meshing, background solves and curves',
+      simericsPlusExeHint: 'SimericsMP+ executable used for background solves, adopted manual-mesh runs and flow curves; the first mesh is built manually by the user in the GUI',
       simericsMpExe: 'SimericsMP executable (optional)',
       simericsMpExeHint: 'Non-Plus compatibility probe only',
       startupTimeoutMs: 'Startup timeout (ms)',
-      startupTimeoutHint: 'Budget to start Python, complete MCP negotiation and discover tools',
+      startupTimeoutHint: 'Budget to start Python, complete MCP negotiation and discover tools; range 1000-600000 ms, blank or invalid uses the default 30000',
       toolCallTimeoutMs: 'Tool call timeout (ms)',
-      toolCallTimeoutHint: 'Long work must be submitted as a job; a call only submits or inspects',
+      toolCallTimeoutHint: 'Range 1000-3600000 ms; blank or invalid uses the default 60000. Long work must be submitted as a job; a call only submits or inspects',
       logLevel: 'Log level',
       logLevelHint: 'DEBUG, INFO, WARNING, ERROR or CRITICAL',
       save: 'Save and reconnect',
@@ -85,6 +85,10 @@ window.__ModuleLoader__.load({
       logLevel: 'INFO',
     }
     const NUMBERS = new Set(['startupTimeoutMs', 'toolCallTimeoutMs'])
+    const TIMEOUT_LIMITS = {
+      startupTimeoutMs: { min: 1000, max: 600000 },
+      toolCallTimeoutMs: { min: 1000, max: 3600000 },
+    }
     const PATH_FIELDS = ['pythonExe', 'serverRoot', 'stateDir', 'cfturboExe', 'simericsPlusExe', 'simericsMpExe']
     const CONTROL_FIELDS = ['startupTimeoutMs', 'toolCallTimeoutMs', 'logLevel']
     const LOG_LEVELS = new Set(['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'])
@@ -156,8 +160,13 @@ window.__ModuleLoader__.load({
           const ops = []
           for (const key of PATH_FIELDS) ops.push({ op: 'set', path: [key], value: view[key].trim() })
           for (const key of ['startupTimeoutMs', 'toolCallTimeoutMs']) {
-            const n = Number(view[key])
-            ops.push({ op: 'set', path: [key], value: Number.isFinite(n) && n > 0 ? Math.trunc(n) : DEFAULTS[key] })
+            const raw = view[key].trim()
+            const n = Number(raw)
+            const limit = TIMEOUT_LIMITS[key]
+            const value = raw === '' || !Number.isFinite(n)
+              ? DEFAULTS[key]
+              : Math.min(limit.max, Math.max(limit.min, Math.trunc(n)))
+            ops.push({ op: 'set', path: [key], value })
           }
           const level = view.logLevel.trim().toUpperCase()
           ops.push({ op: 'set', path: ['logLevel'], value: LOG_LEVELS.has(level) ? level : DEFAULTS.logLevel })

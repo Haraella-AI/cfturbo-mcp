@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 from cfturbo_mcp.adapters.simerics import case, controls, results, solver_controls
-from cfturbo_mcp.adapters.simerics.mesh_gui import GuiMeshBuilder
 from cfturbo_mcp.adapters.simerics.runner import SimericsRunner
-from cfturbo_mcp.domain.errors import SimericsMeshError, SimericsRunError
+from cfturbo_mcp.domain.errors import SimericsRunError
+from cfturbo_mcp.domain.simerics import RunAssessment, SproInfo
 
 
 class SimericsPlatform:
@@ -18,8 +18,11 @@ class SimericsPlatform:
     def __init__(self, simerics_plus_exe: Path | None) -> None:
         self.simerics_plus_exe = simerics_plus_exe
 
-    def inspect_spro(self, path: Path) -> dict[str, Any]:
+    def inspect_spro(self, path: Path) -> SproInfo:
         return case.inspect_spro(path)
+
+    def validate_sdsp(self, path: Path) -> None:
+        case.validate_sdsp(path)
 
     def contained_path(self, base: Path, name: str) -> Path:
         return case.contained_path(base, name)
@@ -27,7 +30,7 @@ class SimericsPlatform:
     def copy_mesh_case(
         self,
         source_spro: Path,
-        info: dict[str, Any],
+        info: Mapping[str, Any],
         target_dir: Path,
     ) -> Path:
         return case.copy_mesh_case(source_spro, info, target_dir)
@@ -46,13 +49,13 @@ class SimericsPlatform:
     def sha256_file(self, path: Path) -> str:
         return case.sha256_file(path)
 
-    def sole_sgrd_include(self, info: dict[str, Any]) -> dict[str, Any]:
+    def sole_sgrd_include(self, info: Mapping[str, Any]) -> dict[str, Any]:
         return case.sole_sgrd_include(info)
 
     def verify_mesh_binding(
         self,
         spro_path: Path,
-        info: dict[str, Any] | None = None,
+        info: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         return case.verify_mesh_binding(spro_path, info)
 
@@ -87,13 +90,13 @@ class SimericsPlatform:
     def spro_provenance_path(self, spro_path: Path) -> Path:
         return case.provenance_path_for(spro_path)
 
-    def write_mesh_source_baseline(self, spro_path: Path, info: dict[str, Any] | None = None) -> dict[str, Any]:
+    def write_mesh_source_baseline(self, spro_path: Path, info: Mapping[str, Any] | None = None) -> dict[str, Any]:
         return case.write_mesh_source_baseline(spro_path, info)
 
     def resolve_mesh_source_provenance(
         self,
         saved_spro: Path,
-        saved_info: dict[str, Any],
+        saved_info: Mapping[str, Any],
         reference_spro: Path | None = None,
     ) -> dict[str, Any]:
         return case.resolve_mesh_source_provenance(saved_spro, saved_info, reference_spro)
@@ -101,7 +104,7 @@ class SimericsPlatform:
     def pin_input_files(
         self,
         spro_path: Path,
-        info: dict[str, Any] | None = None,
+        info: Mapping[str, Any] | None = None,
     ) -> dict[str, str]:
         return case.pin_input_files(spro_path, info)
 
@@ -195,7 +198,7 @@ class SimericsPlatform:
         integrals_path: Path,
         stderr_path: Path | None,
         requested_iterations: int,
-    ) -> dict[str, Any]:
+    ) -> RunAssessment:
         return results.assess_run(out_path, integrals_path, stderr_path, requested_iterations)
 
     def run_solver(
@@ -225,19 +228,4 @@ class SimericsPlatform:
             should_cancel=should_cancel,
             on_start=on_start,
             restart_from=restart_from,
-        )
-
-    def build_mesh(
-        self,
-        spro_path: Path,
-        *,
-        timeout_s: float = 900.0,
-        should_cancel: Callable[[], bool] | None = None,
-    ) -> dict[str, Any]:
-        if self.simerics_plus_exe is None:
-            raise SimericsMeshError("SimericsMP+.exe is not configured")
-        return GuiMeshBuilder(self.simerics_plus_exe).build(
-            spro_path,
-            timeout_s=timeout_s,
-            should_cancel=should_cancel,
         )

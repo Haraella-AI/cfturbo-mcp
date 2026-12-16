@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 import shutil
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -22,11 +21,10 @@ from cfturbo_mcp.domain.parameters import (
     canonicalize_updates,
     realize_requested,
 )
-from cfturbo_mcp.jobs.service import JobService
 from cfturbo_mcp.ports.cfturbo import CfturboCodecPort
 from cfturbo_mcp.ports.desktop import TerminalPort
-from cfturbo_mcp.ports.jobs import JobSubmitterPort
-from cfturbo_mcp.ports.simerics import SimericsPlatformPort
+from cfturbo_mcp.ports.jobs import JobRuntimePort, JobSubmitterPort
+from cfturbo_mcp.ports.simerics import CfturboExportPlatformPort
 from cfturbo_mcp.ports.storage import ArtifactStorePort
 
 
@@ -45,12 +43,12 @@ class CfturboDesignService:
     def __init__(
         self,
         config: ServerConfig,
-        jobs: JobService,
+        jobs: JobRuntimePort,
         artifacts: ArtifactStorePort,
         terminal: TerminalPort,
         launcher: JobSubmitterPort,
         codec: CfturboCodecPort,
-        platform: SimericsPlatformPort,
+        platform: CfturboExportPlatformPort,
         designs: DesignService,
     ) -> None:
         self.config = config
@@ -145,7 +143,7 @@ class CfturboDesignService:
         return path
 
     def execute_update(self, job_id: str) -> dict[str, Any]:
-        job = self.job_store().require_job(job_id)
+        job = self.jobs.require_job(job_id)
         payload = job.payload
         source = Path(payload["source_cft"])
         updates: dict[str, Number] = payload["updates"]
@@ -170,8 +168,8 @@ class CfturboDesignService:
         )
         (work / "update.cft-batch").write_text(batch_text, encoding="utf-8", newline="\n")
         source_artifact = self.artifacts.put_file(input_copy, "input.source.cft")
-        self.job_store().attach_artifact(job_id, source_artifact)
-        self.job_store().update_job(
+        self.jobs.attach_artifact(job_id, source_artifact)
+        self.jobs.update_job(
             job_id,
             stage="dispatching_cfturbo",
             progress=0.1,
@@ -192,7 +190,7 @@ class CfturboDesignService:
         )
         if response.get("status") == "timeout":
             raise WorkflowValidationError(str(response.get("error") or "CFturbo update timed out"))
-        self.job_store().update_job(
+        self.jobs.update_job(
             job_id,
             stage="validating_result",
             progress=0.75,
@@ -258,7 +256,7 @@ class CfturboDesignService:
             if candidate.is_file():
                 attached.append(self.artifacts.put_file(candidate, "log." + name))
         for artifact in attached:
-            self.job_store().attach_artifact(job_id, artifact)
+            self.jobs.attach_artifact(job_id, artifact)
         warning_lines: list[str] = []
         update_log = work / "update.log"
         if update_log.is_file():
@@ -296,7 +294,7 @@ class CfturboDesignService:
         }
 
     def execute_export(self, job_id: str) -> dict[str, Any]:
-        job = self.job_store().require_job(job_id)
+        job = self.jobs.require_job(job_id)
         source = Path(job.payload["source_cft"])
         timeout_s = float(job.payload.get("timeout_s", 240))
         work = self._work_dir(job_id)
@@ -306,8 +304,8 @@ class CfturboDesignService:
         if expected_source is not None and self.platform.sha256_file(input_copy) != expected_source:
             raise WorkflowValidationError("source .cft changed after this export was submitted")
         source_artifact = self.artifacts.put_file(input_copy, "input.source.cft")
-        self.job_store().attach_artifact(job_id, source_artifact)
-        self.job_store().update_job(
+        self.jobs.attach_artifact(job_id, source_artifact)
+        self.jobs.update_job(
             job_id,
             stage="dispatching_cfturbo",
             progress=0.05,
@@ -328,7 +326,7 @@ class CfturboDesignService:
         )
         if response.get("status") == "timeout":
             raise WorkflowValidationError(str(response.get("error") or "CFturbo export timed out"))
-        self.job_store().update_job(
+        self.jobs.update_job(
             job_id,
             stage="validating_export",
             progress=0.85,
@@ -352,14 +350,14 @@ class CfturboDesignService:
         if not sdsp.is_file() or sdsp.stat().st_size == 0 or not stl_files:
             raise WorkflowValidationError("CFturbo export is incomplete: .sdsp or STL files are missing")
         try:
-            ET.parse(sdsp)
-        except (ET.ParseError, OSError) as exc:
-            raise WorkflowValidationError(f"exported .sdsp is not valid XML: {exc}") from exc
+            self.platform.validate_sdsp(sdsp)
+        except (OSError, ValueError) as exc:
+            raise WorkflowValidationError(str(exc)) from exc
         if any(stl.stat().st_size == 0 for stl in stl_files):
             raise WorkflowValidationError("CFturbo export contains an empty STL file")
         try:
             exported = self.platform.inspect_spro(spro)
-        except ValueError as exc:
+        except (OSError, ValueError) as exc:
             raise WorkflowValidationError(f"exported .spro cannot be inspected: {exc}") from exc
         if (
             exported["mesh_state"] != "needs_gui_first_mesh"
@@ -372,7 +370,7 @@ class CfturboDesignService:
         for index, stl in enumerate(stl_files, 1):
             artifacts.append(self.artifacts.put_file(stl, f"simerics.stl.{index:02d}"))
         for artifact in artifacts:
-            self.job_store().attach_artifact(job_id, artifact)
+            self.jobs.attach_artifact(job_id, artifact)
         design_id = job.payload.get("design_id")
         design_origin: dict[str, Any] | None = None
         provenance_file: str | None = None
@@ -392,7 +390,7 @@ class CfturboDesignService:
             )
             provenance_path = self.platform.spro_provenance_path(spro)
             provenance_file = str(provenance_path)
-            self.job_store().attach_artifact(
+            self.jobs.attach_artifact(
                 job_id,
                 self.artifacts.put_file(provenance_path, "export.provenance.json"),
             )
@@ -427,7 +425,3 @@ class CfturboDesignService:
             "design_origin": design_origin,
             "provenance_file": provenance_file,
         }
-
-    def job_store(self):
-        # Kept as a method so this service is easy to construct in tests.
-        return self.jobs.store

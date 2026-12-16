@@ -146,6 +146,11 @@ def test_incomplete_output_and_explicit_bad_paths_are_handled(tmp_path):
             str(EVIDENCE / "run-input.out"), stderr_path=str(tmp_path / "missing.stderr.log")
         )
 
+    malformed = tmp_path / "malformed.out"
+    malformed.write_text("=== Iteration #" + "9" * 5000 + "\n", encoding="utf-8")
+    with pytest.raises(SimericsRunError, match="cannot inspect Simerics result files"):
+        runtime.simerics.inspect_results(str(malformed))
+
 
 def test_stderr_content_is_bounded_and_counted(tmp_path):
     runtime = _runtime(tmp_path)

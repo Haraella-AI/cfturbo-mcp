@@ -9,8 +9,12 @@ import os
 import re
 import secrets
 import shutil
+import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
+
+from cfturbo_mcp.domain.simerics import MeshBindingStatus, SproInfo
 
 MANIFEST_SCHEMA_VERSION = 1
 MESH_MANIFEST_SUFFIX = ".mesh-manifest.json"
@@ -26,6 +30,14 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def validate_sdsp(path: Path) -> None:
+    """Validate exported Simerics metadata XML without exposing XML to application code."""
+    try:
+        ET.parse(path)
+    except (ET.ParseError, OSError) as exc:
+        raise ValueError(f"exported .sdsp is not valid XML: {exc}") from exc
 
 
 def contained_path(base: Path, name: str) -> Path:
@@ -53,14 +65,14 @@ def contained_path(base: Path, name: str) -> Path:
     return candidate
 
 
-def sole_sgrd_include(info: dict[str, Any]) -> dict[str, Any]:
+def sole_sgrd_include(info: Mapping[str, Any]) -> dict[str, Any]:
     grids = [item for item in info.get("grid_includes", []) if str(item.get("name", "")).lower().endswith(".sgrd")]
     if len(grids) != 1:
         raise ValueError(f"mesh-ready SPRO must contain exactly one .sgrd include, found {len(grids)}")
-    return grids[0]
+    return cast(dict[str, Any], grids[0])
 
 
-def copy_mesh_case(source_spro: Path, info: dict[str, Any], target_dir: Path) -> Path:
+def copy_mesh_case(source_spro: Path, info: Mapping[str, Any], target_dir: Path) -> Path:
     """Copy an SPRO and all validated includes into *target_dir* safely."""
     target_dir.mkdir(parents=True, exist_ok=True)
     destination = target_dir / source_spro.name
@@ -195,7 +207,7 @@ def _geometry_digest_from_entries(entries: list[dict[str, Any]]) -> str:
     return digest.hexdigest()
 
 
-def write_mesh_source_baseline(spro_path: Path, info: dict[str, Any] | None = None) -> dict[str, Any]:
+def write_mesh_source_baseline(spro_path: Path, info: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Record the pristine export geometry beside a prepared fresh-export copy."""
     spro_path = Path(spro_path).resolve()
     info = info if info is not None else inspect_spro(spro_path)
@@ -263,7 +275,7 @@ def _validate_source_baseline(baseline: Any, saved_spro: Path) -> dict[str, Any]
 
 def resolve_mesh_source_provenance(
     saved_spro: Path,
-    saved_info: dict[str, Any],
+    saved_info: Mapping[str, Any],
     reference_spro: Path | None = None,
 ) -> dict[str, Any]:
     """Validate a manually GUI-saved mesh against its declared original export.
@@ -375,7 +387,7 @@ def write_mesh_manifest(
 
 def verify_mesh_binding(
     spro_path: Path,
-    info: dict[str, Any] | None = None,
+    info: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Validate that *spro_path* and its SGrd still match its mesh manifest."""
     spro_path = Path(spro_path).resolve()
@@ -417,7 +429,7 @@ def refresh_mesh_manifest_spro_hash(spro_path: Path) -> dict[str, Any] | None:
     return manifest
 
 
-def _mesh_binding_status(spro_path: Path, info: dict[str, Any]) -> dict[str, Any]:
+def _mesh_binding_status(spro_path: Path, info: Mapping[str, Any]) -> MeshBindingStatus:
     try:
         manifest = verify_mesh_binding(spro_path, info)
     except ValueError as exc:
@@ -432,7 +444,7 @@ def _mesh_binding_status(spro_path: Path, info: dict[str, Any]) -> dict[str, Any
     }
 
 
-def pin_input_files(spro_path: Path, info: dict[str, Any] | None = None) -> dict[str, str]:
+def pin_input_files(spro_path: Path, info: Mapping[str, Any] | None = None) -> dict[str, str]:
     """Hash every file needed to reproduce a submitted Simerics case."""
     spro_path = Path(spro_path).resolve()
     info = info if info is not None else inspect_spro(spro_path)
@@ -483,7 +495,7 @@ def verify_pinned_files(base_dir: Path, pins: dict[str, str]) -> None:
             raise ValueError(f"input changed after submission: {name}")
 
 
-def inspect_spro(path: Path) -> dict[str, Any]:
+def inspect_spro(path: Path) -> SproInfo:
     path = path.resolve()
     if not path.is_file() or path.suffix.lower() != ".spro":
         raise ValueError("a Simerics .spro file is required")
@@ -558,7 +570,7 @@ def inspect_spro(path: Path) -> dict[str, Any]:
         mesh_state = "incomplete_or_unknown"
     from cfturbo_mcp.adapters.simerics.solver_controls import inspect_solver_settings
 
-    result = {
+    result: SproInfo = {
         "path": str(path),
         "bytes": path.stat().st_size,
         "sha256": sha256_file(path),

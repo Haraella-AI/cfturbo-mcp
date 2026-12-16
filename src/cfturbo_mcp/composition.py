@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import shutil
+import threading
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -25,6 +27,9 @@ from cfturbo_mcp.application.experiments import PumpCurveService
 from cfturbo_mcp.application.npsh import NpshService
 from cfturbo_mcp.application.preflight import Check, PreflightReport, PreflightService
 from cfturbo_mcp.application.simerics import SimericsService
+from cfturbo_mcp.application.simerics_cases import SimericsCaseService
+from cfturbo_mcp.application.simerics_results import SimericsResultService
+from cfturbo_mcp.application.simerics_runs import SimericsRunService
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.domain.jobs import utc_now
 from cfturbo_mcp.jobs.launcher import JobLauncher
@@ -81,7 +86,15 @@ def build_runtime(config: ServerConfig) -> Runtime:
         simerics_platform,
         designs,
     )
-    simerics = SimericsService(
+    simerics_cases = SimericsCaseService(
+        config,
+        jobs,
+        artifact_store,
+        launcher,
+        simerics_platform,
+        designs,
+    )
+    simerics_runs = SimericsRunService(
         config,
         jobs,
         artifact_store,
@@ -90,6 +103,8 @@ def build_runtime(config: ServerConfig) -> Runtime:
         ExclusiveFileLock,
         designs,
     )
+    simerics_results = SimericsResultService(jobs, simerics_platform)
+    simerics = SimericsService(simerics_cases, simerics_runs, simerics_results)
     experiments = PumpCurveService(
         config,
         jobs,
@@ -128,30 +143,48 @@ def build_runtime(config: ServerConfig) -> Runtime:
 def cleanup_expired_state(runtime: Runtime) -> int:
     """Best-effort retention cleanup; 0 keeps all durable history."""
     days = runtime.config.retention_days
-    if days <= 0:
-        return 0
-    cutoff = utc_now() - timedelta(days=days)
-    old_jobs = runtime.job_store.terminal_jobs_before(cutoff)
-    jobs_root = runtime.config.jobs_dir.resolve()
     removed_jobs: list[str] = []
-    for job in old_jobs:
-        target = (jobs_root / job.id).resolve()
-        try:
-            target.relative_to(jobs_root)
-        except ValueError:
-            continue
-        if target.is_dir():
-            shutil.rmtree(target, ignore_errors=True)
-        if not target.exists():
-            removed_jobs.append(job.id)
-    if removed_jobs:
-        runtime.job_store.delete_jobs(removed_jobs)
-    runtime.artifact_store.gc_unreferenced(
-        runtime.job_store.referenced_artifact_paths() | runtime.design_store.referenced_artifact_paths(),
-        cutoff.timestamp(),
-    )
+    if days > 0:
+        cutoff = utc_now() - timedelta(days=days)
+        old_jobs = runtime.job_store.terminal_jobs_before(cutoff)
+        jobs_root = runtime.config.jobs_dir.resolve()
+        for job in old_jobs:
+            target = (jobs_root / job.id).resolve()
+            try:
+                target.relative_to(jobs_root)
+            except ValueError:
+                continue
+            if target.is_dir():
+                shutil.rmtree(target, ignore_errors=True)
+            if not target.exists():
+                removed_jobs.append(job.id)
+        if removed_jobs:
+            runtime.job_store.delete_jobs(removed_jobs)
+        runtime.artifact_store.gc_unreferenced(
+            runtime.job_store.referenced_artifact_paths() | runtime.design_store.referenced_artifact_paths(),
+            cutoff.timestamp(),
+        )
     runtime.simerics.prune_expired_derived()
     return len(removed_jobs)
+
+
+def start_retention_cleanup(runtime: Runtime, *, interval_seconds: float = 3600.0) -> threading.Event:
+    """Run retention periodically while the stdio server remains alive."""
+    stop = threading.Event()
+    if runtime.config.retention_days <= 0 and runtime.config.derived_retention_days <= 0:
+        stop.set()
+        return stop
+    logger = logging.getLogger("cfturbo_mcp.maintenance")
+
+    def run() -> None:
+        while not stop.wait(interval_seconds):
+            try:
+                cleanup_expired_state(runtime)
+            except Exception:
+                logger.warning("periodic retention cleanup failed", exc_info=True)
+
+    threading.Thread(target=run, name="cfturbo-retention", daemon=True).start()
+    return stop
 
 
 def fallback_preflight_report(config: ServerConfig, bootstrap_error: Exception) -> PreflightReport:

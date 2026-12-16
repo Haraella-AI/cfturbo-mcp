@@ -8,13 +8,14 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from cfturbo_mcp.application.simerics import SimericsService
+from cfturbo_mcp.application.simerics_common import _inspect_spro
+from cfturbo_mcp.application.sweep import run_sweep_point
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.domain.errors import JobCancelled, SimericsRunError
 from cfturbo_mcp.domain.jobs import JobRecord
-from cfturbo_mcp.jobs.service import JobService
-from cfturbo_mcp.ports.jobs import JobSubmitterPort
-from cfturbo_mcp.ports.simerics import SimericsPlatformPort
+from cfturbo_mcp.domain.limits import MAX_RUN_ITERATIONS
+from cfturbo_mcp.ports.jobs import JobRuntimePort, JobSubmitterPort
+from cfturbo_mcp.ports.simerics import SimericsExperimentPlatformPort, SweepSimericsPort
 from cfturbo_mcp.ports.storage import ArtifactStorePort
 
 
@@ -59,11 +60,11 @@ class PumpCurveService:
     def __init__(
         self,
         config: ServerConfig,
-        jobs: JobService,
+        jobs: JobRuntimePort,
         artifacts: ArtifactStorePort,
         launcher: JobSubmitterPort,
-        simerics: SimericsService,
-        platform: SimericsPlatformPort,
+        simerics: SweepSimericsPort,
+        platform: SimericsExperimentPlatformPort,
     ) -> None:
         self.config = config
         self.jobs = jobs
@@ -85,7 +86,7 @@ class PumpCurveService:
         path = Path(source_spro).expanduser()
         if not path.is_absolute() or not path.is_file() or path.suffix.lower() != ".spro":
             raise SimericsRunError("source_spro must be an absolute existing .spro path")
-        info = self.platform.inspect_spro(path.resolve())
+        info = _inspect_spro(self.platform, path.resolve())
         if not info["mesh_ready"]:
             raise SimericsRunError(f"pump_curve_run requires a GUI-saved mesh-ready SPRO; got {info['mesh_state']}")
         try:
@@ -93,8 +94,8 @@ class PumpCurveService:
         except ValueError as exc:
             raise SimericsRunError(f"mesh binding check failed: {exc}") from exc
         flows = normalize_flows(flows_m3s)
-        if not 1 <= iterations <= 2000:
-            raise SimericsRunError("iterations must be between 1 and 2000")
+        if not 1 <= iterations <= MAX_RUN_ITERATIONS:
+            raise SimericsRunError(f"iterations must be between 1 and {MAX_RUN_ITERATIONS}")
         if not 10 <= per_point_timeout_s <= 3600:
             raise SimericsRunError("per_point_timeout_s must be between 10 and 3600")
         if not 2 <= recent_window <= 500:
@@ -125,10 +126,10 @@ class PumpCurveService:
 
     def _attach(self, job_id: str, path: Path, role: str) -> None:
         if path.is_file() and path.stat().st_size > 0:
-            self.jobs.store.attach_artifact(job_id, self.artifacts.put_file(path, role))
+            self.jobs.attach_artifact(job_id, self.artifacts.put_file(path, role))
 
     def execute_curve(self, job_id: str) -> dict[str, Any]:
-        job = self.jobs.store.require_job(job_id)
+        job = self.jobs.require_job(job_id)
         payload = job.payload
         source = Path(payload["source_spro"])
         flows = normalize_flows(list(payload["flows_m3s"]))
@@ -136,7 +137,7 @@ class PumpCurveService:
         per_point_timeout = float(payload.get("per_point_timeout_s", 1200))
         recent_window = int(payload.get("recent_window", 20))
         save_interval = payload.get("save_result_interval")
-        source_info = self.platform.inspect_spro(source)
+        source_info = _inspect_spro(self.platform, source)
         if not source_info["mesh_ready"]:
             raise SimericsRunError(f"source SPRO is not mesh-ready: {source_info['mesh_state']}")
         if self.config.simerics_plus_exe is None or not self.config.simerics_plus_exe.is_file():
@@ -168,7 +169,7 @@ class PumpCurveService:
             snapshot_spro = snapshot_dir / source.name
         else:
             snapshot_spro = self.platform.copy_mesh_case(source, source_info, snapshot_dir)
-        snapshot_info = self.platform.inspect_spro(snapshot_spro)
+        snapshot_info = _inspect_spro(self.platform, snapshot_spro)
         if not snapshot_info["mesh_ready"]:
             raise SimericsRunError("curve source snapshot is unexpectedly not mesh-ready")
         try:
@@ -191,7 +192,7 @@ class PumpCurveService:
                     current_flow = flow
                     if self.jobs.cancellation_requested(job_id):
                         raise JobCancelled("curve job cancelled before the next flow point")
-                    self.jobs.store.update_job(
+                    self.jobs.update_job(
                         job_id,
                         stage=f"curve_point_{index}_of_{len(flows)}",
                         progress=(index - 1) / len(flows),
@@ -202,65 +203,45 @@ class PumpCurveService:
                     derived = self.simerics.derive_operating_point(
                         snapshot_spro,
                         point_dir,
+                        job_id=job_id,
                         flow_rate_m3s=flow,
                     )
                     if derived["mesh_sgrd_sha256"] != expected_sgrd:
                         raise SimericsRunError(f"flow point {flow}: derived SGrd hash differs from frozen source mesh")
                     mesh_hashes.add(derived["mesh_sgrd_sha256"])
-                    dest = Path(derived["case_spro"])
-                    stem = dest.stem
-                    out_path = point_dir / f"{stem}.out"
-                    integrals_path = point_dir / f"{stem}_integrals.txt"
-                    stderr_path = point_dir / "sim.stderr.log"
-                    stdout_path = point_dir / "sim.stdout.log"
-                    run_info: dict[str, Any] | None = None
-                    run_error: BaseException | None = None
-                    try:
-                        run_info = self.platform.run_solver(
-                            dest,
-                            iterations=iterations,
-                            timeout_s=per_point_timeout,
-                            save_result_interval=int(save_interval) if save_interval is not None else None,
-                            stdout_path=stdout_path,
-                            stderr_path=stderr_path,
-                            on_tick=lambda elapsed, idx=index: self.jobs.store.update_job(
-                                job_id,
-                                progress=(idx - 1 + 0.5) / len(flows),
-                                progress_message=f"Solving flow point {idx}/{len(flows)}: elapsed {elapsed:.0f}s",
-                            ),
-                            should_cancel=lambda: self.jobs.cancellation_requested(job_id),
-                            on_start=lambda pid: self.jobs.store.update_job(job_id, solver_pid=pid),
+
+                    def report_tick(elapsed: float, idx: int = index) -> None:
+                        self.jobs.update_job(
+                            job_id,
+                            progress=(idx - 1 + 0.5) / len(flows),
+                            progress_message=f"Solving flow point {idx}/{len(flows)}: elapsed {elapsed:.0f}s",
                         )
-                    except BaseException as exc:
-                        run_error = exc
-                    finally:
-                        for suffix, role in (
-                            (".out", "out"),
-                            ("_integrals.txt", "integrals.txt"),
-                            (".sres", "sres"),
-                            ("_points.txt", "points.txt"),
-                        ):
-                            self._attach(job_id, point_dir / f"{stem}{suffix}", f"curve.point.{index:02d}.{role}")
-                        self._attach(job_id, stdout_path, f"curve.point.{index:02d}.stdout.log")
-                        self._attach(job_id, stderr_path, f"curve.point.{index:02d}.stderr.log")
-                    if run_error is not None:
-                        raise run_error
-                    assert run_info is not None
-                    if not out_path.is_file() or not integrals_path.is_file():
-                        raise SimericsRunError(f"flow point {flow}: expected solver result files are missing")
-                    assessment = self.platform.assess_run(out_path, integrals_path, stderr_path, iterations)
-                    if not assessment["mechanical_ok"]:
-                        raise SimericsRunError(
-                            f"flow point {flow} failed integrity checks: " + "; ".join(assessment["issues"])
-                        )
+
+                    solved = run_sweep_point(
+                        platform=self.platform,
+                        jobs=self.jobs,
+                        artifacts=self.artifacts,
+                        job_id=job_id,
+                        dest=Path(derived["case_spro"]),
+                        iterations=iterations,
+                        timeout_s=per_point_timeout,
+                        save_result_interval=int(save_interval) if save_interval is not None else None,
+                        recent_window=recent_window,
+                        on_tick=report_tick,
+                        label=f"flow point {flow}",
+                        artifact_prefix=f"curve.point.{index:02d}",
+                    )
+                    run_info = solved["run_info"]
+                    assessment = solved["assessment"]
+                    analysis = solved["analysis"]
+                    out_path = solved["out_path"]
+                    integrals_path = solved["integrals_path"]
+                    sres_path = solved["sres_path"]
                     actual_flow = assessment["metrics_last"].get("q_m3s")
                     if actual_flow is None or not math.isclose(actual_flow, flow, rel_tol=1e-5, abs_tol=1e-12):
                         raise SimericsRunError(
                             f"flow point {flow}: solver reported q_m3s={actual_flow!r}, not the requested flow"
                         )
-                    analysis = self.platform.analyze_history(
-                        out_path, integrals_path, stderr_path, iterations, recent_window=recent_window
-                    )
                     points.append(
                         {
                             "flow_rate_m3s": flow,
@@ -283,7 +264,7 @@ class PumpCurveService:
                             "output_files": {
                                 "out": str(out_path),
                                 "integrals": str(integrals_path),
-                                "sres": str(point_dir / f"{stem}.sres"),
+                                "sres": str(sres_path),
                             },
                         }
                     )
@@ -296,7 +277,7 @@ class PumpCurveService:
                     checkpoint_path = work / "curve_checkpoint.json"
                     checkpoint_path.write_text(json.dumps(checkpoint, ensure_ascii=False, indent=2), encoding="utf-8")
                     self._attach(job_id, checkpoint_path, f"curve.checkpoint.{index:02d}.json")
-                    self.jobs.store.update_job(
+                    self.jobs.update_job(
                         job_id,
                         progress=index / len(flows),
                         progress_message=f"Flow point {index}/{len(flows)} mechanically valid: {flow} m³/s",
@@ -323,7 +304,7 @@ class PumpCurveService:
                 }
             )
             try:
-                self.jobs.store.update_job(job_id, result=partial)
+                self.jobs.update_job(job_id, result=partial)
             except Exception:
                 pass
             raise

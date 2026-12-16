@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS designs (
     version TEXT NOT NULL,
     created_at TEXT NOT NULL,
     created_by_job_id TEXT,
-    changes_json TEXT
+    changes_json TEXT,
+    active INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_designs_parent ON designs(parent_design_id, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_designs_created_by_job
@@ -36,11 +37,13 @@ CREATE TABLE IF NOT EXISTS design_links (
     job_id TEXT,
     artifact_sha256 TEXT,
     created_at TEXT NOT NULL,
-    details_json TEXT NOT NULL
+    details_json TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_design_links_design ON design_links(design_id, link_id);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_design_links_job
-    ON design_links(job_id) WHERE job_id IS NOT NULL;
+DROP INDEX IF EXISTS idx_design_links_job;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_design_links_job_effect
+    ON design_links(job_id, design_id, kind, artifact_sha256) WHERE job_id IS NOT NULL;
 """
 
 
@@ -70,6 +73,10 @@ class SqliteDesignStore:
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.executescript(_SCHEMA)
+            for table in ("designs", "design_links"):
+                columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()}
+                if "active" not in columns:
+                    connection.execute(f"ALTER TABLE {table} ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
 
     @staticmethod
     def _record(row: sqlite3.Row) -> DesignRecord:
@@ -91,14 +98,14 @@ class SqliteDesignStore:
     def new_id(self) -> str:
         return f"dsg_{secrets.token_hex(8)}"
 
-    def insert(self, record: DesignRecord) -> DesignRecord:
+    def insert(self, record: DesignRecord, *, active: bool = True) -> DesignRecord:
         with self._connect() as connection:
             connection.execute(
                 """
                 INSERT INTO designs
                     (id, parent_design_id, label, note, origin, artifact_json, version,
-                     created_at, created_by_job_id, changes_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     created_at, created_by_job_id, changes_json, active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record.id,
@@ -111,13 +118,14 @@ class SqliteDesignStore:
                     record.created_at.isoformat(),
                     record.created_by_job_id,
                     json.dumps(record.changes, ensure_ascii=False) if record.changes is not None else None,
+                    int(active),
                 ),
             )
         return record
 
     def get(self, design_id: str) -> DesignRecord | None:
         with self._connect() as connection:
-            row = connection.execute("SELECT * FROM designs WHERE id = ?", (design_id,)).fetchone()
+            row = connection.execute("SELECT * FROM designs WHERE id = ? AND active = 1", (design_id,)).fetchone()
         return self._record(row) if row is not None else None
 
     def require(self, design_id: str) -> DesignRecord:
@@ -129,7 +137,7 @@ class SqliteDesignStore:
     def children(self, design_id: str) -> list[DesignRecord]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT * FROM designs WHERE parent_design_id = ? ORDER BY created_at, id",
+                "SELECT * FROM designs WHERE parent_design_id = ? AND active = 1 ORDER BY created_at, id",
                 (design_id,),
             ).fetchall()
         return [self._record(row) for row in rows]
@@ -150,14 +158,18 @@ class SqliteDesignStore:
 
     def get_by_job(self, job_id: str) -> DesignRecord | None:
         with self._connect() as connection:
-            row = connection.execute("SELECT * FROM designs WHERE created_by_job_id = ?", (job_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM designs WHERE created_by_job_id = ? AND active = 1", (job_id,)
+            ).fetchone()
         return self._record(row) if row is not None else None
 
     def delete_by_job(self, job_id: str) -> int:
-        """Remove a provisional child when its creating job did not succeed."""
+        """Hide provisional effects without deleting rows that children may reference."""
         with self._connect() as connection:
-            connection.execute("DELETE FROM design_links WHERE job_id = ?", (job_id,))
-            cursor = connection.execute("DELETE FROM designs WHERE created_by_job_id = ?", (job_id,))
+            connection.execute("UPDATE design_links SET active = 0 WHERE job_id = ? AND active = 1", (job_id,))
+            cursor = connection.execute(
+                "UPDATE designs SET active = 0 WHERE created_by_job_id = ? AND active = 1", (job_id,)
+            )
             return int(cursor.rowcount or 0)
 
     @staticmethod
@@ -172,19 +184,22 @@ class SqliteDesignStore:
             details=json.loads(row["details_json"]),
         )
 
-    def insert_link(self, record: DesignLinkRecord) -> DesignLinkRecord:
+    def insert_link(self, record: DesignLinkRecord, *, active: bool = True) -> DesignLinkRecord:
         with self._connect() as connection:
             if record.job_id is not None:
                 existing = connection.execute(
-                    "SELECT * FROM design_links WHERE job_id = ?", (record.job_id,)
+                    """SELECT * FROM design_links
+                       WHERE job_id = ? AND design_id = ? AND kind = ?
+                         AND artifact_sha256 IS ? AND active = 1""",
+                    (record.job_id, record.design_id, record.kind, record.artifact_sha256),
                 ).fetchone()
                 if existing is not None:
                     return self._link_record(existing)
             cursor = connection.execute(
                 """
                 INSERT INTO design_links
-                    (design_id, kind, job_id, artifact_sha256, created_at, details_json)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (design_id, kind, job_id, artifact_sha256, created_at, details_json, active)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record.design_id,
@@ -193,6 +208,7 @@ class SqliteDesignStore:
                     record.artifact_sha256,
                     record.created_at.isoformat(),
                     json.dumps(record.details, ensure_ascii=False),
+                    int(active),
                 ),
             )
             row = connection.execute("SELECT * FROM design_links WHERE link_id = ?", (cursor.lastrowid,)).fetchone()
@@ -202,17 +218,18 @@ class SqliteDesignStore:
     def links(self, design_id: str) -> list[DesignLinkRecord]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT * FROM design_links WHERE design_id = ? ORDER BY link_id", (design_id,)
+                "SELECT * FROM design_links WHERE design_id = ? AND active = 1 ORDER BY link_id",
+                (design_id,),
             ).fetchall()
         return [self._link_record(row) for row in rows]
 
     def count(self) -> int:
         with self._connect() as connection:
-            return int(connection.execute("SELECT COUNT(*) FROM designs").fetchone()[0])
+            return int(connection.execute("SELECT COUNT(*) FROM designs WHERE active = 1").fetchone()[0])
 
     def referenced_artifact_paths(self) -> set[str]:
         with self._connect() as connection:
-            rows = connection.execute("SELECT artifact_json FROM designs").fetchall()
+            rows = connection.execute("SELECT artifact_json FROM designs WHERE active = 1").fetchall()
         paths: set[str] = set()
         for row in rows:
             paths.add(ArtifactRef.model_validate_json(row["artifact_json"]).path)

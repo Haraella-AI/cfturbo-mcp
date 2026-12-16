@@ -13,13 +13,14 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from cfturbo_mcp.application.simerics import SimericsService
+from cfturbo_mcp.application.simerics_common import _inspect_spro
+from cfturbo_mcp.application.sweep import run_sweep_point
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.domain.errors import JobCancelled, SimericsRunError
 from cfturbo_mcp.domain.jobs import JobRecord
-from cfturbo_mcp.jobs.service import JobService
-from cfturbo_mcp.ports.jobs import JobSubmitterPort
-from cfturbo_mcp.ports.simerics import SimericsPlatformPort
+from cfturbo_mcp.domain.limits import MAX_RUN_ITERATIONS
+from cfturbo_mcp.ports.jobs import JobRuntimePort, JobSubmitterPort
+from cfturbo_mcp.ports.simerics import SimericsExperimentPlatformPort, SweepSimericsPort
 from cfturbo_mcp.ports.storage import ArtifactStorePort
 
 
@@ -48,11 +49,11 @@ class NpshService:
     def __init__(
         self,
         config: ServerConfig,
-        jobs: JobService,
+        jobs: JobRuntimePort,
         artifacts: ArtifactStorePort,
         launcher: JobSubmitterPort,
-        simerics: SimericsService,
-        platform: SimericsPlatformPort,
+        simerics: SweepSimericsPort,
+        platform: SimericsExperimentPlatformPort,
     ) -> None:
         self.config = config
         self.jobs = jobs
@@ -76,7 +77,7 @@ class NpshService:
         path = Path(source_spro).expanduser()
         if not path.is_absolute() or not path.is_file() or path.suffix.lower() != ".spro":
             raise SimericsRunError("source_spro must be an absolute existing .spro path")
-        info = self.platform.inspect_spro(path.resolve())
+        info = _inspect_spro(self.platform, path.resolve())
         if not info["mesh_ready"]:
             raise SimericsRunError(f"pump_npsh_run requires a GUI-saved mesh-ready SPRO; got {info['mesh_state']}")
         try:
@@ -84,8 +85,8 @@ class NpshService:
         except ValueError as exc:
             raise SimericsRunError(f"mesh binding check failed: {exc}") from exc
         values = normalize_npsha(npsha_values_m)
-        if not 1 <= iterations <= 2000:
-            raise SimericsRunError("iterations must be between 1 and 2000")
+        if not 1 <= iterations <= MAX_RUN_ITERATIONS:
+            raise SimericsRunError(f"iterations must be between 1 and {MAX_RUN_ITERATIONS}")
         if not 10 <= per_point_timeout_s <= 3600:
             raise SimericsRunError("per_point_timeout_s must be between 10 and 3600")
         if not 2 <= recent_window <= 500:
@@ -121,10 +122,10 @@ class NpshService:
 
     def _attach(self, job_id: str, path: Path, role: str) -> None:
         if path.is_file() and path.stat().st_size > 0:
-            self.jobs.store.attach_artifact(job_id, self.artifacts.put_file(path, role))
+            self.jobs.attach_artifact(job_id, self.artifacts.put_file(path, role))
 
     def execute_npsh(self, job_id: str) -> dict[str, Any]:
-        job = self.jobs.store.require_job(job_id)
+        job = self.jobs.require_job(job_id)
         payload = job.payload
         source = Path(payload["source_spro"])
         values = normalize_npsha(list(payload["npsha_values_m"]))
@@ -134,7 +135,7 @@ class NpshService:
         save_interval = payload.get("save_result_interval")
         flow_override = payload.get("flow_rate_m3s")
         reference_npsha = payload.get("reference_npsha_m")
-        info = self.platform.inspect_spro(source)
+        info = _inspect_spro(self.platform, source)
         if not info["mesh_ready"]:
             raise SimericsRunError(f"source is not mesh-ready: {info['mesh_state']}")
         try:
@@ -168,7 +169,7 @@ class NpshService:
             snapshot = snapshot_dir / source.name
         else:
             snapshot = self.platform.copy_mesh_case(source, info, snapshot_dir)
-        snapshot_info = self.platform.inspect_spro(snapshot)
+        snapshot_info = _inspect_spro(self.platform, snapshot)
         if not snapshot_info["mesh_ready"]:
             raise SimericsRunError("NPSH snapshot is unexpectedly not mesh-ready")
         try:
@@ -186,7 +187,7 @@ class NpshService:
                         raise JobCancelled("NPSH job cancelled before next pressure point")
                     pressure = p_vap + npsha * rho * g
                     point_dir = work / f"point_{index:02d}"
-                    self.jobs.store.update_job(
+                    self.jobs.update_job(
                         job_id,
                         stage=f"npsh_point_{index}_of_{len(values)}",
                         progress=(index - 1) / len(values),
@@ -198,6 +199,7 @@ class NpshService:
                     derived = self.simerics.derive_operating_point(
                         snapshot,
                         point_dir,
+                        job_id=job_id,
                         flow_rate_m3s=flow_override,
                         inlet_total_pressure_pa=pressure,
                     )
@@ -205,60 +207,36 @@ class NpshService:
                         raise SimericsRunError(
                             f"NPSH point {npsha}: derived SGrd hash differs from the pinned source mesh"
                         )
-                    dest = Path(derived["case_spro"])
-                    stem = dest.stem
-                    out_path = point_dir / f"{stem}.out"
-                    integrals_path = point_dir / f"{stem}_integrals.txt"
-                    stderr_path = point_dir / "sim.stderr.log"
-                    stdout_path = point_dir / "sim.stdout.log"
-                    run_info: dict[str, Any] | None = None
-                    run_error: BaseException | None = None
-                    try:
-                        run_info = self.platform.run_solver(
-                            dest,
-                            iterations=iterations,
-                            timeout_s=timeout_s,
-                            save_result_interval=int(save_interval) if save_interval is not None else None,
-                            stdout_path=stdout_path,
-                            stderr_path=stderr_path,
-                            on_tick=lambda elapsed, idx=index: self.jobs.store.update_job(
-                                job_id,
-                                progress=(idx - 1 + 0.5) / len(values),
-                                progress_message=f"Solving NPSH point {idx}/{len(values)}: elapsed {elapsed:.0f}s",
-                            ),
-                            should_cancel=lambda: self.jobs.cancellation_requested(job_id),
-                            on_start=lambda pid: self.jobs.store.update_job(job_id, solver_pid=pid),
+
+                    def report_tick(elapsed: float, idx: int = index) -> None:
+                        self.jobs.update_job(
+                            job_id,
+                            progress=(idx - 1 + 0.5) / len(values),
+                            progress_message=f"Solving NPSH point {idx}/{len(values)}: elapsed {elapsed:.0f}s",
                         )
-                    except BaseException as exc:
-                        run_error = exc
-                    finally:
-                        for suffix, role in (
-                            (".out", "out"),
-                            ("_integrals.txt", "integrals.txt"),
-                            (".sres", "sres"),
-                            ("_points.txt", "points.txt"),
-                        ):
-                            self._attach(job_id, point_dir / f"{stem}{suffix}", f"npsh.point.{index:02d}.{role}")
-                        self._attach(job_id, stdout_path, f"npsh.point.{index:02d}.stdout.log")
-                        self._attach(job_id, stderr_path, f"npsh.point.{index:02d}.stderr.log")
-                    if run_error is not None:
-                        raise run_error
-                    assert run_info is not None
-                    if not out_path.is_file() or not integrals_path.is_file():
-                        raise SimericsRunError(f"NPSH point {npsha}: expected solver result files are missing")
-                    assessment = self.platform.assess_run(out_path, integrals_path, stderr_path, iterations)
-                    if not assessment["mechanical_ok"]:
-                        raise SimericsRunError(
-                            f"NPSH point {npsha} failed integrity checks: " + "; ".join(assessment["issues"])
-                        )
+
+                    solved = run_sweep_point(
+                        platform=self.platform,
+                        jobs=self.jobs,
+                        artifacts=self.artifacts,
+                        job_id=job_id,
+                        dest=Path(derived["case_spro"]),
+                        iterations=iterations,
+                        timeout_s=timeout_s,
+                        save_result_interval=int(save_interval) if save_interval is not None else None,
+                        recent_window=recent_window,
+                        on_tick=report_tick,
+                        label=f"NPSH point {npsha}",
+                        artifact_prefix=f"npsh.point.{index:02d}",
+                    )
+                    run_info = solved["run_info"]
+                    assessment = solved["assessment"]
+                    analysis = solved["analysis"]
                     actual_flow = assessment["metrics_last"].get("q_m3s")
                     if actual_flow is None or not math.isclose(actual_flow, target_flow, rel_tol=1e-5, abs_tol=1e-12):
                         raise SimericsRunError(
                             f"NPSH point {npsha}: solver flow {actual_flow} does not match {target_flow}"
                         )
-                    analysis = self.platform.analyze_history(
-                        out_path, integrals_path, stderr_path, iterations, recent_window=recent_window
-                    )
                     points.append(
                         {
                             "npsha_m": npsha,
@@ -281,7 +259,7 @@ class NpshService:
                     (work / "npsh_checkpoint.json").write_text(
                         json.dumps({"points": points}, ensure_ascii=False, indent=2), encoding="utf-8"
                     )
-                    self.jobs.store.update_job(
+                    self.jobs.update_job(
                         job_id,
                         progress=index / len(values),
                         progress_message=f"NPSH point {index}/{len(values)} mechanically valid",
@@ -331,7 +309,7 @@ class NpshService:
                 "error": f"{type(exc).__name__}: {exc}",
             }
             try:
-                self.jobs.store.update_job(job_id, result=partial)
+                self.jobs.update_job(job_id, result=partial)
             except Exception:
                 pass
             raise
