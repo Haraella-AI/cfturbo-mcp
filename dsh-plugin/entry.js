@@ -3,6 +3,7 @@
  *
  * Kept free of DSH imports so the contract can be tested with plain Node.
  */
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -58,6 +59,27 @@ function boundedInt(value, fallback, min, max) {
 }
 
 /**
+ * On Windows use the consoleless pythonw.exe beside a configured python.exe.
+ * MCP stdio is redirected, so pythonw still has usable stdin/stdout while no
+ * console window can be allocated.  Keep non-python.exe launchers and
+ * interpreters without a pythonw sibling untouched.
+ */
+export function preferBackgroundPython(pythonExe, options = {}) {
+  const value = String(pythonExe ?? '').trim()
+  const platform = options.platform ?? process.platform
+  if (!value || platform !== 'win32') return value
+  const slash = Math.max(value.lastIndexOf('\\'), value.lastIndexOf('/'))
+  if (slash < 0 || value.slice(slash + 1).toLowerCase() !== 'python.exe') return value
+  const candidate = value.slice(0, slash + 1) + 'pythonw.exe'
+  const fileExists = options.fileExists ?? existsSync
+  try {
+    return fileExists(candidate) ? candidate : value
+  } catch {
+    return value
+  }
+}
+
+/**
  * Convert runtime Config fields (plain or volatile refs) into plain values.
  * @param {Record<string, any>} config
  */
@@ -97,6 +119,7 @@ export function normalizeConfig(config = {}) {
 export function buildEntry(config = {}) {
   const c = normalizeConfig(config)
   if (!c.pythonExe) return null
+  const command = preferBackgroundPython(c.pythonExe)
   const args = [
     '-m', 'cfturbo_mcp', 'serve', '--stdio',
     '--state-dir', c.stateDir,
@@ -109,7 +132,7 @@ export function buildEntry(config = {}) {
   if (c.serverRoot) env.PYTHONPATH = c.serverRoot
   return {
     transport: 'stdio',
-    command: c.pythonExe,
+    command,
     args,
     cwd: c.stateDir,
     env,

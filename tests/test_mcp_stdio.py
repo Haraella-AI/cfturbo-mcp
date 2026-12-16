@@ -10,16 +10,16 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 
 from cfturbo_mcp.domain.limits import MAX_RUN_ITERATIONS, MAX_TOTAL_ITERATIONS
+from cfturbo_mcp.jobs.launcher import windowless_python
 
 
 class Rpc:
     def __init__(self, state_dir):
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "cfturbo_mcp", "serve", "--stdio", "--state-dir", str(state_dir)],
+            [windowless_python(), "-m", "cfturbo_mcp", "serve", "--stdio", "--state-dir", str(state_dir)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

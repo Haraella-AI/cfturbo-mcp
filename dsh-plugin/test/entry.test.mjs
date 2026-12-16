@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 
-import { DEFAULTS, SERVER, buildEntry, defaultStateDir, normalizeConfig } from '../entry.js'
+import { DEFAULTS, SERVER, buildEntry, defaultStateDir, normalizeConfig, preferBackgroundPython } from '../entry.js'
 const { apply } = await import('../index.js')
 const PYTHON = 'C:/venv/python.exe'
 const TEST_CONFIG = {
@@ -41,6 +41,40 @@ test('defaults produce one local stdio registration', () => {
   assert.equal(entry.env.CFTURBO_TOKEN, undefined)
   assert.equal(entry.startupTimeoutMs, DEFAULTS.startupTimeoutMs)
   assert.equal(entry.toolCallTimeoutMs, DEFAULTS.toolCallTimeoutMs)
+})
+
+test('Windows uses pythonw beside python.exe when the sibling exists', () => {
+  assert.equal(
+    preferBackgroundPython('C:\\venv\\Scripts\\python.exe', { platform: 'win32', fileExists: () => true }),
+    'C:\\venv\\Scripts\\pythonw.exe',
+  )
+  assert.equal(
+    preferBackgroundPython('C:/venv/Scripts/python.exe', { platform: 'win32', fileExists: () => true }),
+    'C:/venv/Scripts/pythonw.exe',
+  )
+  assert.equal(
+    preferBackgroundPython('C:\\venv\\Scripts\\python.exe', { platform: 'win32', fileExists: () => false }),
+    'C:\\venv\\Scripts\\python.exe',
+  )
+  assert.equal(
+    preferBackgroundPython('C:\\venv\\Scripts\\pythonw.exe', { platform: 'win32', fileExists: () => true }),
+    'C:\\venv\\Scripts\\pythonw.exe',
+  )
+  assert.equal(
+    preferBackgroundPython('C:\\venv\\Scripts\\python.exe', { platform: 'linux', fileExists: () => true }),
+    'C:\\venv\\Scripts\\python.exe',
+  )
+})
+
+test('buildEntry selects the installed pythonw sibling on Windows', (t) => {
+  if (process.platform !== 'win32') return t.skip('Windows-only path selection')
+  const dir = mkdtempSync(join(tmpdir(), 'cfturbo-plugin-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const python = join(dir, 'python.exe')
+  const pythonw = join(dir, 'pythonw.exe')
+  writeFileSync(python, '')
+  writeFileSync(pythonw, '')
+  assert.equal(buildEntry({ ...TEST_CONFIG, pythonExe: python }).command, pythonw)
 })
 
 test('volatile refs are read and values are normalized', () => {

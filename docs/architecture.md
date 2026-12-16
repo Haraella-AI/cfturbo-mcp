@@ -218,7 +218,7 @@ composition.build_runtime 是唯一组装具体 store/adapter/service 的地方�
 
 ### 作业提交与生命周期
 
-- 异步工具调用 `JobLauncher.submit(operation, resource, payload)`：先落盘 `jobs/<job_id>/request.json` 并在同一创建步骤中提交 SQLite `queued` 作业；文件或数据库任一步失败都会回滚本次目录/行。随后用 `subprocess.Popen` 启动独立 `python -m cfturbo_mcp worker <job_id> --state-dir ...`（Windows 使用 `CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS`，cwd 为状态目录，stdout/stderr 写 `worker.log`），启动失败会把作业标为 interrupted。
+- 异步工具调用 `JobLauncher.submit(operation, resource, payload)`：先落盘 `jobs/<job_id>/request.json` 并在同一创建步骤中提交 SQLite `queued` 作业；文件或数据库任一步失败都会回滚本次目录/行。随后用 `subprocess.Popen` 启动独立 `pythonw -m cfturbo_mcp worker <job_id> --state-dir ...`（Windows 上优先使用当前解释器同目录的 `pythonw.exe`，不存在时回退 `python.exe`；仍使用 `CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS`，cwd 为状态目录，stdout/stderr 写 `worker.log`），启动失败会把作业标为 interrupted。
 - `jobs/runner.py` 的实际 operation 分派表为：`cft_apply_updates`、`cft_export_simerics`、`sim_run`、`sim_continue`、`pump_curve_run`、`pump_npsh_run`。其余操作（含旧 `sim_mesh`）不会被执行，作业失败。
 - worker 以原子 `claim` 取得租约（30 秒）并定期心跳续租，因此重复 worker 不会重复执行同一作业；每次状态迁移写 `job_events`。
 - 取消：`job_cancel` 标记取消请求；worker 在下一次控制检查点终止属于该作业的进程树，最终转为 `cancelled`。job 创建的 design/design_link 先写为 provisional（`active=0`），只有同一 SQLite 事务把作业提交为 `succeeded` 时才整体激活；失败、取消或恢复为 interrupted 时不会暴露这些效果。
@@ -299,7 +299,7 @@ Simerics 作业由 `<stateDir>/runtime/locks/simerics.lock` 上的 OS 文件锁�
 ```js
 {
   transport: 'stdio',
-  command: pythonExe,
+  command: effectivePythonExe,           // Windows 上优先使用同目录 pythonw.exe
   args: [
     '-m', 'cfturbo_mcp', 'serve', '--stdio',
     '--state-dir', stateDir,          // Host 已解析为绝对路径
@@ -318,6 +318,7 @@ Simerics 作业由 `<stateDir>/runtime/locks/simerics.lock` 上的 OS 文件锁�
 ```
 
 - `pythonExe` 为空时 `buildEntry` 返回 `null`，Host 不登记并输出明确诊断；其余应用路径为空时省略对应 `--*-exe` 参数，由 Python 侧默认值/环境变量解析。
+- Windows 上配置 `python.exe` 且同目录存在 `pythonw.exe` 时，`buildEntry` 自动把登记命令改为 `pythonw.exe`，避免 MCP Server 弹出控制台窗口。DSH 的 stdio 传输会重定向三个标准流，`pythonw.exe` 仍可正常完成 MCP 握手与工具调用；找不到 `pythonw.exe` 或使用其他启动器时保持原命令。后台 worker 的 Python 入口在 [launcher.py](../src/cfturbo_mcp/jobs/launcher.py) 中采用相同选择规则。
 - `stateDir` 默认值与 Python `config._default_state_dir()` 一致：`CFTURBO_MCP_STATE_DIR` → Windows `%LOCALAPPDATA%\cfturbo-mcp` → `~/.cfturbo-mcp`；`~` 前缀展开，显式相对路径在 Host 用 `resolve()` 解析一次，同时作为 `cwd` 与 `--state-dir`，避免 Python 进入新目录后二次解析。
 - 超时默认启动 30000 ms、工具调用 60000 ms；Config schema 为 `z.number().step(1).min(1000)`，并分别 `.max(600000)` / `.max(3600000)`。`normalizeConfig` 中空串、`null`、`undefined`、非有限值回退默认值；有效数字截断取整并夹到 `[1000, max]`（与客户端表单和 schema 一致）。
 - `apply(ctx, config)` 在加载时登记；监听 `loader/volatile-update` 重新规整配置，仅当条目快照变化时先调用旧 disposer 再重新 `register`。登记失败会清空快照，恢复到旧配置时仍能重新连接。`ctx.effect` 在卸载时撤销登记。`stateDir` 在登记前尝试 `mkdirSync(..., {recursive:true})`，失败只记日志不阻止登记。

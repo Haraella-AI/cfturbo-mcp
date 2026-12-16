@@ -17,7 +17,7 @@
 
 ## 配置与安装
 
-`cordis.patch.yml` 不携带本机路径，安装后在插件配置页填写能导入 `cfturbo_mcp` 的 Python 解释器（或通过 `CFTURBO_MCP_PYTHON` 提供）。Python 解释器留空时插件不登记 MCP Server，并给出明确诊断；其余应用路径留空时交给 Python 侧的环境变量/候选路径解析。
+`cordis.patch.yml` 不携带本机路径，安装后在插件配置页填写能导入 `cfturbo_mcp` 的 Python 解释器（或通过 `CFTURBO_MCP_PYTHON` 提供）。Windows 上配置 `python.exe` 即可：若同目录存在 `pythonw.exe`，插件会自动用它以无控制台方式启动 MCP Server，后台 worker 也使用同样的解释器选择；同目录没有 `pythonw.exe` 时回退到 `python.exe`。`pythonw.exe` 仍通过重定向的 stdin/stdout 传输 MCP stdio。Python 解释器留空时插件不登记 MCP Server，并给出明确诊断；其余应用路径留空时交给 Python 侧的环境变量/候选路径解析。
 
 `stateDir` 默认与 Python `cfturbo_mcp.config` 一致：`CFTURBO_MCP_STATE_DIR` → Windows `%LOCALAPPDATA%\cfturbo-mcp` → `~/.cfturbo-mcp`。Host 侧会把配置值展开并一次解析为绝对路径，避免作为 `cwd` 与 `--state-dir` 被重复解析；空串或 `null` 回退到默认值。超时范围：启动 1000–600000 ms、工具调用 1000–3600000 ms；空串、`null` 或无效值使用默认值（30000 / 60000），有效数值夹到范围内，Config schema 与客户端表单一致。发布时可打包为 `.tgz`。
 

@@ -5,11 +5,32 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.domain.jobs import JobRecord, JobState
 from cfturbo_mcp.jobs.service import JobService
+
+
+def windowless_python(executable: str | os.PathLike[str] | None = None, *, platform: str | None = None) -> str:
+    """Prefer the GUI-subsystem sibling of python.exe on Windows.
+
+    A console-subsystem interpreter can make a new console visible when a
+    launcher's creation flags are dropped or changed.  pythonw.exe still
+    exposes redirected stdin/stdout (MCP and the worker both use pipes/files),
+    but Windows never allocates a console window for it.
+    """
+    raw = Path(sys.executable if executable is None else executable)
+    if (platform or os.name) != "nt" or raw.name.lower() != "python.exe":
+        return str(raw)
+    candidate = raw.with_name("pythonw.exe")
+    try:
+        if candidate.is_file():
+            return str(candidate)
+    except OSError:
+        pass
+    return str(raw)
 
 
 class JobLauncher:
@@ -33,7 +54,7 @@ class JobLauncher:
             env = os.environ.copy()
             env.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
             command = [
-                sys.executable,
+                windowless_python(),
                 "-m",
                 "cfturbo_mcp",
                 "worker",

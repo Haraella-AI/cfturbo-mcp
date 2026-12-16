@@ -86,6 +86,8 @@ uv run python -m cfturbo_mcp serve --stdio
 DSH 开发插件目录：`dsh-plugin/`。插件只负责将 Python MCP Server 登记为
 `ctx.mcpManager.register('cfturbo', ...)`，业务操作全在 Python 侧。插件包不再携带
 本机开发者绝对路径；安装后在插件配置页填入能导入 `cfturbo_mcp` 的 Python 解释器。
+Windows 上若同目录存在 `pythonw.exe`，插件和后台 worker 会自动使用它，避免弹出
+Python 控制台窗口；没有 `pythonw.exe` 时仍回退到配置的 `python.exe`。
 
 架构：[docs/architecture.md](docs/architecture.md)。可行性、MGI 与收敛基线：
 [docs/feasibility-validation.md](docs/feasibility-validation.md)、

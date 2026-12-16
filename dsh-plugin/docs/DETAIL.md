@@ -47,7 +47,7 @@
 
 插件包不携带开发机绝对路径：
 
-- Python 解释器默认留空（可由 `CFTURBO_MCP_PYTHON` 提供）；留空时插件不登记 MCP Server，安装后请在配置页填写能导入 `cfturbo_mcp` 的 Python 解释器。
+- Python 解释器默认留空（可由 `CFTURBO_MCP_PYTHON` 提供）；留空时插件不登记 MCP Server，安装后请在配置页填写能导入 `cfturbo_mcp` 的 Python 解释器。Windows 上可直接填写 `python.exe`：若同目录存在 `pythonw.exe`，插件和服务端启动的后台 worker 都会自动改用 `pythonw.exe`，通过重定向的 stdio 通信而不分配控制台窗口；缺少该文件时回退到原解释器。
 - `stateDir` 默认与 Python `cfturbo_mcp.config` 一致：`CFTURBO_MCP_STATE_DIR` → Windows `%LOCALAPPDATA%\cfturbo-mcp` → `~/.cfturbo-mcp`；配置为空时回退到该默认值。
 - CFturbo / SimericsMP+ / SimericsMP 路径可由对应环境变量或配置提供，留空时交给 Python 侧默认候选路径解析；源码目录 `serverRoot` 在已安装包时可留空。
 - 启动超时范围 1000–600000 毫秒（默认 30000），工具调用超时范围 1000–3600000 毫秒（默认 60000）；空串、`null` 或无效值使用默认值，有效数值夹到范围内。配置表单与 Host schema 使用相同范围。

@@ -18,6 +18,7 @@ from cfturbo_mcp.domain.errors import (
     JobNotFoundError,
 )
 from cfturbo_mcp.domain.jobs import TERMINAL_STATES, JobState, utc_now
+from cfturbo_mcp.jobs.launcher import windowless_python
 from cfturbo_mcp.jobs.runner import run_job
 from cfturbo_mcp.jobs.service import JobService
 
@@ -51,6 +52,18 @@ def test_windows_process_identity_is_populated_and_checked():
     assert isinstance(started, float)
     assert process_is_alive(os.getpid(), started) is True
     assert process_is_alive(os.getpid(), started + 1.0) is False
+
+
+def test_windowless_python_prefers_the_pythonw_sibling_only_on_windows(tmp_path):
+    console = tmp_path / "python.exe"
+    windowless = tmp_path / "pythonw.exe"
+    console.write_bytes(b"MZ")
+    assert windowless_python(console, platform="nt") == str(console)
+
+    windowless.write_bytes(b"MZ")
+    assert windowless_python(console, platform="nt") == str(windowless)
+    assert windowless_python(windowless, platform="nt") == str(windowless)
+    assert windowless_python(console, platform="posix") == str(console)
 
 
 def test_queued_job_cancel_and_running_cancel_request(tmp_path):
@@ -280,6 +293,22 @@ def test_launcher_start_failure_marks_job_interrupted(tmp_path, monkeypatch):
     assert len(jobs) == 1
     assert jobs[0].state == JobState.INTERRUPTED
     assert jobs[0].error_code == "WORKER_LAUNCH_FAILED"
+
+
+def test_launcher_uses_the_windowless_interpreter_for_workers(tmp_path, monkeypatch):
+    runtime = build_runtime(ServerConfig.from_values(state_dir=tmp_path / "state"))
+    import cfturbo_mcp.jobs.launcher as launcher_module
+
+    captured = {}
+
+    def fake_popen(command, **kwargs):
+        captured["command"] = command
+        return object()
+
+    monkeypatch.setattr(launcher_module, "windowless_python", lambda: "C:/venv/pythonw.exe")
+    monkeypatch.setattr(launcher_module.subprocess, "Popen", fake_popen)
+    runtime.launcher.submit("sim_run", "simerics", {"source_spro": "x"})
+    assert captured["command"][0] == "C:/venv/pythonw.exe"
 
 
 def test_worker_verifies_attached_artifacts_before_reporting_success(tmp_path):

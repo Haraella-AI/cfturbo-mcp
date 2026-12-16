@@ -68,7 +68,7 @@ const z = await loadSchema()
 
 export const Config = z ? z.object({
   pythonExe: z.string().default(DEFAULTS.pythonExe).volatile()
-    .description('Python interpreter that can import cfturbo_mcp (normally this project\'s .venv\\Scripts\\python.exe)'),
+    .description('Python interpreter that can import cfturbo_mcp (normally this project\'s .venv\\Scripts\\python.exe). On Windows its pythonw.exe sibling is selected automatically to avoid console windows'),
   serverRoot: z.string().default(DEFAULTS.serverRoot).volatile()
     .description('Optional source directory prepended to PYTHONPATH; may be empty when cfturbo-mcp is installed'),
   stateDir: z.string().default(DEFAULTS.stateDir).volatile()
@@ -125,7 +125,7 @@ export function apply(ctx, config) {
       dispose = ctx.mcpManager.register(SERVER, entry)
       last = snapshot
       lastError = ''
-      console.error(`[cfturbo-mcp] registered MCP server ${SERVER}: ${values.pythonExe}`)
+      console.error(`[cfturbo-mcp] registered MCP server ${SERVER}: ${entry.command}`)
     } catch (err) {
       lastError = String(err?.message || err)
       console.error(`[cfturbo-mcp] failed to register MCP server: ${lastError}`)
