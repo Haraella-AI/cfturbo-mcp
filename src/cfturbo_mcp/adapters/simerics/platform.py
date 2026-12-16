@@ -74,6 +74,17 @@ class SimericsPlatform:
             stl_count=stl_count,
         )
 
+    def write_mesh_source_baseline(self, spro_path: Path, info: dict[str, Any] | None = None) -> dict[str, Any]:
+        return case.write_mesh_source_baseline(spro_path, info)
+
+    def resolve_mesh_source_provenance(
+        self,
+        saved_spro: Path,
+        saved_info: dict[str, Any],
+        reference_spro: Path | None = None,
+    ) -> dict[str, Any]:
+        return case.resolve_mesh_source_provenance(saved_spro, saved_info, reference_spro)
+
     def pin_input_files(
         self,
         spro_path: Path,

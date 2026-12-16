@@ -42,7 +42,7 @@ def test_preflight_reports_installed_apps_storage_and_honest_capabilities(tmp_pa
     assert report.capabilities["mcp.core"] is True
     assert report.capabilities["cfturbo.batch"] is True
     assert report.capabilities["simerics.run"] is True
-    assert report.capabilities["simerics.gui_mesh"] is True
+    assert report.capabilities["simerics.adopt_gui_mesh"] is True
     assert report.capabilities["simerics.curves"] is True
     assert checks["terminal_bridge"] == "ok"
     assert report.terminal_bridge["status"] == "on_demand"
@@ -56,7 +56,7 @@ def test_preflight_reports_missing_required_app_without_crashing(tmp_path):
     assert statuses["app.simerics_mp_plus"] == "error"
     assert report.overall == "degraded"
     assert report.capabilities["cfturbo.batch"] is False
-    assert report.capabilities["simerics.gui_mesh"] is False
+    assert report.capabilities["simerics.adopt_gui_mesh"] is False
     assert report.capabilities["simerics.run"] is False
 
 

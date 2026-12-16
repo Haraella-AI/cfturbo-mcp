@@ -47,6 +47,14 @@ class SourceProjectError(CftError):
     code = "INVALID_SOURCE_CFT"
 
 
+class DesignNotFoundError(CftError):
+    code = "DESIGN_NOT_FOUND"
+
+
+class DesignArtifactError(CftError):
+    code = "DESIGN_ARTIFACT_INVALID"
+
+
 class WorkflowValidationError(CftError):
     code = "WORKFLOW_VALIDATION_FAILED"
 

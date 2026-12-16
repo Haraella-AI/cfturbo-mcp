@@ -9,6 +9,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from cfturbo_mcp.composition import Runtime
+from cfturbo_mcp.domain.designs import DESIGN_ID_PATTERN
 from cfturbo_mcp.domain.errors import CftError
 from cfturbo_mcp.domain.jobs import JobRecord
 
@@ -39,24 +40,57 @@ def register_cfturbo_tools(server: MCPServer, runtime: Runtime) -> None:
     @server.tool(
         name="cft_apply_updates",
         description=(
-            "Submit a CFturbo batch update of design-point parameters. Pins the source project's "
-            "hash, copies it into an isolated job and returns a job_id plus terminal_command "
-            "immediately. Open Windows Terminal and run terminal_command to execute the one-shot "
-            "worker; the window closes after the job. Validates realized values in .cft-res."
+            "Submit a CFturbo batch update of registered, unit-explicit design/hydraulic parameters. "
+            "Provide source_cft directly, or parent_design_id to use its immutable stored snapshot. "
+            "When parent_design_id is supplied the successful result is recorded as a child design "
+            "with the requested/realized/adjusted values and job id; a pinned source_cft may also be "
+            "supplied if its bytes match the parent. Returns a job_id and terminal_command; execute "
+            "that command in a manually opened Windows Terminal. Validates realized values and "
+            "CFturbo's automatic adjustments in .cft-res and the saved project."
         ),
     )
     def cft_apply_updates(
-        source_cft: Annotated[str, Field(description="Absolute path to an existing CFturbo .cft project")],
         updates: Annotated[
-            dict[str, float],
-            Field(description="Map of semantic parameter ids from cft_parameters to values in each id's declared unit"),
+            dict[str, float | int],
+            Field(
+                description=(
+                    "Map of semantic parameter ids from cft_parameters to numeric values in each id's declared unit"
+                )
+            ),
         ],
+        source_cft: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Absolute path to an existing CFturbo .cft project; optional when parent_design_id is supplied"
+                )
+            ),
+        ] = None,
+        parent_design_id: Annotated[
+            str | None,
+            Field(
+                pattern=DESIGN_ID_PATTERN,
+                description=(
+                    "Optional immutable parent design; pins its snapshot and records the updated design as its child"
+                ),
+            ),
+        ] = None,
+        label: Annotated[
+            str | None,
+            Field(description="Optional label for the recorded child design"),
+        ] = None,
         timeout_s: Annotated[
             int, Field(ge=5, le=900, description="Maximum wall time for the CFturbo batch process")
         ] = 120,
     ) -> dict[str, Any]:
         try:
-            job = runtime.cfturbo.submit_update(source_cft, updates, timeout_s=timeout_s)
+            job = runtime.cfturbo.submit_update(
+                updates,
+                source_cft=source_cft,
+                parent_design_id=parent_design_id,
+                label=label,
+                timeout_s=timeout_s,
+            )
             return _submitted(job, runtime)
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc

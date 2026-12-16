@@ -85,9 +85,10 @@ class PreflightService:
                 "exits and closes its window after the job."
             ),
             (
-                "Simerics GUI first-mesh (SGrd), background solving, explicit continuation, "
-                "derived operating points/solver settings, tail-stability analysis, fixed-mesh "
-                "flow curves and NPSH pressure sweeps are implemented. Optimization remains future work."
+                "Simerics first mesh is performed manually in the GUI; sim_adopt_gui_mesh validates "
+                "and registers the saved mesh. Background solving, explicit continuation, derived "
+                "operating points/solver settings, raw statistics, fixed-mesh flow curves and NPSH "
+                "pressure sweeps are implemented."
             ),
         ]
         blocked = False
@@ -240,7 +241,7 @@ class PreflightService:
             "job_store": job_store_ok and filesystem_writable,
             "artifact_store": filesystem_writable and job_store_ok,
             "cfturbo.batch": cfturbo_usable,
-            "simerics.gui_mesh": simerics_usable,
+            "simerics.adopt_gui_mesh": simerics_usable,
             "simerics.run": simerics_usable,
             "simerics.curves": simerics_usable,
             "simerics.npsh": simerics_usable,
@@ -260,8 +261,8 @@ class PreflightService:
                     id="capability.simerics",
                     status="ok" if simerics_usable else "info",
                     summary=(
-                        "Simerics GUI first-mesh, background solver, result parser, fixed-mesh "
-                        "curves and NPSH sweeps are implemented"
+                        "Simerics background solver, result parser, fixed-mesh curves, NPSH sweeps "
+                        "and script-only adoption of a manually GUI-built mesh are implemented"
                     ),
                 ),
             ]

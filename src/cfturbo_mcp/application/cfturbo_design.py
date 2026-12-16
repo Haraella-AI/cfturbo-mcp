@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+from cfturbo_mcp.application.designs import DesignService
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.domain.errors import (
     ParameterError,
@@ -17,6 +18,7 @@ from cfturbo_mcp.domain.errors import (
 from cfturbo_mcp.domain.jobs import JobRecord
 from cfturbo_mcp.domain.parameters import (
     PARAMETERS,
+    Number,
     canonicalize_updates,
     realize_requested,
 )
@@ -49,6 +51,7 @@ class CfturboDesignService:
         launcher: JobSubmitterPort,
         codec: CfturboCodecPort,
         platform: SimericsPlatformPort,
+        designs: DesignService,
     ) -> None:
         self.config = config
         self.jobs = jobs
@@ -57,27 +60,54 @@ class CfturboDesignService:
         self.launcher = launcher
         self.codec = codec
         self.platform = platform
+        self.designs = designs
 
     def parameters(self) -> dict[str, Any]:
         return {
             "parameters": [item.public_dict() for item in PARAMETERS],
             "notes": [
-                "Only unit-explicit design-point parameters validated against CFturbo 2026.2 are listed.",
-                "CFturbo may auto-adjust inputs under its constraints; inspect realized values in the update result.",
+                "Only unit-explicit parameters validated against CFturbo 2026.2 are listed.",
+                "Geometry inputs follow CFturbo design modes and constraints; CFturbo may auto-adjust "
+                "inputs. Inspect realized values and observed geometry in the design.",
             ],
         }
 
-    def submit_update(self, source_cft: str, updates: dict[str, float], *, timeout_s: int = 120) -> JobRecord:
-        source = _source_path(source_cft)
+    def submit_update(
+        self,
+        updates: dict[str, Number],
+        *,
+        source_cft: str | None = None,
+        parent_design_id: str | None = None,
+        label: str | None = None,
+        timeout_s: int = 120,
+    ) -> JobRecord:
+        if source_cft is None and parent_design_id is None:
+            raise SourceProjectError("provide source_cft or parent_design_id")
         try:
             canonicalize_updates(updates)
         except (TypeError, ValueError) as exc:
             raise ParameterError(str(exc)) from exc
+        if parent_design_id is not None:
+            parent = self.designs.require(parent_design_id)
+            source = self.designs.immutable_path(parent.id)
+            if source_cft is not None:
+                supplied = _source_path(source_cft)
+                if self.platform.sha256_file(supplied) != parent.artifact.sha256:
+                    raise ParameterError("source_cft does not match the immutable project of parent_design_id")
+        else:
+            if source_cft is None:
+                raise SourceProjectError("source_cft is required without parent_design_id")
+            source = _source_path(source_cft)
+        clean_label = None if label is None else label.strip() or None
+        if clean_label is not None and len(clean_label) > 160:
+            raise ParameterError("label must be at most 160 characters")
         payload = {
             "source_cft": str(source),
-            "updates": {k: float(v) for k, v in updates.items()},
+            "updates": dict(updates),
             "timeout_s": int(timeout_s),
             "source_cft_sha256": self.platform.sha256_file(source),
+            "parent_design_id": parent_design_id,
+            "label": clean_label,
         }
         return self.launcher.submit("cft_apply_updates", "cfturbo", payload)
 
@@ -99,7 +129,7 @@ class CfturboDesignService:
         job = self.job_store().require_job(job_id)
         payload = job.payload
         source = Path(payload["source_cft"])
-        updates = payload["updates"]
+        updates: dict[str, Number] = payload["updates"]
         timeout_s = float(payload.get("timeout_s", 120))
         try:
             canonical, requested_keys = canonicalize_updates(updates)
@@ -164,7 +194,9 @@ class CfturboDesignService:
         raw_values = parsed.get("values")
         if not isinstance(raw_values, dict):
             raise WorkflowValidationError("CFturbo .cft-res has no realized-value mapping")
-        realized_internal = {str(key): float(value) for key, value in raw_values.items()}
+        realized_internal: dict[str, Number] = {
+            str(key): (int(value) if isinstance(value, int) else float(value)) for key, value in raw_values.items()
+        }
         try:
             project = self.codec.parse_project_values(output_file)
         except ValueError as exc:
@@ -176,8 +208,8 @@ class CfturboDesignService:
             )
         project_values = project.get("values", {})
         assert isinstance(project_values, dict)
-        for tag, expected_value in realized_internal.items():
-            actual_value = project_values.get(tag)
+        for element_id, expected_value in realized_internal.items():
+            actual_value = project_values.get(element_id)
             if actual_value is None or not math.isclose(
                 float(actual_value),
                 float(expected_value),
@@ -185,7 +217,7 @@ class CfturboDesignService:
                 abs_tol=1e-12,
             ):
                 raise WorkflowValidationError(
-                    f"saved project value for {tag} ({actual_value!r}) does not match "
+                    f"saved project value for {element_id} ({actual_value!r}) does not match "
                     f"the realized .cft-res value ({expected_value!r})"
                 )
         realized = realize_requested(requested_keys, realized_internal)
@@ -208,6 +240,27 @@ class CfturboDesignService:
                 attached.append(self.artifacts.put_file(candidate, "log." + name))
         for artifact in attached:
             self.job_store().attach_artifact(job_id, artifact)
+        warning_lines: list[str] = []
+        update_log = work / "update.log"
+        if update_log.is_file():
+            warning_lines = [
+                line.strip()
+                for line in update_log.read_text(encoding="utf-8", errors="replace").splitlines()
+                if "[WARN]" in line or "[ERROR]" in line
+            ][:100]
+        recorded_design_id = None
+        parent_design_id = payload.get("parent_design_id")
+        if parent_design_id is not None:
+            design_record = self.designs.record_update(
+                parent_design_id=parent_design_id,
+                output_cft=output_file,
+                job_id=job_id,
+                requested={key: updates[key] for key in requested_keys},
+                realized=realized,
+                adjusted=adjusted,
+                label=payload.get("label"),
+            )
+            recorded_design_id = design_record.id
         return {
             "source_cft": str(source),
             "output_cft": str(output_file),
@@ -218,6 +271,9 @@ class CfturboDesignService:
             "cf_fturbo_batch_state": parsed["state"],
             "terminal_duration_ms": response.get("duration_ms"),
             "process_exit_code_is_diagnostic_only": response.get("returncode"),
+            "design_id": recorded_design_id,
+            "parent_design_id": parent_design_id,
+            "cf_turbo_warning_lines": warning_lines,
         }
 
     def execute_export(self, job_id: str) -> dict[str, Any]:

@@ -14,6 +14,8 @@ from typing import Any
 
 MANIFEST_SCHEMA_VERSION = 1
 MESH_MANIFEST_SUFFIX = ".mesh-manifest.json"
+MESH_SOURCE_SCHEMA_VERSION = 1
+MESH_SOURCE_SUFFIX = ".mesh-source.json"
 
 
 def sha256_file(path: Path) -> str:
@@ -79,6 +81,10 @@ def manifest_path_for(spro_path: Path) -> Path:
     return spro_path.with_name(spro_path.name + MESH_MANIFEST_SUFFIX)
 
 
+def mesh_source_baseline_path_for(spro_path: Path) -> Path:
+    return spro_path.with_name(spro_path.name + MESH_SOURCE_SUFFIX)
+
+
 def _write_json_atomic(path: Path, value: dict[str, Any]) -> None:
     temporary = path.with_name(path.name + f".{secrets.token_hex(4)}.tmp")
     try:
@@ -98,6 +104,163 @@ def read_mesh_manifest(spro_path: Path) -> dict[str, Any] | None:
     except (OSError, ValueError):
         return None
     return value if isinstance(value, dict) else None
+
+
+def read_mesh_source_baseline(spro_path: Path) -> dict[str, Any] | None:
+    try:
+        value = json.loads(mesh_source_baseline_path_for(Path(spro_path)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _geometry_entries(base_dir: Path, names: list[str]) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    for name in sorted(set(names), key=lambda value: (value.lower(), value)):
+        path = contained_path(base_dir, name)
+        if not path.is_file():
+            raise ValueError(f"geometry file is missing: {name}")
+        entries.append(
+            {
+                "name": name,
+                "sha256": sha256_file(path),
+                "size_bytes": path.stat().st_size,
+            }
+        )
+    return entries
+
+
+def _geometry_digest_from_entries(entries: list[dict[str, Any]]) -> str:
+    digest = hashlib.sha256()
+    for entry in sorted(entries, key=lambda item: str(item["name"]).lower()):
+        digest.update(str(entry["name"]).encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(str(entry["sha256"]).encode("ascii"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def write_mesh_source_baseline(spro_path: Path, info: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Record the pristine export geometry beside a prepared fresh-export copy."""
+    spro_path = Path(spro_path).resolve()
+    info = info if info is not None else inspect_spro(spro_path)
+    if info["mesh_state"] != "needs_gui_first_mesh":
+        raise ValueError("mesh source baseline requires a fresh export awaiting GUI first mesh")
+    if info["missing_stls"] or info["invalid_references"] or info["stl_count"] < 1:
+        raise ValueError("fresh export must have complete, safe STL references")
+    entries = _geometry_entries(spro_path.parent, [str(name) for name in info["stl_files"]])
+    baseline = {
+        "schema_version": MESH_SOURCE_SCHEMA_VERSION,
+        "source_spro_sha256": info["sha256"],
+        "geometry_sha256": _geometry_digest_from_entries(entries),
+        "stl_count": len(entries),
+        "stl_files": entries,
+    }
+    _write_json_atomic(mesh_source_baseline_path_for(spro_path), baseline)
+    return baseline
+
+
+def _validate_source_baseline(baseline: Any, saved_spro: Path) -> dict[str, Any]:
+    if not isinstance(baseline, dict):
+        raise ValueError("mesh source baseline is missing or unreadable")
+    if baseline.get("schema_version") != MESH_SOURCE_SCHEMA_VERSION:
+        raise ValueError("mesh source baseline has an unsupported schema version")
+    entries = baseline.get("stl_files")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("mesh source baseline has no geometry file inventory")
+    normalized: list[dict[str, Any]] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("mesh source baseline contains an invalid geometry entry")
+        name = entry.get("name")
+        digest = entry.get("sha256")
+        size = entry.get("size_bytes")
+        if not isinstance(name, str) or not isinstance(digest, str) or not isinstance(size, int):
+            raise ValueError("mesh source baseline geometry entry is incomplete")
+        normalized.append({"name": name, "sha256": digest, "size_bytes": size})
+    if len(normalized) != baseline.get("stl_count"):
+        raise ValueError("mesh source baseline STL count does not match its inventory")
+    for entry in normalized:
+        path = contained_path(saved_spro.parent, str(entry["name"]))
+        if not path.is_file():
+            raise ValueError(
+                f"prepared geometry file is missing beside saved_spro: {entry['name']}; "
+                "keep the prepared case directory intact"
+            )
+        if path.stat().st_size != entry["size_bytes"] or sha256_file(path) != entry["sha256"]:
+            raise ValueError(f"prepared geometry file changed after preparation: {entry['name']}")
+    if baseline.get("geometry_sha256") != _geometry_digest_from_entries(normalized):
+        raise ValueError("mesh source baseline geometry digest is inconsistent")
+    source_sha = baseline.get("source_spro_sha256")
+    if not isinstance(source_sha, str) or len(source_sha) != 64:
+        raise ValueError("mesh source baseline has no valid original export SPRO digest")
+    return baseline
+
+
+def resolve_mesh_source_provenance(
+    saved_spro: Path,
+    saved_info: dict[str, Any],
+    reference_spro: Path | None = None,
+) -> dict[str, Any]:
+    """Validate a manually GUI-saved mesh against its declared original export.
+
+    The original export is either a separate pristine ``reference_spro`` or
+    the baseline written by ``sim_prepare_case`` beside the prepared copy.
+    Geometry files must still be present and unchanged beside the saved SPRO.
+    """
+    saved_spro = Path(saved_spro).resolve()
+    if not saved_info.get("mesh_ready"):
+        raise ValueError("adopt requires a GUI-saved SPRO with one existing SGrd include")
+    baseline = read_mesh_source_baseline(saved_spro)
+    validated_baseline = _validate_source_baseline(baseline, saved_spro) if baseline is not None else None
+    provenance = "prepared_case_baseline" if validated_baseline is not None else None
+    if reference_spro is not None:
+        reference = Path(reference_spro).resolve()
+        if reference == saved_spro:
+            raise ValueError("reference_spro must be a pristine exported SPRO, not the GUI-saved file itself")
+        reference_info = inspect_spro(reference)
+        if reference_info["mesh_state"] != "needs_gui_first_mesh":
+            raise ValueError("reference_spro must be a pristine fresh export in needs_gui_first_mesh state")
+        if reference_info["missing_stls"] or reference_info["invalid_references"] or reference_info["stl_count"] < 1:
+            raise ValueError("reference_spro must have complete, safe STL references")
+        entries = _geometry_entries(reference.parent, [str(name) for name in reference_info["stl_files"]])
+        reference_baseline = {
+            "schema_version": MESH_SOURCE_SCHEMA_VERSION,
+            "source_spro_sha256": reference_info["sha256"],
+            "geometry_sha256": _geometry_digest_from_entries(entries),
+            "stl_count": len(entries),
+            "stl_files": entries,
+        }
+        if validated_baseline is not None:
+            if (
+                validated_baseline["source_spro_sha256"] != reference_baseline["source_spro_sha256"]
+                or validated_baseline["geometry_sha256"] != reference_baseline["geometry_sha256"]
+                or validated_baseline["stl_files"] != reference_baseline["stl_files"]
+            ):
+                raise ValueError("prepared mesh source baseline does not match reference_spro")
+        else:
+            _validate_source_baseline(reference_baseline, saved_spro)
+            validated_baseline = reference_baseline
+            provenance = "pristine_reference_spro"
+        if provenance is None:
+            provenance = "matched_baseline_and_reference"
+    if validated_baseline is None or provenance is None:
+        raise ValueError(
+            "no mesh source provenance is available: prepare the fresh export with "
+            "sim_prepare_case (keeping its baseline and STL files beside the saved SPRO), "
+            "or supply reference_spro pointing to a pristine fresh export"
+        )
+    return {
+        "provenance": provenance,
+        "export_spro_sha256": validated_baseline["source_spro_sha256"],
+        "geometry_sha256": validated_baseline["geometry_sha256"],
+        "stl_count": validated_baseline["stl_count"],
+        "source_baseline_path": (
+            str(mesh_source_baseline_path_for(saved_spro))
+            if mesh_source_baseline_path_for(saved_spro).is_file()
+            else None
+        ),
+    }
 
 
 def write_mesh_manifest(

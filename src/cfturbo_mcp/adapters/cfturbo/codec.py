@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from cfturbo_mcp.adapters.cfturbo import batch
+from cfturbo_mcp.domain.parameters import Number, ParameterKey
 
 
 class CfturboCodec:
@@ -22,7 +23,7 @@ class CfturboCodec:
         *,
         input_file: str,
         output_file: str,
-        updates_internal: dict[tuple[tuple[str, ...], str], float],
+        updates_internal: dict[ParameterKey, Number],
         version: str = "2026.2",
     ) -> str:
         return batch.render_update_batch(

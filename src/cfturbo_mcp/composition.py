@@ -9,10 +9,12 @@ from datetime import timedelta
 from cfturbo_mcp.adapters.cfturbo.codec import CfturboCodec
 from cfturbo_mcp.adapters.simerics.platform import SimericsPlatform
 from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
+from cfturbo_mcp.adapters.storage.designs import SqliteDesignStore
 from cfturbo_mcp.adapters.storage.jobs import SqliteJobStore, SqliteStorageDiagnostics
 from cfturbo_mcp.adapters.windows.resource_lock import ExclusiveFileLock
 from cfturbo_mcp.adapters.windows.terminal_broker import TerminalBroker
 from cfturbo_mcp.application.cfturbo_design import CfturboDesignService
+from cfturbo_mcp.application.designs import DesignService
 from cfturbo_mcp.application.experiments import PumpCurveService
 from cfturbo_mcp.application.npsh import NpshService
 from cfturbo_mcp.application.preflight import Check, PreflightReport, PreflightService
@@ -28,11 +30,13 @@ from cfturbo_mcp.logging import configure_logging
 class Runtime:
     config: ServerConfig
     job_store: SqliteJobStore
+    design_store: SqliteDesignStore
     artifact_store: ArtifactStore
     jobs: JobService
     preflight: PreflightService
     terminal: TerminalBroker
     launcher: JobLauncher
+    designs: DesignService
     cfturbo: CfturboDesignService
     simerics: SimericsService
     experiments: PumpCurveService
@@ -43,19 +47,23 @@ def build_runtime(config: ServerConfig) -> Runtime:
     config.ensure_directories()
     configure_logging(config.log_level, config.logs_dir)
     job_store = SqliteJobStore(config.state_dir)
+    design_store = SqliteDesignStore(config.state_dir)
     artifact_store = ArtifactStore(config.state_dir)
     jobs = JobService(job_store)
     terminal = TerminalBroker(config.state_dir, cfturbo_exe=config.cfturbo_exe)
     launcher = JobLauncher(jobs, config)
     simerics_platform = SimericsPlatform(config.simerics_plus_exe)
+    codec = CfturboCodec()
+    designs = DesignService(design_store, artifact_store, codec, simerics_platform)
     cfturbo = CfturboDesignService(
         config,
         jobs,
         artifact_store,
         terminal,
         launcher,
-        CfturboCodec(),
+        codec,
         simerics_platform,
+        designs,
     )
     simerics = SimericsService(
         config,
@@ -85,11 +93,13 @@ def build_runtime(config: ServerConfig) -> Runtime:
     return Runtime(
         config=config,
         job_store=job_store,
+        design_store=design_store,
         artifact_store=artifact_store,
         jobs=jobs,
         preflight=preflight,
         terminal=terminal,
         launcher=launcher,
+        designs=designs,
         cfturbo=cfturbo,
         simerics=simerics,
         experiments=experiments,
@@ -119,7 +129,7 @@ def cleanup_expired_state(runtime: Runtime) -> int:
     if removed_jobs:
         runtime.job_store.delete_jobs(removed_jobs)
     runtime.artifact_store.gc_unreferenced(
-        runtime.job_store.referenced_artifact_paths(),
+        runtime.job_store.referenced_artifact_paths() | runtime.design_store.referenced_artifact_paths(),
         cutoff.timestamp(),
     )
     runtime.simerics.prune_expired_derived()

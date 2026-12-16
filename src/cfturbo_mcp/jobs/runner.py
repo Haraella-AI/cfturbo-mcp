@@ -9,6 +9,7 @@ import threading
 import traceback
 from typing import Protocol
 
+from cfturbo_mcp.adapters.storage.designs import SqliteDesignStore
 from cfturbo_mcp.adapters.windows.processes import process_start_time
 from cfturbo_mcp.application.cfturbo_design import CfturboDesignService
 from cfturbo_mcp.application.experiments import PumpCurveService
@@ -26,6 +27,9 @@ LEASE_SECONDS = 30.0
 class WorkerRuntime(Protocol):
     @property
     def job_store(self) -> JobStore: ...
+
+    @property
+    def design_store(self) -> SqliteDesignStore: ...
 
     @property
     def artifact_store(self) -> ArtifactStorePort: ...
@@ -62,6 +66,16 @@ def _mark_terminal(store, job_id: str, state: JobState, stage: str, message: str
         # expired worker must never overwrite that terminal decision.
         logger.warning("job %s was already terminal; refusing late %s transition", job_id, state.value)
         return False
+
+
+def _rollback_provisional_design(runtime: WorkerRuntime, job_id: str) -> None:
+    """A design child is valid only if its creating job reaches succeeded."""
+    try:
+        removed = runtime.design_store.delete_by_job(job_id)
+        if removed:
+            logger.info("removed %d provisional design record(s) for failed job %s", removed, job_id)
+    except Exception:
+        logger.warning("could not roll back provisional design for job %s", job_id, exc_info=True)
 
 
 def run_job(runtime: WorkerRuntime, job_id: str) -> int:
@@ -137,6 +151,7 @@ def run_job(runtime: WorkerRuntime, job_id: str) -> int:
         logger.info("job %s succeeded", job_id)
         return 0
     except JobCancelled as exc:
+        _rollback_provisional_design(runtime, job_id)
         logger.info("job %s cancelled: %s", job_id, exc.message)
         _mark_terminal(
             store,
@@ -150,6 +165,7 @@ def run_job(runtime: WorkerRuntime, job_id: str) -> int:
         )
         return 1
     except CftError as exc:
+        _rollback_provisional_design(runtime, job_id)
         logger.warning("job %s failed (%s): %s", job_id, exc.code, exc.message)
         _mark_terminal(
             store,
@@ -163,6 +179,7 @@ def run_job(runtime: WorkerRuntime, job_id: str) -> int:
         )
         return 1
     except Exception as exc:  # unexpected worker defect: preserve traceback, never fake success
+        _rollback_provisional_design(runtime, job_id)
         logger.error("job %s crashed:\n%s", job_id, traceback.format_exc())
         _mark_terminal(
             store,

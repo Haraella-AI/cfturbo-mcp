@@ -51,6 +51,25 @@ def _pin_or_raise(
         raise SimericsRunError(f"cannot pin Simerics case inputs: {exc}") from exc
 
 
+def _mesh_manual_guidance(info: dict[str, Any]) -> list[str]:
+    if info.get("needs_gui_first_mesh"):
+        return [
+            "The first general volume mesh is GUI-only and is not automated. Run "
+            "sim_prepare_case on the fresh export, open the returned case_spro in the "
+            "SimericsMP+ GUI, wait for meshing to finish and save.",
+            "Keep the prepared directory intact (SPRO, STL files and its .mesh-source.json "
+            "baseline), then call sim_adopt_gui_mesh(saved_spro=<prepared case_spro>).",
+        ]
+    binding = info.get("mesh_binding")
+    if info.get("mesh_ready") and isinstance(binding, dict) and not binding.get("bound"):
+        return [
+            "This GUI-saved SPRO has an SGrd include but no valid mesh binding. If it was "
+            "saved manually from a prepared export, call sim_adopt_gui_mesh(saved_spro=...) "
+            "before sim_run; supply reference_spro only if no prepared baseline remains.",
+        ]
+    return []
+
+
 class SimericsService:
     def __init__(
         self,
@@ -95,9 +114,87 @@ class SimericsService:
 
     def inspect_case(self, source_spro: str) -> dict[str, Any]:
         try:
-            return self.platform.inspect_spro(_absolute_spro(source_spro))
+            info = self.platform.inspect_spro(_absolute_spro(source_spro))
         except ValueError as exc:
             raise SimericsRunError(str(exc)) from exc
+        info["manual_guidance"] = _mesh_manual_guidance(info)
+        return info
+
+    def adopt_gui_mesh(
+        self,
+        saved_spro: str,
+        *,
+        reference_spro: str | None = None,
+    ) -> dict[str, Any]:
+        """Validate and register a user-built GUI mesh without controlling the GUI."""
+        saved = _absolute_spro(saved_spro)
+        reference = _absolute_spro(reference_spro) if reference_spro is not None else None
+        info = self.platform.inspect_spro(saved)
+        if not info["mesh_ready"]:
+            state = info["mesh_state"]
+            if info["needs_gui_first_mesh"]:
+                raise SimericsMeshError(
+                    "saved_spro is still a fresh export awaiting the GUI-only first mesh "
+                    f"(mesh_state={state}); open a prepared copy in the SimericsMP+ GUI, "
+                    "finish the general volume mesh and save, then call sim_adopt_gui_mesh again"
+                )
+            raise SimericsMeshError(
+                f"saved_spro is not a GUI-saved mesh-ready SPRO with one existing SGrd include (mesh_state={state})"
+            )
+        if info["mesh_binding"]["bound"]:
+            raise SimericsMeshError("saved_spro already has a valid mesh binding; no manual adoption is needed")
+        try:
+            provenance = self.platform.resolve_mesh_source_provenance(saved, info, reference)
+        except ValueError as exc:
+            raise SimericsMeshError(str(exc)) from exc
+        sgrd = self.platform.contained_path(saved.parent, str(self.platform.sole_sgrd_include(info)["name"]))
+        if sgrd.stat().st_size <= 1_000_000:
+            raise SimericsMeshError(
+                f"GUI-saved SGrd is implausibly small ({sgrd.stat().st_size} bytes); "
+                "confirm the GUI volume mesh finished and was saved"
+            )
+        case_id = f"case_{time.time_ns()}_{secrets.token_hex(4)}"
+        target_dir = self.config.state_dir / "cases" / case_id
+        target_dir.mkdir(parents=True, exist_ok=False)
+        try:
+            target_spro = self.platform.copy_mesh_case(saved, info, target_dir)
+            after = self.platform.inspect_spro(target_spro)
+            if not after["mesh_ready"]:
+                raise SimericsMeshError("isolated adopted case is unexpectedly not mesh-ready")
+            if after["sha256"] != info["sha256"]:
+                raise SimericsMeshError("adopted SPRO copy differs from the inspected saved SPRO")
+            target_sgrd = self.platform.contained_path(target_dir, str(self.platform.sole_sgrd_include(after)["name"]))
+            sgrd_sha = self.platform.sha256_file(target_sgrd)
+            manifest = self.platform.write_mesh_manifest(
+                target_spro,
+                export_spro_sha256=str(provenance["export_spro_sha256"]),
+                geometry_sha256=str(provenance["geometry_sha256"]),
+                stl_count=int(provenance["stl_count"]),
+            )
+            bound = self.platform.verify_mesh_binding(target_spro)
+            return {
+                "case_id": case_id,
+                "saved_spro": str(saved),
+                "reference_spro": str(reference) if reference is not None else None,
+                "case_dir": str(target_dir),
+                "case_spro": str(target_spro),
+                "mesh_sgrd": str(target_sgrd),
+                "sgrd_bytes": target_sgrd.stat().st_size,
+                "sgrd_sha256": sgrd_sha,
+                "case_spro_sha256": after["sha256"],
+                "mesh_state": after["mesh_state"],
+                "mesh_bound": True,
+                "mesh_manifest": manifest,
+                "bound_manifest": bound,
+                "provenance": provenance["provenance"],
+                "export_spro_sha256": provenance["export_spro_sha256"],
+                "geometry_sha256": provenance["geometry_sha256"],
+                "stl_count": provenance["stl_count"],
+                "source_baseline_path": provenance["source_baseline_path"],
+            }
+        except Exception:
+            shutil.rmtree(target_dir, ignore_errors=True)
+            raise
 
     def submit_mesh(self, source_spro: str, *, timeout_s: int = 900) -> JobRecord:
         path = _absolute_spro(source_spro)
@@ -132,7 +229,8 @@ class SimericsService:
         if not info["mesh_ready"]:
             raise SimericsRunError(
                 f"sim_run requires a GUI-saved mesh-ready SPRO "
-                f"(current state={info['mesh_state']}); run sim_mesh on the original export first"
+                f"(current state={info['mesh_state']}); build the first mesh manually in the "
+                "SimericsMP+ GUI from a sim_prepare_case snapshot, then call sim_adopt_gui_mesh"
             )
         _require_mesh_binding(self.platform, path, info)
         if not 1 <= iterations <= 100000:
@@ -267,6 +365,7 @@ class SimericsService:
                 if optional.is_file():
                     shutil.copyfile(optional, target_dir / optional.name)
                 after = self.platform.inspect_spro(target_spro)
+                baseline = self.platform.write_mesh_source_baseline(target_spro, after)
                 return {
                     "case_id": case_id,
                     "source_spro": str(path),
@@ -276,6 +375,11 @@ class SimericsService:
                     "mesh_ready": False,
                     "stl_count": len(stls),
                     "geometry_sha256": self.platform.geometry_digest(stls),
+                    "mesh_source_baseline": {
+                        "export_spro_sha256": baseline["source_spro_sha256"],
+                        "geometry_sha256": baseline["geometry_sha256"],
+                        "stl_count": baseline["stl_count"],
+                    },
                 }
             raise SimericsRunError(f"cannot prepare a case in state {info['mesh_state']}")
         except Exception:

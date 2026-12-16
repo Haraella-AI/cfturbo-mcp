@@ -71,7 +71,8 @@ class SimericsRunner:
         case = inspect_spro(spro_path)
         if not case["mesh_ready"]:
             raise SimericsRunError(
-                f"case is not a GUI-saved mesh-ready SPRO (state={case['mesh_state']}); run sim_mesh first"
+                f"case is not a GUI-saved mesh-ready SPRO (state={case['mesh_state']}); "
+                "finish the manual GUI first mesh and adopt it with sim_adopt_gui_mesh"
             )
         try:
             verify_mesh_binding(spro_path, case)

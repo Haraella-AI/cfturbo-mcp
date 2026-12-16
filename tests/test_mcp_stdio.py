@@ -78,11 +78,14 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
             "env_preflight",
             "job_get",
             "job_cancel",
+            "design_register",
+            "design_inspect",
+            "candidate_fork",
             "cft_parameters",
             "cft_apply_updates",
             "cft_export_simerics",
             "sim_inspect_case",
-            "sim_mesh",
+            "sim_adopt_gui_mesh",
             "sim_run",
             "sim_get_results",
             "sim_set_operating_point",
@@ -103,7 +106,7 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
         assert payload["capabilities"]["mcp.core"] is True
         assert payload["capabilities"]["cfturbo.batch"] is True
         assert payload["capabilities"]["simerics.run"] is True
-        assert payload["capabilities"]["simerics.gui_mesh"] is True
+        assert payload["capabilities"]["simerics.adopt_gui_mesh"] is True
         assert payload["terminal_bridge"]["status"] == "on_demand"
         assert payload["state_dir"] == str((tmp_path / "state").resolve())
 
@@ -113,6 +116,14 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
             "design.flow_rate_m3s",
             "design.flow_rate_m3h",
             "design.head_m",
+            "design.speed_rpm",
+            "design.speed_rps",
+            "design.inlet_total_pressure_pa",
+            "impeller.outlet_diameter_m",
+            "impeller.outlet_width_m",
+            "impeller.suction_diameter_m",
+            "impeller.hub_diameter_m",
+            "impeller.blade_count",
         }
 
         # A syntactically valid but unknown id must become a visible tool error.

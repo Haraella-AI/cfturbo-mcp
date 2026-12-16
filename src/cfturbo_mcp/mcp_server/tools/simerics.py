@@ -32,7 +32,8 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         description=(
             "Inspect a Simerics SPRO read-only. Reports whether it is a fresh CFturbo export needing "
             "GUI first mesh, or a GUI-saved mesh-ready include-SPRO with SGrd, plus imported STL "
-            "status, mesh binding state and design expressions."
+            "status, mesh binding state and design expressions. manual_guidance only describes "
+            "GUI-only software steps that are intentionally not automated."
         ),
     )
     def sim_inspect_case(
@@ -44,20 +45,36 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
     @server.tool(
-        name="sim_mesh",
+        name="sim_adopt_gui_mesh",
         description=(
-            "Submit an asynchronous first-mesh job. Opens the user-visible SimericsMP+ GUI on an "
-            "isolated fresh CFturbo export, waits for automatic volume meshing, sends Ctrl+S, "
-            "verifies the GUI-rewritten include-SPRO and SGrd, then closes the GUI. Do not run "
-            "fresh exports with headless autorun (known MGI defect). Returns job_id immediately; poll job_get."
+            "Validate and register a user-built Simerics GUI mesh without launching or controlling "
+            "the GUI. saved_spro must already be saved by the user and contain exactly one existing "
+            "SGrd include. The tool verifies the original export/geometry provenance, copies "
+            "SPRO+SGrd to an isolated case, fixes hashes and writes the mesh-binding manifest used "
+            "by sim_run. It never focuses, restores, clicks or types into a window and makes no "
+            "engineering-quality verdict. Requires either the baseline created by sim_prepare_case "
+            "(with its STL files kept) or a pristine reference_spro."
         ),
     )
-    def sim_mesh(
-        source_spro: Annotated[str, Field(description="Absolute path to fresh exported .spro with adjacent STL files")],
-        timeout_s: Annotated[int, Field(ge=30, le=1800, description="Maximum GUI mesh wall time")] = 900,
+    def sim_adopt_gui_mesh(
+        saved_spro: Annotated[
+            str,
+            Field(
+                description="Absolute path to the SPRO the user manually saved after building the mesh in Simerics GUI"
+            ),
+        ],
+        reference_spro: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional pristine fresh-export SPRO with STL files; required only when the "
+                    "sim_prepare_case baseline is absent"
+                )
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         try:
-            return _submitted(runtime.simerics.submit_mesh(source_spro, timeout_s=timeout_s))
+            return runtime.simerics.adopt_gui_mesh(saved_spro, reference_spro=reference_spro)
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
@@ -65,7 +82,8 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
         name="sim_run",
         description=(
             "Submit an asynchronous SimericsMP+.exe background solve for a GUI-saved, mesh-bound "
-            "SPRO. Isolates pinned SPRO+SGrd inputs, sets exactly the requested iteration limit and "
+            "SPRO (adopted with sim_adopt_gui_mesh). Isolates pinned SPRO+SGrd inputs, sets "
+            "exactly the requested iteration limit and "
             "optionally save_result_interval (unspecified fields stay unchanged), and runs -run. "
             "This call returns only a submission acknowledgement; poll job_get, then call "
             "sim_get_results for mechanical facts, raw metrics and residuals. No convergence or "
@@ -74,7 +92,13 @@ def register_simerics_tools(server: MCPServer, runtime: Runtime) -> None:
     )
     def sim_run(
         source_spro: Annotated[
-            str, Field(description="Absolute path to GUI-saved mesh-ready .spro (result of sim_mesh)")
+            str,
+            Field(
+                description=(
+                    "Absolute path to a GUI-saved mesh-ready .spro with a valid mesh binding "
+                    "(for example the case_spro returned by sim_adopt_gui_mesh)"
+                )
+            ),
         ],
         iterations: Annotated[
             int,

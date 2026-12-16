@@ -39,6 +39,15 @@ class SimericsPlatformPort(Protocol):
         stl_count: int,
     ) -> dict[str, Any]: ...
 
+    def write_mesh_source_baseline(self, spro_path: Path, info: dict[str, Any] | None = None) -> dict[str, Any]: ...
+
+    def resolve_mesh_source_provenance(
+        self,
+        saved_spro: Path,
+        saved_info: dict[str, Any],
+        reference_spro: Path | None = None,
+    ) -> dict[str, Any]: ...
+
     def pin_input_files(
         self,
         spro_path: Path,
