@@ -7,7 +7,7 @@ from typing import Any
 
 from cfturbo_mcp.adapters.storage.designs import SqliteDesignStore
 from cfturbo_mcp.domain.artifacts import ArtifactRef
-from cfturbo_mcp.domain.designs import DesignRecord
+from cfturbo_mcp.domain.designs import DesignLinkKind, DesignLinkRecord, DesignRecord
 from cfturbo_mcp.domain.errors import (
     DesignArtifactError,
     ParameterError,
@@ -140,6 +140,32 @@ class DesignService:
     def require(self, design_id: str) -> DesignRecord:
         return self.store.require(design_id)
 
+    def record_link(
+        self,
+        design_id: str,
+        kind: DesignLinkKind,
+        *,
+        job_id: str | None = None,
+        artifact_sha256: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Record a successful export/case/simulation association explicitly."""
+        self.store.require(design_id)
+        record = DesignLinkRecord(
+            link_id=0,
+            design_id=design_id,
+            kind=kind,
+            job_id=job_id,
+            artifact_sha256=artifact_sha256,
+            created_at=utc_now(),
+            details=details or {},
+        )
+        return self.store.insert_link(record).model_dump(mode="json")
+
+    def links(self, design_id: str) -> list[dict[str, Any]]:
+        self.store.require(design_id)
+        return [item.model_dump(mode="json") for item in self.store.links(design_id)]
+
     def immutable_path(self, design_id: str) -> Path:
         record = self.store.require(design_id)
         self._verify_artifact(record.artifact)
@@ -220,6 +246,13 @@ class DesignService:
                 },
             }
         )
+        links = [item.model_dump(mode="json") for item in self.store.links(record.id)]
+        result["related"] = {
+            "exports": [item for item in links if item["kind"] == "export"],
+            "meshes": [item for item in links if item["kind"] == "manual_mesh_adoption"],
+            "derived_cases": [item for item in links if item["kind"] in {"operating_point_case", "solver_case"}],
+            "simulations": [item for item in links if item["kind"] in {"simulation_run", "simulation_continue"}],
+        }
         return result
 
     def _project_view(

@@ -7,6 +7,7 @@ the calling model.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import statistics
@@ -39,6 +40,8 @@ STABILITY_COLUMNS = {
     "torque_Nm": "userdef.Torque2",
     "power_W": "userdef.PC2",
 }
+
+MAX_DIAGNOSTIC_LINES = 100
 
 
 def _number(raw: str) -> float | None:
@@ -89,6 +92,7 @@ def parse_out(path: Path) -> dict[str, Any]:
         "cpu_seconds_reported": float(finished.group(3)) if finished else None,
         "last_residuals": residuals_by_iteration.get(iterations[-1], {}) if iterations else {},
         "first_residuals": residuals_by_iteration.get(iterations[0], {}) if iterations else {},
+        "residuals_by_iteration": residuals_by_iteration,
         "errors": errors,
         "warnings": warnings,
     }
@@ -107,7 +111,13 @@ def parse_integrals(path: Path) -> dict[str, Any]:
         parsed_rows.append(dict(zip(header, row, strict=True)))
     last = parsed_rows[-1] if parsed_rows else {}
     last_metrics = {name: _number(last.get(column, "")) for name, column in METRIC_COLUMNS.items()}
-    return {"columns": len(header), "data_rows": len(parsed_rows), "last": last_metrics, "rows": parsed_rows}
+    return {
+        "columns": len(header),
+        "column_names": header,
+        "data_rows": len(parsed_rows),
+        "last": last_metrics,
+        "rows": parsed_rows,
+    }
 
 
 def assess_run(
@@ -220,6 +230,264 @@ def analyze_history(
         "residuals_last": out["last_residuals"],
         "wall_seconds_reported": assessment["wall_seconds_reported"],
         "cpu_seconds_reported": assessment["cpu_seconds_reported"],
+    }
+
+
+def _file_fact(path: Path | None) -> dict[str, Any] | None:
+    if path is None or not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {
+        "path": str(path),
+        "exists": True,
+        "bytes": path.stat().st_size,
+        "sha256": digest.hexdigest(),
+    }
+
+
+def inspect_result_files(
+    out_path: Path,
+    *,
+    integrals_path: Path | None,
+    stderr_path: Path | None,
+    requested_iterations: int | None = None,
+    recent_window: int = 20,
+) -> dict[str, Any]:
+    """Read-only inspection of existing Simerics files without a job record.
+
+    Missing/unparsable companion files are reported as facts. No threshold or
+    engineering-quality verdict is produced; mechanical_ok only means that the
+    observed artifacts passed the listed mechanical consistency checks.
+    """
+    issues: list[str] = []
+    try:
+        out = parse_out(out_path)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"cannot read Simerics .out file: {exc}") from exc
+    integrals: dict[str, Any] | None = None
+    if integrals_path is not None and integrals_path.is_file():
+        try:
+            integrals = parse_integrals(integrals_path)
+        except (OSError, ValueError) as exc:
+            issues.append(f"integrals table could not be parsed: {exc}")
+    else:
+        issues.append("integrals table not found")
+
+    stderr_text: str | None = None
+    stderr_lines: list[str] = []
+    if stderr_path is not None and stderr_path.is_file():
+        stderr_text = stderr_path.read_text(encoding="utf-8", errors="replace")
+        stderr_lines = [line.strip() for line in stderr_text.splitlines() if line.strip()]
+        if stderr_lines:
+            issues.append("solver stderr is not empty")
+    if out["errors"]:
+        issues.append("solver output contains FATAL/ERROR")
+    if not out["completed_marker"]:
+        issues.append("normal steady completion marker missing")
+    if out["iteration_count"] < 1:
+        issues.append("no iterations recorded")
+    iterations_contiguous = False
+    if out["iterations"]:
+        iterations_contiguous = out["iterations"] == list(
+            range(out["iterations"][0], out["iterations"][0] + len(out["iterations"]))
+        )
+        if not iterations_contiguous:
+            issues.append("iteration sequence has gaps or duplicates")
+    if integrals is not None:
+        if out["iteration_count"] != integrals["data_rows"]:
+            issues.append(f"iteration count {out['iteration_count']} != integrals rows {integrals['data_rows']}")
+    if (
+        requested_iterations is not None
+        and out["last_iteration"] is not None
+        and out["last_iteration"] > requested_iterations
+    ):
+        issues.append("solver exceeded requested iteration limit")
+
+    stability: dict[str, Any] | None = None
+    actual_window: int | None = None
+    if integrals is not None and integrals["rows"]:
+        actual_window, stability = _tail_statistics(integrals["rows"], recent_window)
+    metrics_last: dict[str, Any] | None = None
+    mass_imbalances: dict[str, Any] | None = None
+    if integrals is not None:
+        metrics_last = integrals["last"]
+        mass_imbalances = {key: metrics_last.get(key) for key in MASS_IMBALANCE_KEYS}
+    warning_lines = list(out["warnings"])
+    error_lines = list(out["errors"])
+    return {
+        "inputs": {
+            "out": _file_fact(out_path),
+            "integrals": _file_fact(integrals_path),
+            "stderr": _file_fact(stderr_path),
+            "requested_iterations": requested_iterations,
+        },
+        "mechanical_ok": not issues,
+        "issues": issues,
+        "completed_marker": out["completed_marker"],
+        "iteration_count": out["iteration_count"],
+        "first_iteration": out["first_iteration"],
+        "last_iteration": out["last_iteration"],
+        "iterations_contiguous": iterations_contiguous,
+        "integrals_rows": integrals["data_rows"] if integrals is not None else None,
+        "integrals_columns": integrals["columns"] if integrals is not None else None,
+        "requested_iterations": requested_iterations,
+        "stopped_before_limit": (
+            out["last_iteration"] < requested_iterations
+            if requested_iterations is not None and out["last_iteration"] is not None
+            else None
+        ),
+        "solver": out["solver_banner"],
+        "cells": out["cells"],
+        "faces": out["faces"],
+        "metrics_last": metrics_last,
+        "mass_imbalances": mass_imbalances,
+        "residuals_first": out["first_residuals"],
+        "residuals_last": out["last_residuals"],
+        "wall_seconds_reported": out["wall_seconds_reported"],
+        "cpu_seconds_reported": out["cpu_seconds_reported"],
+        "solver_errors": error_lines[:MAX_DIAGNOSTIC_LINES],
+        "solver_error_count": len(error_lines),
+        "warnings": warning_lines[:MAX_DIAGNOSTIC_LINES],
+        "warning_count": len(warning_lines),
+        "warnings_truncated": len(warning_lines) > MAX_DIAGNOSTIC_LINES,
+        "stderr": {
+            "checked": stderr_text is not None,
+            "bytes": len(stderr_text.encode("utf-8")) if stderr_text is not None else None,
+            "nonempty": bool(stderr_lines) if stderr_text is not None else None,
+            "line_count": len(stderr_lines) if stderr_text is not None else None,
+            "lines": stderr_lines[:MAX_DIAGNOSTIC_LINES],
+            "truncated": len(stderr_lines) > MAX_DIAGNOSTIC_LINES,
+        },
+        "recent_window": actual_window,
+        "stability": stability,
+    }
+
+
+def build_bounded_history(
+    stages: list[dict[str, Any]],
+    *,
+    first_n: int = 0,
+    last_n: int = 0,
+    iteration_start: int | None = None,
+    iteration_end: int | None = None,
+    max_rows: int = 100,
+) -> dict[str, Any]:
+    """Return a bounded, source-attributed raw iteration slice.
+
+    Selectors form a union: first N overall, last N overall and/or inclusive
+    iteration range. Rows are ordered by iteration and capped at max_rows; no
+    values are averaged or interpreted as convergence.
+    """
+    if max_rows < 1 or max_rows > 500:
+        raise ValueError("max_rows must be between 1 and 500")
+    if first_n < 0 or last_n < 0:
+        raise ValueError("first_n and last_n must be non-negative")
+    if iteration_start is not None and iteration_end is not None and iteration_start > iteration_end:
+        raise ValueError("iteration_start must be <= iteration_end")
+    if not stages:
+        raise ValueError("at least one result stage is required")
+    collected: list[dict[str, Any]] = []
+    sources: list[dict[str, Any]] = []
+    for index, stage in enumerate(stages):
+        outputs = stage.get("outputs")
+        if not isinstance(outputs, dict):
+            raise ValueError(f"stage {index + 1} has no outputs mapping")
+        out_path = Path(str(outputs.get("out") or ""))
+        integrals_path = Path(str(outputs.get("integrals") or ""))
+        if not out_path.is_file() or not integrals_path.is_file():
+            raise ValueError(f"stage {index + 1} result files are missing")
+        stderr_raw = outputs.get("stderr")
+        stderr_path = Path(str(stderr_raw)) if stderr_raw else None
+        if stderr_path is not None and not stderr_path.is_file():
+            stderr_path = None
+        out = parse_out(out_path)
+        integrals = parse_integrals(integrals_path)
+        if len(out["iterations"]) != len(integrals["rows"]):
+            raise ValueError(
+                f"stage {index + 1}: iteration count {len(out['iterations'])} "
+                f"!= integrals rows {len(integrals['rows'])}"
+            )
+        source_id = str(stage.get("source_id") or stage.get("job_id") or f"stage_{index + 1}")
+        stderr_lines: list[str] = []
+        if stderr_path is not None:
+            stderr_lines = [
+                line.strip()
+                for line in stderr_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                if line.strip()
+            ]
+        sources.append(
+            {
+                "source_id": source_id,
+                "job_id": stage.get("job_id"),
+                "out": _file_fact(out_path),
+                "integrals": _file_fact(integrals_path),
+                "stderr": _file_fact(stderr_path),
+                "warning_count": len(out["warnings"]),
+                "warnings": out["warnings"][:MAX_DIAGNOSTIC_LINES],
+                "warnings_truncated": len(out["warnings"]) > MAX_DIAGNOSTIC_LINES,
+                "solver_error_count": len(out["errors"]),
+                "solver_errors": out["errors"][:MAX_DIAGNOSTIC_LINES],
+                "stderr_line_count": len(stderr_lines),
+                "stderr_lines": stderr_lines[:MAX_DIAGNOSTIC_LINES],
+                "stderr_truncated": len(stderr_lines) > MAX_DIAGNOSTIC_LINES,
+            }
+        )
+        for iteration, row in zip(out["iterations"], integrals["rows"], strict=True):
+            metrics = {name: _number(str(row.get(column, ""))) for name, column in METRIC_COLUMNS.items()}
+            collected.append(
+                {
+                    "iteration": int(iteration),
+                    "metrics": metrics,
+                    "residuals": out["residuals_by_iteration"].get(iteration, {}),
+                    "source_id": source_id,
+                }
+            )
+    collected.sort(key=lambda row: (row["iteration"], str(row["source_id"])))
+    total = len(collected)
+    selected_indices: set[int] = set()
+    if first_n > 0:
+        selected_indices.update(range(min(first_n, total)))
+    if last_n > 0:
+        selected_indices.update(range(max(0, total - last_n), total))
+    if iteration_start is not None or iteration_end is not None:
+        for position, row in enumerate(collected):
+            if iteration_start is not None and row["iteration"] < iteration_start:
+                continue
+            if iteration_end is not None and row["iteration"] > iteration_end:
+                continue
+            selected_indices.add(position)
+    selected = [collected[position] for position in sorted(selected_indices)]
+    truncated = len(selected) > max_rows
+    returned = selected[:max_rows]
+    iterations = [row["iteration"] for row in collected]
+    return {
+        "available": {
+            "row_count": total,
+            "first_iteration": iterations[0] if iterations else None,
+            "last_iteration": iterations[-1] if iterations else None,
+            "duplicate_iterations": len(set(iterations)) != len(iterations),
+            "integrals_columns": integrals["column_names"] if len(stages) == 1 else None,
+        },
+        "columns": {
+            "metrics": dict(METRIC_COLUMNS),
+            "residuals": dict(RESIDUAL_KEYS),
+        },
+        "selection": {
+            "first_n": first_n,
+            "last_n": last_n,
+            "iteration_start": iteration_start,
+            "iteration_end": iteration_end,
+            "max_rows": max_rows,
+            "requested": bool(first_n or last_n or iteration_start is not None or iteration_end is not None),
+        },
+        "selected_count": len(selected),
+        "returned_count": len(returned),
+        "truncated_by_max_rows": truncated,
+        "rows": returned,
+        "sources": sources,
     }
 
 

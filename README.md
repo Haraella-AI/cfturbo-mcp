@@ -2,7 +2,7 @@
 
 CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH 连接插件。
 
-当前进度：**工程执行基础 + 设计参数/候选谱系 + 项目检查/手工网格登记/只读截图完成**。当前共 **22 个工具**。已提供：
+当前进度：**工程执行基础 + 设计参数/候选谱系 + 项目检查/手工网格登记/只读观察/结果检查/设计结果追溯完成**。当前共 **23 个工具**。已提供：
 
 - Python `cfturbo-mcp` MCP Server：stdio 传输，命名空间在 DSH 中为 `mcp__cfturbo__*`；
 - `env_preflight`：运行环境、应用路径、存储、终端 worker 和能力标志诊断；
@@ -12,17 +12,18 @@ CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH �
 - content-addressed 工件库；
 - DSH Host/Client 插件和图形配置页。
 - `design_register`：把已有 `.cft` 原样复制到不可变工件库并登记为根 Design；
-- `design_inspect`：只读的项目级信息入口。查看已登记 Design 或未登记 `.cft`：单位明确的实际参数、叶轮几何、CFturbo 模式/只读系数/流体字段、项目组件、基于实际元素与已知模式的 `batch_inputs` 可用性评估，以及哈希、版本、变更记录和父子谱系；
+- `design_inspect`：只读的项目级信息入口。查看已登记 Design 或未登记 `.cft`：单位明确的实际参数、叶轮几何、CFturbo 模式/只读系数/流体字段、项目组件、基于实际元素与已知模式的 `batch_inputs` 可用性评估，以及哈希、版本、变更记录、父子谱系和显式关联的导出/手工网格/派生 case/仿真作业；
 - `candidate_fork`：从已登记 Design 派生共享同一不可变 `.cft` 字节的子候选，不修改参数、不运行 CFturbo；
 - `cft_parameters`：带显式单位的可写 CFturbo 参数目录，覆盖设计流量、扬程、转速、入口总压、叶轮主要几何尺寸和叶片数；
 - `cft_apply_updates`：异步 CFturbo 批处理更新，返回实际生效值、调整项和 `.cft` 工件；可传 `parent_design_id`（可省略 `source_cft`）把成功结果记录为该 design 的不可变子 Design，保存 requested/realized/adjusted、job id 和谱系；
-- `cft_export_simerics`：异步 Simerics 导出，检查成功标记、`.spro/.sdsp/STL` 并登记工件。
+- `cft_export_simerics`：异步 Simerics 导出，检查成功标记、`.spro/.sdsp/STL` 并登记工件；可传 `design_id` 从该不可变 Design 导出，并把成功导出、来源哈希和下游 provenance sidecar 关联回 Design；同时传 `source_cft` 时必须字节哈希一致；只按路径、不传 design_id 的旧调用不产生关联；
 - `sim_inspect_case`：只读识别待 GUI 首次建网格的导出物或已保存的 SGrd include-SPRO；对 GUI-only 的首次建网格/尚未绑定的手工网格返回静态 `manual_guidance`，不创建 GUI 作业；
 - `sim_prepare_case`：生成不可变隔离快照，返回文件路径、`mesh_ready`、哈希、STL 数等结构事实；不替模型规定下一步；
 - `sim_set_solver`：固定网格副本白名单设置 flow 速度/压力松弛、数值格式、空化模型，并回读校验；
 - `sim_adopt_gui_mesh`：同步验证并登记用户**手工在 Simerics GUI 建立并保存**的网格，不启动、置前、点击或自动保存 GUI。它用 `sim_prepare_case` 留下的 `.mesh-source.json`+原 STL 或显式 pristine `reference_spro` 校验来源和几何，复制 SPRO+SGrd 到新隔离 case，写 `.mesh-manifest.json` 供 `sim_run` 使用；只做文件验证/哈希绑定，不判断网格工程质量；
 - `sim_run`：异步后台 `SimericsMP+.exe -run`，提交时固定输入文件哈希并在锁内验证隔离快照；要求网格带有有效绑定清单（手工 GUI 网格先经 `sim_adopt_gui_mesh` 登记，旧的已绑定清单继续兼容）；只设置显式给出的 `iterations` 和可选 `save_result_interval`；结果需通过 `job_get`/`sim_get_results` 获取；
-- `sim_get_results`：只返回原始测量/机械事实/工件路径；旧数据库记录中的历史 verdict 字段在输出时也会被过滤。
+- `sim_get_results`：只返回原始测量/机械事实/工件路径；旧数据库记录中的历史 verdict 字段在输出时也会被过滤。对成功的 run/continue 可按需传 `first_n`、`last_n`、`iteration_start/end` 获取有界逐迭代切片及来源日志摘要；不传切片选择器时保持原摘要响应。
+- `sim_inspect_results`：按绝对路径只读解析已有的 Simerics `.out`、自动发现的 `<stem>_integrals.txt` 和可用的 stderr 日志，不需要 job id、不运行/修改求解器；返回迭代/连续性/完成标记、原始末步指标、质量不平衡、首末残差、有界诊断和尾段确定性统计；缺失或损坏的积分表以结构化 issues 返回，`mechanical_ok` 仅表示所列机械一致性检查。还支持 `first_n/last_n/iteration_start/end/max_rows` 返回有界原始逐迭代数据及来源文件哈希/诊断。
 - `sim_set_operating_point`：从 GUI 网格项目派生不改源文件的工况副本，可改流量（m³/s 或 m³/h）、入口总压、转速，只改白名单表达式并复用原 SGrd；
 - `sim_analyze`：只做确定性统计和机械/迭代连续性事实：末段均值、样本标准差、相对波动、范围、残差端点、原始界面质量不平衡。默认只分析给定 job；只有模型显式传 `history_job_ids` 才合并这些阶段。不输出 convergence/stability/quality/授权结论。
 - `pump_curve_run`：在一个固定 GUI 网格上按模型给出的流量和迭代预算各运行一次；返回逐点原始指标、统计、网格哈希和工件。没有自动续算、自动曲线可用性标签或授权结论。
@@ -59,6 +60,12 @@ Simerics 路径：`cft_export_simerics` → `sim_inspect_case` 查看状态 → 
 `design_inspect` 的项目级字段、模式判断口径和限制见 [CFturbo 项目级设计检查](docs/design-inspection.md)。
 
 只读窗口枚举/截图工具的范围、图片返回和隐私边界见 [只读应用截图](docs/app-screenshots.md)。
+
+按路径读取已有 Simerics 结果的输入发现、字段和限制见 [路径式 Simerics 结果检查](docs/result-inspection.md)。
+
+首段/尾段/迭代区间有界切片、逐迭代指标/残差和来源诊断见 [有界原始历史序列](docs/result-series.md)。
+
+Design→导出→手工网格→派生工况→run/continue 的显式追溯规则和真实验证见 [设计到仿真结果的显式追溯](docs/design-traceability.md)。
 
 续算用 `sim_continue(parent_job_id, total_iterations)`：读取父最终 `.sres`，新目录保留父 SPRO+SGrd+结果文件，后台调用 `SimericsMP+.exe -run <result>.sres`。`total_iterations` 必须大于父已完成迭代与旧上限；实现会只给本轮配置“新增迭代数 = total - 父末次迭代”。续算仅证明迭代接续与结果可解析，不自动证明数值连续或收敛。
 

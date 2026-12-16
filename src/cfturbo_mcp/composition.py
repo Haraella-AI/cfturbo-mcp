@@ -88,6 +88,7 @@ def build_runtime(config: ServerConfig) -> Runtime:
         launcher,
         simerics_platform,
         ExclusiveFileLock,
+        designs,
     )
     experiments = PumpCurveService(
         config,

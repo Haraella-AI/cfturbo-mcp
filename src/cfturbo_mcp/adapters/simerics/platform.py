@@ -66,13 +66,26 @@ class SimericsPlatform:
         export_spro_sha256: str,
         geometry_sha256: str | None,
         stl_count: int,
+        design_id: str | None = None,
+        export_job_id: str | None = None,
     ) -> dict[str, Any]:
         return case.write_mesh_manifest(
             spro_path,
             export_spro_sha256=export_spro_sha256,
             geometry_sha256=geometry_sha256,
             stl_count=stl_count,
+            design_id=design_id,
+            export_job_id=export_job_id,
         )
+
+    def write_spro_provenance(self, spro_path: Path, provenance: dict[str, Any]) -> dict[str, Any]:
+        return case.write_spro_provenance(spro_path, provenance)
+
+    def read_spro_provenance(self, spro_path: Path) -> dict[str, Any] | None:
+        return case.read_spro_provenance(spro_path)
+
+    def spro_provenance_path(self, spro_path: Path) -> Path:
+        return case.provenance_path_for(spro_path)
 
     def write_mesh_source_baseline(self, spro_path: Path, info: dict[str, Any] | None = None) -> dict[str, Any]:
         return case.write_mesh_source_baseline(spro_path, info)
@@ -138,6 +151,42 @@ class SimericsPlatform:
             stderr_path,
             requested_iterations,
             recent_window=recent_window,
+        )
+
+    def inspect_result_files(
+        self,
+        out_path: Path,
+        *,
+        integrals_path: Path | None,
+        stderr_path: Path | None,
+        requested_iterations: int | None = None,
+        recent_window: int = 20,
+    ) -> dict[str, Any]:
+        return results.inspect_result_files(
+            out_path,
+            integrals_path=integrals_path,
+            stderr_path=stderr_path,
+            requested_iterations=requested_iterations,
+            recent_window=recent_window,
+        )
+
+    def build_bounded_history(
+        self,
+        stages: list[dict[str, Any]],
+        *,
+        first_n: int = 0,
+        last_n: int = 0,
+        iteration_start: int | None = None,
+        iteration_end: int | None = None,
+        max_rows: int = 100,
+    ) -> dict[str, Any]:
+        return results.build_bounded_history(
+            stages,
+            first_n=first_n,
+            last_n=last_n,
+            iteration_start=iteration_start,
+            iteration_end=iteration_end,
+            max_rows=max_rows,
         )
 
     def assess_run(

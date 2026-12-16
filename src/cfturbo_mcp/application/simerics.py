@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from cfturbo_mcp.application.designs import DesignService
 from cfturbo_mcp.config import ServerConfig
 from cfturbo_mcp.domain.errors import SimericsMeshError, SimericsRunError
 from cfturbo_mcp.domain.jobs import JobRecord
@@ -26,6 +27,15 @@ def _absolute_spro(value: str) -> Path:
         raise SimericsRunError("source_spro must be an absolute path")
     if path.suffix.lower() != ".spro" or not path.is_file():
         raise SimericsRunError(f"Simerics source_spro does not exist: {path}")
+    return path.resolve()
+
+
+def _absolute_result_file(value: str, argument: str) -> Path:
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        raise SimericsRunError(f"{argument} must be an absolute path")
+    if not path.is_file():
+        raise SimericsRunError(f"{argument} does not exist or is not a file: {path}")
     return path.resolve()
 
 
@@ -70,6 +80,14 @@ def _mesh_manual_guidance(info: dict[str, Any]) -> list[str]:
     return []
 
 
+def _provenance_from_binding(binding: dict[str, Any]) -> dict[str, str] | None:
+    design_id = binding.get("design_id")
+    export_job_id = binding.get("export_job_id")
+    if isinstance(design_id, str) and isinstance(export_job_id, str):
+        return {"design_id": design_id, "export_job_id": export_job_id}
+    return None
+
+
 class SimericsService:
     def __init__(
         self,
@@ -79,6 +97,7 @@ class SimericsService:
         launcher: JobSubmitterPort,
         platform: SimericsPlatformPort,
         lock_factory: Callable[[Path], ResourceLockPort],
+        designs: DesignService,
     ) -> None:
         self.config = config
         self.jobs = jobs
@@ -86,6 +105,7 @@ class SimericsService:
         self.launcher = launcher
         self.platform = platform
         self.lock_factory = lock_factory
+        self.designs = designs
 
     @contextmanager
     def resource_guard(self, job_id: str):
@@ -170,8 +190,36 @@ class SimericsService:
                 export_spro_sha256=str(provenance["export_spro_sha256"]),
                 geometry_sha256=str(provenance["geometry_sha256"]),
                 stl_count=int(provenance["stl_count"]),
+                design_id=(
+                    provenance["design_origin"].get("design_id")
+                    if isinstance(provenance.get("design_origin"), dict)
+                    else None
+                ),
+                export_job_id=(
+                    provenance["design_origin"].get("export_job_id")
+                    if isinstance(provenance.get("design_origin"), dict)
+                    else None
+                ),
             )
             bound = self.platform.verify_mesh_binding(target_spro)
+            origin = provenance.get("design_origin")
+            if isinstance(origin, dict) and isinstance(origin.get("design_id"), str):
+                self.designs.record_link(
+                    origin["design_id"],
+                    "manual_mesh_adoption",
+                    artifact_sha256=after["sha256"],
+                    details={
+                        "case_id": case_id,
+                        "case_spro": str(target_spro),
+                        "case_spro_sha256": after["sha256"],
+                        "mesh_sgrd": str(target_sgrd),
+                        "sgrd_sha256": sgrd_sha,
+                        "export_job_id": origin.get("export_job_id"),
+                        "export_spro_sha256": provenance["export_spro_sha256"],
+                        "geometry_sha256": provenance["geometry_sha256"],
+                        "mesh_manifest": str(target_spro.with_name(target_spro.name + ".mesh-manifest.json")),
+                    },
+                )
             return {
                 "case_id": case_id,
                 "saved_spro": str(saved),
@@ -191,6 +239,8 @@ class SimericsService:
                 "geometry_sha256": provenance["geometry_sha256"],
                 "stl_count": provenance["stl_count"],
                 "source_baseline_path": provenance["source_baseline_path"],
+                "design_id": origin.get("design_id") if isinstance(origin, dict) else None,
+                "export_job_id": origin.get("export_job_id") if isinstance(origin, dict) else None,
             }
         except Exception:
             shutil.rmtree(target_dir, ignore_errors=True)
@@ -232,7 +282,8 @@ class SimericsService:
                 f"(current state={info['mesh_state']}); build the first mesh manually in the "
                 "SimericsMP+ GUI from a sim_prepare_case snapshot, then call sim_adopt_gui_mesh"
             )
-        _require_mesh_binding(self.platform, path, info)
+        binding = _require_mesh_binding(self.platform, path, info)
+        provenance = _provenance_from_binding(binding)
         if not 1 <= iterations <= 100000:
             raise SimericsRunError("iterations must be between 1 and 100000")
         if save_result_interval is not None and not 1 <= save_result_interval <= 100000:
@@ -247,6 +298,7 @@ class SimericsService:
                 "save_result_interval": save_result_interval,
                 "input_pins": _pin_or_raise(self.platform, path, info),
                 "source_spro_sha256": info["sha256"],
+                "provenance": provenance,
             },
         )
 
@@ -283,7 +335,10 @@ class SimericsService:
         info = self.platform.inspect_spro(source)
         if not info["mesh_ready"]:
             raise SimericsRunError(f"parent run_spro is not mesh-ready: {info['mesh_state']}")
-        _require_mesh_binding(self.platform, source, info)
+        binding = _require_mesh_binding(self.platform, source, info)
+        provenance = parent.result.get("provenance")
+        if not isinstance(provenance, dict) or not isinstance(provenance.get("design_id"), str):
+            provenance = _provenance_from_binding(binding)
         sres_source = Path(str(parent.result.get("outputs", {}).get("sres") or ""))
         if not sres_source.is_file() or sres_source.stat().st_size <= 0:
             raise SimericsRunError(f"parent restart file .sres is missing or empty: {sres_source}")
@@ -298,6 +353,7 @@ class SimericsService:
                 "save_result_interval": save_result_interval,
                 "input_pins": _pin_or_raise(self.platform, source, info),
                 "restart_sres_sha256": self.platform.sha256_file(sres_source),
+                "provenance": provenance,
             },
             parent_job_id=parent_job_id,
         )
@@ -349,6 +405,8 @@ class SimericsService:
                     "sgrd_sha256": self.platform.sha256_file(sgrd),
                     "case_spro_sha256": after["sha256"],
                     "mesh_bound": after["mesh_binding"]["bound"],
+                    "design_id": after["mesh_binding"].get("design_id"),
+                    "export_job_id": after["mesh_binding"].get("export_job_id"),
                 }
             if info["mesh_state"] == "needs_gui_first_mesh":
                 if info["missing_stls"] or info["invalid_references"]:
@@ -364,6 +422,12 @@ class SimericsService:
                 optional = path.with_suffix(".sdsp")
                 if optional.is_file():
                     shutil.copyfile(optional, target_dir / optional.name)
+                source_provenance = self.platform.spro_provenance_path(path)
+                if source_provenance.is_file():
+                    shutil.copyfile(
+                        source_provenance,
+                        self.platform.spro_provenance_path(target_spro),
+                    )
                 after = self.platform.inspect_spro(target_spro)
                 baseline = self.platform.write_mesh_source_baseline(target_spro, after)
                 return {
@@ -380,6 +444,7 @@ class SimericsService:
                         "geometry_sha256": baseline["geometry_sha256"],
                         "stl_count": baseline["stl_count"],
                     },
+                    "design_origin": baseline.get("design_origin"),
                 }
             raise SimericsRunError(f"cannot prepare a case in state {info['mesh_state']}")
         except Exception:
@@ -428,8 +493,24 @@ class SimericsService:
             after = self.platform.inspect_spro(target_spro)
             if not after["mesh_ready"]:
                 raise SimericsRunError("solver-derived case unexpectedly lost mesh readiness")
-            self.platform.refresh_mesh_manifest_spro_hash(target_spro)
+            refreshed = self.platform.refresh_mesh_manifest_spro_hash(target_spro) or {}
             sgrd = self.platform.contained_path(target_dir, str(self.platform.sole_sgrd_include(after)["name"]))
+            design_id = refreshed.get("design_id")
+            if isinstance(design_id, str):
+                self.designs.record_link(
+                    design_id,
+                    "solver_case",
+                    artifact_sha256=after["sha256"],
+                    details={
+                        "derived_id": derived_id,
+                        "case_spro": str(target_spro),
+                        "case_spro_sha256": after["sha256"],
+                        "source_spro": str(path),
+                        "mesh_sgrd_sha256": self.platform.sha256_file(sgrd),
+                        "export_job_id": refreshed.get("export_job_id"),
+                        "solver_settings_after": settings_after,
+                    },
+                )
             return {
                 "derived_id": derived_id,
                 "source_spro": str(path),
@@ -440,6 +521,8 @@ class SimericsService:
                 "mesh_reused": True,
                 "mesh_sgrd_sha256": self.platform.sha256_file(sgrd),
                 "case_spro_sha256": after["sha256"],
+                "design_id": design_id if isinstance(design_id, str) else None,
+                "export_job_id": refreshed.get("export_job_id"),
             }
         except Exception:
             shutil.rmtree(target_dir, ignore_errors=True)
@@ -515,7 +598,7 @@ class SimericsService:
             after = self.platform.inspect_spro(target_spro)
             if not after["mesh_ready"]:
                 raise SimericsRunError("derived operating-point case is unexpectedly not mesh-ready")
-            self.platform.refresh_mesh_manifest_spro_hash(target_spro)
+            refreshed = self.platform.refresh_mesh_manifest_spro_hash(target_spro) or {}
             for name, expected in expression_updates.items():
                 actual = after["design_expressions"].get(name)
                 if actual is None or not math.isclose(actual, expected, rel_tol=1e-12, abs_tol=1e-15):
@@ -528,6 +611,23 @@ class SimericsService:
                 shutil.rmtree(target_dir, ignore_errors=True)
             raise
         target_sgrd = self.platform.contained_path(target_dir, sgrd_name)
+        design_id = refreshed.get("design_id")
+        if isinstance(design_id, str):
+            self.designs.record_link(
+                design_id,
+                "operating_point_case",
+                artifact_sha256=after["sha256"],
+                details={
+                    "derived_id": target_dir.name,
+                    "case_spro": str(target_spro),
+                    "case_spro_sha256": after["sha256"],
+                    "source_spro": str(source),
+                    "mesh_sgrd_sha256": self.platform.sha256_file(target_sgrd),
+                    "export_job_id": refreshed.get("export_job_id"),
+                    "expression_updates": expression_updates,
+                    "expressions_changed": changed,
+                },
+            )
         return {
             "derived_id": target_dir.name,
             "source_spro": str(source),
@@ -540,6 +640,8 @@ class SimericsService:
             "mesh_reused": True,
             "mesh_sgrd_sha256": self.platform.sha256_file(target_sgrd),
             "case_spro_sha256": after["sha256"],
+            "design_id": design_id if isinstance(design_id, str) else None,
+            "export_job_id": refreshed.get("export_job_id"),
             "note": (
                 "Derived from GUI-saved SPRO+SGrd; no remesh needed for an operating-point-only "
                 "change. Source is unchanged."
@@ -552,6 +654,11 @@ class SimericsService:
         *,
         recent_window: int = 20,
         history_job_ids: list[str] | None = None,
+        first_n: int = 0,
+        last_n: int = 0,
+        iteration_start: int | None = None,
+        iteration_end: int | None = None,
+        max_rows: int = 100,
     ) -> dict[str, Any]:
         self.jobs.store.recover_stale_jobs(job_id=job_id)
         job = self.jobs.store.require_job(job_id)
@@ -609,9 +716,30 @@ class SimericsService:
         report["job_id"] = job_id
         report["history_job_ids"] = [stage.id for stage in chain]
         report["history_selection"] = "explicit" if history_job_ids is not None else "single_job_only"
+        report["provenance"] = job.result.get("provenance")
+        try:
+            report["series"] = self.platform.build_bounded_history(
+                stage_results,
+                first_n=first_n,
+                last_n=last_n,
+                iteration_start=iteration_start,
+                iteration_end=iteration_end,
+                max_rows=max_rows,
+            )
+        except ValueError as exc:
+            report["series"] = {"available": False, "reason": str(exc), "rows": [], "sources": []}
         return report
 
-    def get_results(self, job_id: str) -> dict[str, Any]:
+    def get_results(
+        self,
+        job_id: str,
+        *,
+        first_n: int = 0,
+        last_n: int = 0,
+        iteration_start: int | None = None,
+        iteration_end: int | None = None,
+        max_rows: int = 100,
+    ) -> dict[str, Any]:
         self.jobs.store.recover_stale_jobs(job_id=job_id)
         job = self.jobs.store.require_job(job_id)
         if job.operation not in {"sim_mesh", "sim_run", "sim_continue", "pump_curve_run", "pump_npsh_run"}:
@@ -626,7 +754,117 @@ class SimericsService:
             data.update(job.result)
         if job.error_code:
             data.update({"error_code": job.error_code, "error_message": job.error_message})
+        requested_slice = bool(first_n or last_n or iteration_start is not None or iteration_end is not None)
+        if requested_slice:
+            if job.operation not in {"sim_run", "sim_continue"} or not isinstance(job.result, dict):
+                data["series"] = {
+                    "available": False,
+                    "reason": "series slices are available for succeeded sim_run/sim_continue jobs only",
+                    "rows": [],
+                    "sources": [],
+                }
+            else:
+                try:
+                    data["series"] = self.platform.build_bounded_history(
+                        [{**job.result, "job_id": job.id}],
+                        first_n=first_n,
+                        last_n=last_n,
+                        iteration_start=iteration_start,
+                        iteration_end=iteration_end,
+                        max_rows=max_rows,
+                    )
+                except ValueError as exc:
+                    data["series"] = {
+                        "available": False,
+                        "reason": str(exc),
+                        "rows": [],
+                        "sources": [],
+                    }
         return data
+
+    def inspect_results(
+        self,
+        result_path: str,
+        *,
+        integrals_path: str | None = None,
+        stderr_path: str | None = None,
+        requested_iterations: int | None = None,
+        recent_window: int = 20,
+        first_n: int = 0,
+        last_n: int = 0,
+        iteration_start: int | None = None,
+        iteration_end: int | None = None,
+        max_rows: int = 100,
+    ) -> dict[str, Any]:
+        """Inspect existing Simerics outputs by path; no job or mutation required."""
+        out_path = _absolute_result_file(result_path, "result_path")
+        if out_path.suffix.lower() != ".out":
+            raise SimericsRunError("result_path must point to a Simerics .out file")
+        if integrals_path is not None:
+            integrals_file: Path | None = _absolute_result_file(integrals_path, "integrals_path")
+        else:
+            candidate = out_path.with_name(f"{out_path.stem}_integrals.txt")
+            integrals_file = candidate if candidate.is_file() else None
+        if stderr_path is not None:
+            stderr_file: Path | None = _absolute_result_file(stderr_path, "stderr_path")
+        else:
+            stderr_file = None
+            for candidate in (
+                out_path.parent / "sim.stderr.log",
+                out_path.with_name(out_path.stem + ".stderr.log"),
+            ):
+                if candidate.is_file():
+                    stderr_file = candidate.resolve()
+                    break
+        report = self.platform.inspect_result_files(
+            out_path,
+            integrals_path=integrals_file,
+            stderr_path=stderr_file,
+            requested_iterations=requested_iterations,
+            recent_window=recent_window,
+        )
+        sres_path = out_path.with_suffix(".sres")
+        report["companion_files"] = {
+            "sres": {
+                "path": str(sres_path),
+                "exists": sres_path.is_file(),
+                "bytes": sres_path.stat().st_size if sres_path.is_file() else None,
+            }
+        }
+        if integrals_file is None:
+            report["series"] = {
+                "available": False,
+                "reason": "series require the integrals table",
+                "rows": [],
+                "sources": [],
+            }
+        else:
+            try:
+                report["series"] = self.platform.build_bounded_history(
+                    [
+                        {
+                            "source_id": "path",
+                            "outputs": {
+                                "out": str(out_path),
+                                "integrals": str(integrals_file),
+                                "stderr": str(stderr_file) if stderr_file is not None else None,
+                            },
+                        }
+                    ],
+                    first_n=first_n,
+                    last_n=last_n,
+                    iteration_start=iteration_start,
+                    iteration_end=iteration_end,
+                    max_rows=max_rows,
+                )
+            except ValueError as exc:
+                report["series"] = {
+                    "available": False,
+                    "reason": str(exc),
+                    "rows": [],
+                    "sources": [],
+                }
+        return report
 
     def _attach(self, job_id: str, path: Path, role: str) -> None:
         if path.is_file() and path.stat().st_size > 0:
@@ -822,6 +1060,30 @@ class SimericsService:
             assessment = self.platform.assess_run(out_path, integrals_path, stderr_path, iterations)
             if not assessment["mechanical_ok"]:
                 raise SimericsRunError("Simerics run failed integrity checks: " + "; ".join(assessment["issues"]))
+            provenance = job.payload.get("provenance")
+            if isinstance(provenance, dict) and isinstance(provenance.get("design_id"), str):
+                self.designs.record_link(
+                    provenance["design_id"],
+                    "simulation_run",
+                    job_id=job_id,
+                    artifact_sha256=self.platform.sha256_file(out_path),
+                    details={
+                        "operation": "sim_run",
+                        "run_dir": str(work),
+                        "run_spro": str(dest),
+                        "input_spro_sha256": input_spro_sha,
+                        "input_sgrd_sha256": mesh_sgrd_sha,
+                        "outputs": {
+                            "out": str(out_path),
+                            "integrals": str(integrals_path),
+                            "sres": str(sres_path),
+                        },
+                        "requested_iterations": iterations,
+                        "first_iteration": assessment["first_iteration"],
+                        "last_iteration": assessment["last_iteration"],
+                        "provenance": provenance,
+                    },
+                )
             return {
                 "source_spro": str(source),
                 "run_dir": str(work),
@@ -838,6 +1100,7 @@ class SimericsService:
                 },
                 "runner": run_info,
                 **assessment,
+                "provenance": provenance,
             }
 
     def execute_continue(self, job_id: str) -> dict[str, Any]:
@@ -982,6 +1245,32 @@ class SimericsService:
                     f"continuation did not resume after iteration {from_iteration}: "
                     f"first output iteration is {assessment['first_iteration']}"
                 )
+            provenance = job.payload.get("provenance")
+            if isinstance(provenance, dict) and isinstance(provenance.get("design_id"), str):
+                self.designs.record_link(
+                    provenance["design_id"],
+                    "simulation_continue",
+                    job_id=job_id,
+                    artifact_sha256=self.platform.sha256_file(out_path),
+                    details={
+                        "operation": "sim_continue",
+                        "parent_job_id": parent_id,
+                        "run_dir": str(work),
+                        "run_spro": str(dest),
+                        "input_spro_sha256": info["sha256"],
+                        "input_sgrd_sha256": mesh_sgrd_sha,
+                        "outputs": {
+                            "out": str(out_path),
+                            "integrals": str(integrals_path),
+                            "sres": str(sres_path),
+                        },
+                        "restart_from_iteration": from_iteration,
+                        "requested_total_iterations": total_iterations,
+                        "first_iteration": assessment["first_iteration"],
+                        "last_iteration": assessment["last_iteration"],
+                        "provenance": provenance,
+                    },
+                )
             return {
                 "source_spro": str(source),
                 "run_dir": str(work),
@@ -1001,4 +1290,5 @@ class SimericsService:
                 },
                 "runner": run_info,
                 **assessment,
+                "provenance": provenance,
             }

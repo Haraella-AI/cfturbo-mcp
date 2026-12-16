@@ -90,6 +90,7 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
             "sim_adopt_gui_mesh",
             "sim_run",
             "sim_get_results",
+            "sim_inspect_results",
             "sim_set_operating_point",
             "sim_analyze",
             "pump_curve_run",

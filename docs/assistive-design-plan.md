@@ -2,7 +2,7 @@
 
 日期：2026-12-15
 
-状态：**计划执行中，A1、A2、A3 已完成（2026-12-16）。**本计划基于最新方向：CFturbo 没有开放 API，GUI 自动化成本高；MCP 的定位改为辅助设计，优先提供信息、检查、解析和脚本可完成的操作。只能通过 GUI 完成的操作不实现自动化，改为明确的人工操作建议。
+状态：**计划执行中，A1、A2、A3、B1、B2、B3 已完成（2026-12-16）。**本计划基于最新方向：CFturbo 没有开放 API，GUI 自动化成本高；MCP 的定位改为辅助设计，优先提供信息、检查、解析和脚本可完成的操作。只能通过 GUI 完成的操作不实现自动化，改为明确的人工操作建议。
 
 ## 1. 当前基线
 
@@ -151,7 +151,9 @@
 - 最小化窗口明确返回不能可靠截图及人工恢复建议，不自动恢复；
 - 对可能的 OpenGL/Simerics 黑屏，能够报告捕获方式或失败原因，不返回假“成功”。
 
-### B1（下一阶段）按路径读取已有 Simerics 结果：`sim_inspect_results`
+### B1（下一阶段，已完成）按路径读取已有 Simerics 结果：`sim_inspect_results`
+
+已完成：新增只读路径检查工具，自动发现同名积分表/stderr、允许显式覆盖、可选 `requested_iterations` 做纯事实比较、可选尾段统计；返回 `.out` 与积分表 SHA-256、迭代连续性、完成标记、末步原始指标、质量不平衡、残差、有界警告/错误/stderr 和结构化解析 issues，不写作业库或改文件。真实 500 步结果复核与既有解析值一致。详见 [路径式 Simerics 结果检查](result-inspection.md)。以下保留原口径与原计划作追踪。
 
 **目的**：不止能读 MCP 自己提交的 job，也能读取用户手工 GUI 求解或外部工具产生的结果文件。
 
@@ -165,7 +167,9 @@
 
 **验收**：真实旧 job 的 `.out`/积分表可用路径直接读出一致原始值；不完整或截断输出能明确识别缺失；保持纯只读。
 
-### B2（下一阶段）结果信息读取更完整
+### B2（下一阶段，已完成）结果信息读取更完整
+
+已完成：`sim_analyze`、`sim_get_results`（可选切片）与 `sim_inspect_results` 共用有界原始历史序列：`first_n`/`last_n`/包含式 `iteration_start`–`iteration_end` 的并集、1–500 的 `max_rows` 硬上限；每行保留真实迭代号、核心指标、残差、`source_id`，`sources` 给出 out/积分表/stderr 路径/SHA-256 和最多100条有界警告/错误/stderr 诊断。显式续算链可按阶段归属；无阈值、无自动平均；超出上限时只返回排序后的前 `max_rows` 条并明确 truncated。详见 [有界原始历史序列](result-series.md)。以下保留原口径与原计划作追踪。
 
 扩展现有 `sim_get_results` / `sim_analyze`，不急着加很多新工具：
 
@@ -176,7 +180,9 @@
 
 **验收**：返回有界大小；原始数值与文件表一致；大结果不把整个日志或表格无限塞进工具响应。
 
-### B3（下一阶段）Design 到导出/仿真结果的显式追溯
+### B3（下一阶段，已完成）Design 到导出/仿真结果的显式追溯
+
+已完成：`cft_export_simerics` 支持显式 `design_id` 并校验可选源文件哈希；成功导出写 provenance、记 Design link；`sim_prepare_case` 的 baseline/清单保留 `design_origin`，`sim_adopt_gui_mesh`、`sim_set_operating_point`、`sim_set_solver` 保留并登记设计关联；带来源的 `sim_run/sim_continue` 结果、payload 与成功 Design link 保留 `design_id/export_job_id`；`design_inspect.related` 分组返回 exports/meshes/derived_cases/simulations；失败/取消作业回滚临时 link。真实从 Design 导出、手工网格、操作点派生、run 和 continue 全链验证通过。详见 [设计到仿真结果的显式追溯](design-traceability.md)。以下保留原口径与原计划作追踪。
 
 **目的**：面对多个 Design、导出包、手工网格和求解结果，能回答“这份结果来自哪个设计/参数修改”，这是辅助设计的重要信息。
 

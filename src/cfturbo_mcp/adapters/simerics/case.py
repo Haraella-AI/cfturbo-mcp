@@ -16,6 +16,8 @@ MANIFEST_SCHEMA_VERSION = 1
 MESH_MANIFEST_SUFFIX = ".mesh-manifest.json"
 MESH_SOURCE_SCHEMA_VERSION = 1
 MESH_SOURCE_SUFFIX = ".mesh-source.json"
+PROVENANCE_SCHEMA_VERSION = 1
+PROVENANCE_SUFFIX = ".provenance.json"
 
 
 def sha256_file(path: Path) -> str:
@@ -66,6 +68,9 @@ def copy_mesh_case(source_spro: Path, info: dict[str, Any], target_dir: Path) ->
     source_manifest = manifest_path_for(source_spro)
     if source_manifest.is_file():
         shutil.copyfile(source_manifest, manifest_path_for(destination))
+    source_provenance = provenance_path_for(source_spro)
+    if source_provenance.is_file():
+        shutil.copyfile(source_provenance, provenance_path_for(destination))
     for item in info.get("grid_includes", []):
         name = str(item["name"])
         source_file = contained_path(source_spro.parent, name)
@@ -83,6 +88,56 @@ def manifest_path_for(spro_path: Path) -> Path:
 
 def mesh_source_baseline_path_for(spro_path: Path) -> Path:
     return spro_path.with_name(spro_path.name + MESH_SOURCE_SUFFIX)
+
+
+def provenance_path_for(spro_path: Path) -> Path:
+    return spro_path.with_name(spro_path.name + PROVENANCE_SUFFIX)
+
+
+def _normalize_design_origin(value: Any) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("design origin must be an object")
+    design_id = value.get("design_id")
+    export_job_id = value.get("export_job_id")
+    if not isinstance(design_id, str) or not re.fullmatch(r"dsg_[0-9a-f]{16}", design_id):
+        raise ValueError("design origin has no valid design_id")
+    if not isinstance(export_job_id, str) or not re.fullmatch(r"job_[0-9a-f]{16}", export_job_id):
+        raise ValueError("design origin has no valid export_job_id")
+    result: dict[str, Any] = {"design_id": design_id, "export_job_id": export_job_id}
+    for field in ("design_sha256", "export_spro_sha256", "geometry_sha256"):
+        raw = value.get(field)
+        if isinstance(raw, str) and re.fullmatch(r"[0-9a-f]{64}", raw):
+            result[field] = raw
+    stl_count = value.get("stl_count")
+    if isinstance(stl_count, int) and stl_count >= 0:
+        result["stl_count"] = stl_count
+    return result
+
+
+def write_spro_provenance(spro_path: Path, provenance: dict[str, Any]) -> dict[str, Any]:
+    """Persist explicit design/export provenance beside an exported fresh SPRO."""
+    normalized = _normalize_design_origin(provenance)
+    if normalized is None:
+        raise ValueError("provenance requires design_id and export_job_id")
+    record = {"schema_version": PROVENANCE_SCHEMA_VERSION, **normalized}
+    _write_json_atomic(provenance_path_for(Path(spro_path).resolve()), record)
+    return record
+
+
+def read_spro_provenance(spro_path: Path) -> dict[str, Any] | None:
+    try:
+        value = json.loads(provenance_path_for(Path(spro_path)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(value, dict) or value.get("schema_version") != PROVENANCE_SCHEMA_VERSION:
+        return None
+    try:
+        normalized = _normalize_design_origin(value)
+    except ValueError:
+        return None
+    return {"schema_version": PROVENANCE_SCHEMA_VERSION, **normalized} if normalized is not None else None
 
 
 def _write_json_atomic(path: Path, value: dict[str, Any]) -> None:
@@ -156,6 +211,10 @@ def write_mesh_source_baseline(spro_path: Path, info: dict[str, Any] | None = No
         "stl_count": len(entries),
         "stl_files": entries,
     }
+    origin = read_spro_provenance(spro_path)
+    baseline["design_origin"] = (
+        {key: value for key, value in origin.items() if key != "schema_version"} if origin is not None else None
+    )
     _write_json_atomic(mesh_source_baseline_path_for(spro_path), baseline)
     return baseline
 
@@ -194,6 +253,11 @@ def _validate_source_baseline(baseline: Any, saved_spro: Path) -> dict[str, Any]
     source_sha = baseline.get("source_spro_sha256")
     if not isinstance(source_sha, str) or len(source_sha) != 64:
         raise ValueError("mesh source baseline has no valid original export SPRO digest")
+    if "design_origin" in baseline:
+        try:
+            baseline["design_origin"] = _normalize_design_origin(baseline.get("design_origin"))
+        except ValueError as exc:
+            raise ValueError(f"mesh source baseline has invalid design provenance: {exc}") from exc
     return baseline
 
 
@@ -231,11 +295,18 @@ def resolve_mesh_source_provenance(
             "stl_count": len(entries),
             "stl_files": entries,
         }
+        reference_origin = read_spro_provenance(reference)
+        reference_baseline["design_origin"] = (
+            {key: value for key, value in reference_origin.items() if key != "schema_version"}
+            if reference_origin is not None
+            else None
+        )
         if validated_baseline is not None:
             if (
                 validated_baseline["source_spro_sha256"] != reference_baseline["source_spro_sha256"]
                 or validated_baseline["geometry_sha256"] != reference_baseline["geometry_sha256"]
                 or validated_baseline["stl_files"] != reference_baseline["stl_files"]
+                or validated_baseline.get("design_origin") != reference_baseline.get("design_origin")
             ):
                 raise ValueError("prepared mesh source baseline does not match reference_spro")
         else:
@@ -260,6 +331,7 @@ def resolve_mesh_source_provenance(
             if mesh_source_baseline_path_for(saved_spro).is_file()
             else None
         ),
+        "design_origin": validated_baseline.get("design_origin"),
     }
 
 
@@ -269,6 +341,8 @@ def write_mesh_manifest(
     export_spro_sha256: str,
     geometry_sha256: str | None,
     stl_count: int,
+    design_id: str | None = None,
+    export_job_id: str | None = None,
 ) -> dict[str, Any]:
     """Persist the mesh/SPRO/SGrd binding created by a successful GUI mesh."""
     spro_path = Path(spro_path).resolve()
@@ -291,6 +365,10 @@ def write_mesh_manifest(
             "size_bytes": sgrd_path.stat().st_size,
         },
     }
+    if design_id is not None:
+        manifest["design_id"] = design_id
+    if export_job_id is not None:
+        manifest["export_job_id"] = export_job_id
     _write_json_atomic(manifest_path_for(spro_path), manifest)
     return manifest
 
@@ -349,6 +427,8 @@ def _mesh_binding_status(spro_path: Path, info: dict[str, Any]) -> dict[str, Any
         "reason": None,
         "export_spro_sha256": manifest.get("export_spro_sha256"),
         "geometry_sha256": manifest.get("geometry_sha256"),
+        "design_id": manifest.get("design_id"),
+        "export_job_id": manifest.get("export_job_id"),
     }
 
 

@@ -111,12 +111,31 @@ class CfturboDesignService:
         }
         return self.launcher.submit("cft_apply_updates", "cfturbo", payload)
 
-    def submit_export(self, source_cft: str, *, timeout_s: int = 240) -> JobRecord:
-        source = _source_path(source_cft)
+    def submit_export(
+        self,
+        source_cft: str | None = None,
+        *,
+        design_id: str | None = None,
+        timeout_s: int = 240,
+    ) -> JobRecord:
+        if source_cft is None and design_id is None:
+            raise SourceProjectError("provide source_cft or design_id")
+        if design_id is not None:
+            design = self.designs.require(design_id)
+            source = self.designs.immutable_path(design.id)
+            if source_cft is not None:
+                supplied = _source_path(source_cft)
+                if self.platform.sha256_file(supplied) != design.artifact.sha256:
+                    raise ParameterError("source_cft does not match the immutable project of design_id")
+        else:
+            if source_cft is None:
+                raise SourceProjectError("source_cft is required without design_id")
+            source = _source_path(source_cft)
         payload = {
             "source_cft": str(source),
             "timeout_s": int(timeout_s),
             "source_cft_sha256": self.platform.sha256_file(source),
+            "design_id": design_id,
         }
         return self.launcher.submit("cft_export_simerics", "cfturbo", payload)
 
@@ -354,6 +373,44 @@ class CfturboDesignService:
             artifacts.append(self.artifacts.put_file(stl, f"simerics.stl.{index:02d}"))
         for artifact in artifacts:
             self.job_store().attach_artifact(job_id, artifact)
+        design_id = job.payload.get("design_id")
+        design_origin: dict[str, Any] | None = None
+        provenance_file: str | None = None
+        if design_id is not None:
+            design = self.designs.require(design_id)
+            geometry_sha = self.platform.geometry_digest(stl_files)
+            design_origin = self.platform.write_spro_provenance(
+                spro,
+                {
+                    "design_id": design.id,
+                    "export_job_id": job_id,
+                    "design_sha256": design.artifact.sha256,
+                    "export_spro_sha256": exported["sha256"],
+                    "geometry_sha256": geometry_sha,
+                    "stl_count": len(stl_files),
+                },
+            )
+            provenance_path = self.platform.spro_provenance_path(spro)
+            provenance_file = str(provenance_path)
+            self.job_store().attach_artifact(
+                job_id,
+                self.artifacts.put_file(provenance_path, "export.provenance.json"),
+            )
+            self.designs.record_link(
+                design.id,
+                "export",
+                job_id=job_id,
+                artifact_sha256=str(exported["sha256"]),
+                details={
+                    "export_job_id": job_id,
+                    "export_dir": str(work),
+                    "spro": str(spro),
+                    "sdsp": str(sdsp),
+                    "stl_count": len(stl_files),
+                    "geometry_sha256": geometry_sha,
+                    "design_origin": {key: value for key, value in design_origin.items() if key != "schema_version"},
+                },
+            )
         return {
             "source_cft": str(source),
             "export_dir": str(work),
@@ -365,6 +422,10 @@ class CfturboDesignService:
             "export_completed_marker": True,
             "terminal_duration_ms": response.get("duration_ms"),
             "process_exit_code_is_diagnostic_only": response.get("returncode"),
+            "design_id": design_id,
+            "export_job_id": job_id,
+            "design_origin": design_origin,
+            "provenance_file": provenance_file,
         }
 
     def job_store(self):

@@ -100,17 +100,34 @@ def register_cfturbo_tools(server: MCPServer, runtime: Runtime) -> None:
         description=(
             "Submit a CFturbo Simerics export and return a job_id plus terminal_command immediately. "
             "Run terminal_command in a manually opened Windows Terminal; the one-shot worker exits "
-            "after the job. Validates the pinned source, completion log and generated .spro/.sdsp/STL files."
+            "after the job. Validates the pinned source, completion log and generated .spro/.sdsp/STL "
+            "files. With design_id it exports that stored Design and records the successful export "
+            "and design provenance for downstream prepare/adopt/run traceability."
         ),
     )
     def cft_export_simerics(
-        source_cft: Annotated[str, Field(description="Absolute path to an existing CFturbo .cft project to export")],
+        source_cft: Annotated[
+            str | None,
+            Field(
+                description=("Absolute path to an existing CFturbo .cft project; optional when design_id is supplied")
+            ),
+        ] = None,
+        design_id: Annotated[
+            str | None,
+            Field(
+                pattern=DESIGN_ID_PATTERN,
+                description=(
+                    "Optional stored Design origin. Exports its immutable snapshot and records a "
+                    "successful export/provenance link; if source_cft is also supplied its bytes must match"
+                ),
+            ),
+        ] = None,
         timeout_s: Annotated[
             int, Field(ge=5, le=900, description="Maximum wall time for the CFturbo export process")
         ] = 240,
     ) -> dict[str, Any]:
         try:
-            job = runtime.cfturbo.submit_export(source_cft, timeout_s=timeout_s)
+            job = runtime.cfturbo.submit_export(source_cft, design_id=design_id, timeout_s=timeout_s)
             return _submitted(job, runtime)
         except CftError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc

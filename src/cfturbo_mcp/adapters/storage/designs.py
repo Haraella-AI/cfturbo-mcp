@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from cfturbo_mcp.domain.artifacts import ArtifactRef
-from cfturbo_mcp.domain.designs import DesignRecord
+from cfturbo_mcp.domain.designs import DesignLinkRecord, DesignRecord
 from cfturbo_mcp.domain.errors import DesignNotFoundError
 
 _SCHEMA = """
@@ -29,6 +29,18 @@ CREATE TABLE IF NOT EXISTS designs (
 CREATE INDEX IF NOT EXISTS idx_designs_parent ON designs(parent_design_id, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_designs_created_by_job
     ON designs(created_by_job_id) WHERE created_by_job_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS design_links (
+    link_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    design_id TEXT NOT NULL REFERENCES designs(id),
+    kind TEXT NOT NULL,
+    job_id TEXT,
+    artifact_sha256 TEXT,
+    created_at TEXT NOT NULL,
+    details_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_design_links_design ON design_links(design_id, link_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_design_links_job
+    ON design_links(job_id) WHERE job_id IS NOT NULL;
 """
 
 
@@ -144,8 +156,55 @@ class SqliteDesignStore:
     def delete_by_job(self, job_id: str) -> int:
         """Remove a provisional child when its creating job did not succeed."""
         with self._connect() as connection:
+            connection.execute("DELETE FROM design_links WHERE job_id = ?", (job_id,))
             cursor = connection.execute("DELETE FROM designs WHERE created_by_job_id = ?", (job_id,))
             return int(cursor.rowcount or 0)
+
+    @staticmethod
+    def _link_record(row: sqlite3.Row) -> DesignLinkRecord:
+        return DesignLinkRecord(
+            link_id=int(row["link_id"]),
+            design_id=row["design_id"],
+            kind=row["kind"],
+            job_id=row["job_id"],
+            artifact_sha256=row["artifact_sha256"],
+            created_at=row["created_at"],
+            details=json.loads(row["details_json"]),
+        )
+
+    def insert_link(self, record: DesignLinkRecord) -> DesignLinkRecord:
+        with self._connect() as connection:
+            if record.job_id is not None:
+                existing = connection.execute(
+                    "SELECT * FROM design_links WHERE job_id = ?", (record.job_id,)
+                ).fetchone()
+                if existing is not None:
+                    return self._link_record(existing)
+            cursor = connection.execute(
+                """
+                INSERT INTO design_links
+                    (design_id, kind, job_id, artifact_sha256, created_at, details_json)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record.design_id,
+                    record.kind,
+                    record.job_id,
+                    record.artifact_sha256,
+                    record.created_at.isoformat(),
+                    json.dumps(record.details, ensure_ascii=False),
+                ),
+            )
+            row = connection.execute("SELECT * FROM design_links WHERE link_id = ?", (cursor.lastrowid,)).fetchone()
+        assert row is not None
+        return self._link_record(row)
+
+    def links(self, design_id: str) -> list[DesignLinkRecord]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM design_links WHERE design_id = ? ORDER BY link_id", (design_id,)
+            ).fetchall()
+        return [self._link_record(row) for row in rows]
 
     def count(self) -> int:
         with self._connect() as connection:

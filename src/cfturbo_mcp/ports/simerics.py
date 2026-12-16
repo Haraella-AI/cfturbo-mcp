@@ -37,7 +37,15 @@ class SimericsPlatformPort(Protocol):
         export_spro_sha256: str,
         geometry_sha256: str | None,
         stl_count: int,
+        design_id: str | None = None,
+        export_job_id: str | None = None,
     ) -> dict[str, Any]: ...
+
+    def write_spro_provenance(self, spro_path: Path, provenance: dict[str, Any]) -> dict[str, Any]: ...
+
+    def read_spro_provenance(self, spro_path: Path) -> dict[str, Any] | None: ...
+
+    def spro_provenance_path(self, spro_path: Path) -> Path: ...
 
     def write_mesh_source_baseline(self, spro_path: Path, info: dict[str, Any] | None = None) -> dict[str, Any]: ...
 
@@ -88,6 +96,27 @@ class SimericsPlatformPort(Protocol):
         requested_iterations: int,
         *,
         recent_window: int = 20,
+    ) -> dict[str, Any]: ...
+
+    def inspect_result_files(
+        self,
+        out_path: Path,
+        *,
+        integrals_path: Path | None,
+        stderr_path: Path | None,
+        requested_iterations: int | None = None,
+        recent_window: int = 20,
+    ) -> dict[str, Any]: ...
+
+    def build_bounded_history(
+        self,
+        stages: list[dict[str, Any]],
+        *,
+        first_n: int = 0,
+        last_n: int = 0,
+        iteration_start: int | None = None,
+        iteration_end: int | None = None,
+        max_rows: int = 100,
     ) -> dict[str, Any]: ...
 
     def assess_run(
