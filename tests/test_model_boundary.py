@@ -1,4 +1,4 @@
-from cfturbo_mcp.domain.presentation import strip_legacy_model_verdicts
+from cfturbo_mcp.mcp_server.presentation import strip_legacy_model_verdicts
 
 
 def test_legacy_tool_verdicts_are_stripped_recursively_but_measurements_survive():

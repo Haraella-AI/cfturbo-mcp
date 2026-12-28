@@ -6,11 +6,11 @@ import sys
 
 import pytest
 
-from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
-from cfturbo_mcp.adapters.windows.processes import KillOnCloseJob
-from cfturbo_mcp.adapters.windows.resource_lock import ExclusiveFileLock, LockTimeoutError
-from cfturbo_mcp.adapters.windows.terminal_broker import TerminalBroker
-from cfturbo_mcp.domain.errors import JobCancelled
+from cfturbo_mcp.integrations.storage.artifacts import ArtifactStore
+from cfturbo_mcp.integrations.windows.processes import KillOnCloseJob
+from cfturbo_mcp.integrations.windows.resource_lock import ExclusiveFileLock, LockTimeoutError
+from cfturbo_mcp.integrations.windows.terminal_broker import TerminalBroker
+from cfturbo_mcp.shared.errors import JobCancelled
 
 
 def test_exclusive_file_lock_blocks_waiter_until_owner_releases(tmp_path):

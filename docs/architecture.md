@@ -17,10 +17,10 @@
 
 - **CFturbo 批处理必须在用户手动打开的 Windows Terminal 中由一次性 worker 执行**。Python/MCP 普通子进程或自动创建的终端会被本机 CFturbo 许可证拒绝（`Fatal license error (#3/-101): No handle supplied to call`）。因此不提供“自动弹终端”的能力，只返回可复制的 `terminal_command` 并等待用户执行。
 - **Simerics 新导出项目的首次体积网格必须由用户在 GUI 中建立并保存**。新导出的 SPRO 直接后台 `-run` 会走无界面自动建网格路径并出现 MGI 诊断；已有有效 `.sgrd` 的项目才可由 `SimericsMP+.exe -run` 后台求解。
-- **工具只执行请求、校验机械事实、返回测量与确定性统计**，不生成收敛、网格质量、稳定性、曲线可用性或工程性能 verdict。历史记录中的旧字段在对外输出时由 `domain/presentation.py` 过滤。
+- **工具只执行请求、校验机械事实、返回测量与确定性统计**，不生成收敛、网格质量、稳定性、曲线可用性或工程性能 verdict。历史记录中的旧字段在对外输出时由 `mcp_server/presentation.py` 过滤。
 - 长任务（求解、续算、曲线、NPSH 扫描、CFturbo 批处理）不占住一次 MCP 调用，而是提交为持久化作业，由独立 worker 执行。
 
-当前**不在**工具集中的早期设计项包括 `sim_mesh`（自动 GUI 建网格）、`pump_create`、`cft_set_simerics_export`、`cft_screen_performance`、`optimization_*`。自动 GUI 驱动代码 `adapters/simerics/mesh_gui.py` 已删除，旧的 `sim_mesh` 作业也不会由当前 worker 执行。
+当前**不在**工具集中的早期设计项包括 `sim_mesh`（自动 GUI 建网格）、`pump_create`、`cft_set_simerics_export`、`cft_screen_performance`、`optimization_*`。自动 GUI 驱动代码已删除，旧的 `sim_mesh` 作业也不会由当前 worker 执行。
 
 ## 2. 运行时组成
 
@@ -35,7 +35,7 @@ Windows 交互桌面
 │       └─ Client client.js：plugins.bundle.settings 连接设置
 │
 ├─ MCP Server 进程（Python，stdio）
-│  ├─ mcp_server/tools → application 服务（校验输入、返回 job_id/同步结果）
+│  ├─ mcp_server/tools → modules 服务（校验输入、返回 job_id/同步结果）
 │  ├─ JobService + SQLite（mcp.sqlite3）+ ArtifactStore（content-addressed）
 │  ├─ TerminalBroker ── 文件邮箱 ── 用户手动启动的 terminal_worker.ps1 ── CFturbo.exe
 │  └─ JobLauncher ── 每个异步作业一个 detached Python worker
@@ -71,97 +71,106 @@ cfturbo-mcp/
 │     ├─ __init__.py
 │     ├─ __main__.py              # serve / preflight / worker / version 命令行
 │     ├─ config.py                # ServerConfig、默认路径、环境变量回退、保留期
-│     ├─ composition.py           # 组装 store/adapter/service 的唯一 wiring；build_runtime
-│     ├─ logging.py               # 日志写 stderr/文件，stdio 模式不污染 stdout
+│     ├─ composition.py           # 唯一装配点：build_runtime
+│     ├─ worker.py                # detached worker：租约、心跳、按 operation 分派
+│     ├─ logging.py
 │     ├─ version.py
 │     │
-│     ├─ domain/                  # 纯数据与错误模型
+│     ├─ shared/                  # 跨能力共享的小型稳定内核
 │     │  ├─ artifacts.py          # ArtifactRef
-│     │  ├─ designs.py            # DesignRecord、DesignLinkRecord
-│     │  ├─ jobs.py               # JobRecord、JobEvent、JobState
-│     │  ├─ parameters.py         # 带单位的 CFturbo 参数规格
-│     │  ├─ errors.py             # 配置/作业/参数/来源/产物/Simerics 等错误分类
-│     │  ├─ limits.py             # MCP 与服务共用的迭代上限常量
-│     │  ├─ simerics.py           # SproInfo、MeshBindingStatus、RunAssessment 类型契约
-│     │  └─ presentation.py       # 过滤旧记录中的历史 verdict 字段
+│     │  ├─ errors.py             # 统一错误分类
+│     │  ├─ parameters.py         # 带单位的 CFturbo 参数规格与规则
+│     │  └─ ports.py              # ArtifactStorePort、FileHashingPort、CfturboCodecPort
 │     │
-│     ├─ ports/                   # application 使用、adapters 实现的协议
-│     │  ├─ cfturbo.py            # CfturboCodecPort
-│     │  ├─ desktop.py            # TerminalPort、DesktopCapturePort
-│     │  ├─ jobs.py               # JobSubmitterPort、JobRuntimePort
-│     │  ├─ simerics.py           # 细分 Simerics 端口族、ResourceLockPort、SweepSimericsPort
-│     │  └─ storage.py            # JobStore、ArtifactStorePort、DesignRepository、诊断接口
-│     │
-│     ├─ application/
-│     │  ├─ preflight.py          # env_preflight
-│     │  ├─ designs.py            # design_register / design_inspect / candidate_fork
-│     │  ├─ cfturbo_design.py     # CFturbo 参数更新、导出、谱系记录
-│     │  ├─ simerics.py           # SimericsService 兼容门面，组合下面三个服务并委托
-│     │  ├─ simerics_cases.py     # 算例检查/准备、手工网格登记、工况/求解设置
-│     │  ├─ simerics_runs.py      # run/continue 提交与执行，共享 solver stage 执行器
-│     │  ├─ simerics_results.py   # 已存结果读取、路径式检查、有界历史序列
-│     │  ├─ simerics_common.py    # Simerics 用例共用校验/响应辅助
-│     │  ├─ sweep.py              # 曲线/NPSH 共用逐点求解、挂载工件与机械校验
-│     │  ├─ experiments.py        # pump_curve_run 固定网格多流量实验
-│     │  ├─ npsh.py               # pump_npsh_run NPSHa 压力点实验
-│     │  └─ desktop_capture.py    # app_list_windows / app_screenshot
-│     │
-│     ├─ mcp_server/
-│     │  ├─ server.py             # 创建 MCPServer、注册七个工具模块、诊断降级服务器
-│     │  ├─ responses.py          # 统一提交回执、终端字段和 ToolError 映射
-│     │  └─ tools/
-│     │     ├─ system.py          # env_preflight、job_get、job_cancel
-│     │     ├─ desktop.py         # app_list_windows、app_screenshot
-│     │     ├─ designs.py         # design_register、design_inspect、candidate_fork
-│     │     ├─ cfturbo.py         # cft_parameters、cft_apply_updates、cft_export_simerics
-│     │     ├─ simerics.py        # 10 个 sim_* 工具
-│     │     ├─ experiments.py     # pump_curve_run
-│     │     └─ npsh.py            # pump_npsh_run
-│     │
-│     ├─ adapters/
+│     ├─ modules/                 # 按业务能力组织；每个模块自带 models/service/ports
+│     │  ├─ jobs/
+│     │  │  ├─ models.py          # JobRecord、JobEvent、JobState、utc_now
+│     │  │  ├─ ports.py           # JobStore、JobSubmitterPort、JobRuntimePort
+│     │  │  └─ service.py         # JobService
+│     │  ├─ designs/
+│     │  │  ├─ models.py          # DesignRecord、DesignLinkRecord
+│     │  │  ├─ ports.py           # DesignRepository
+│     │  │  └─ service.py         # 登记、检查、候选谱系
 │     │  ├─ cfturbo/
-│     │  │  ├─ batch.py           # 生成批处理 XML、解析 .cft-res 与项目值
-│     │  │  └─ codec.py           # CfturboCodecPort 的具体实现
+│     │  │  ├─ ports.py           # TerminalPort、TerminalHealthView
+│     │  │  └─ service.py         # 参数更新、导出与设计谱系记录
 │     │  ├─ simerics/
-│     │  │  ├─ case.py            # .spro 只读检查、快照/绑定/来源清单辅助
+│     │  │  ├─ models.py          # SproInfo、MeshBindingStatus、RunAssessment
+│     │  │  ├─ ports.py           # 检查/绑定/变换/求解/结果分析等细分端口
+│     │  │  ├─ limits.py          # MCP 与服务共用的迭代上限
+│     │  │  ├─ common.py          # 共用校验与响应辅助
+│     │  │  ├─ cases.py           # 检查/准备、手工网格登记、工况/求解设置
+│     │  │  ├─ runs.py            # run/continue 提交与执行
+│     │  │  ├─ results.py         # 结果读取、路径检查、有界历史
+│     │  │  ├─ sweep.py           # 曲线/NPSH 共用逐点求解
+│     │  │  ├─ experiments.py     # 固定网格多流量实验
+│     │  │  ├─ npsh.py            # NPSHa 压力点实验
+│     │  │  └─ service.py         # SimericsService 兼容门面
+│     │  ├─ desktop/
+│     │  │  ├─ ports.py           # DesktopCapturePort
+│     │  │  └─ service.py         # app_list_windows / app_screenshot
+│     │  └─ preflight/
+│     │     ├─ ports.py           # StorageDiagnosticsPort
+│     │     └─ service.py         # env_preflight
+│     │
+│     ├─ integrations/            # 具体适配器，实现模块端口
+│     │  ├─ cfturbo/
+│     │  │  ├─ batch.py           # 批处理 XML、.cft-res 与项目值
+│     │  │  └─ codec.py           # CfturboCodecPort 实现
+│     │  ├─ jobs/
+│     │  │  └─ launcher.py        # JobLauncher：启动 detached worker
+│     │  ├─ simerics/
+│     │  │  ├─ case.py            # .spro 检查、快照/绑定/来源清单
 │     │  │  ├─ controls.py        # 工况白名单表达式修改
 │     │  │  ├─ solver_controls.py # 求解器设置白名单修改
 │     │  │  ├─ platform.py        # SimericsPlatform 具体实现集合
-│     │  │  ├─ results.py         # .out/积分表/stderr 解析与确定性统计、序列
-│     │  │  └─ runner.py          # 后台 SimericsMP+ 启动、取消、尾段回读
-│     │  ├─ windows/
-│     │  │  ├─ terminal_broker.py # MCP/worker 侧文件邮箱与一次性终端命令
-│     │  │  ├─ processes.py       # 进程启动时间/PID 识别辅助
-│     │  │  ├─ resource_lock.py   # 跨进程独占文件锁
-│     │  │  └─ screenshot.py      # 只读窗口枚举与 PrintWindow/屏幕区域截图
-│     │  └─ storage/
-│     │     ├─ jobs.py            # jobs/job_events/job_artifacts 的 SQLite 实现
-│     │     ├─ designs.py         # designs/design_links 的 SQLite 实现
-│     │     └─ artifacts.py       # <stateDir>/artifacts/sha256 内容寻址存储
+│     │  │  ├─ results.py         # .out/积分表/stderr 解析与确定性统计
+│     │  │  └─ runner.py          # 后台 SimericsMP+ 启动、取消、结果回读
+│     │  ├─ storage/
+│     │  │  ├─ jobs.py            # jobs/job_events/job_artifacts SQLite 实现
+│     │  │  ├─ designs.py         # designs/design_links SQLite 实现
+│     │  │  └─ artifacts.py       # 内容寻址工件库
+│     │  └─ windows/
+│     │     ├─ terminal_broker.py # CFturbo 专用文件邮箱与一次性终端命令
+│     │     ├─ processes.py       # 进程启动时间/PID 辅助
+│     │     ├─ resource_lock.py   # 跨进程独占文件锁
+│     │     └─ screenshot.py      # 只读窗口枚举与截图
 │     │
-│     └─ jobs/
-│        ├─ service.py            # 作业提交/读取/取消与模型可见视图
-│        ├─ launcher.py           # JobLauncher：启动 detached worker
-│        └─ runner.py             # worker 入口、租约心跳、按 operation 分派
+│     └─ mcp_server/              # 传输层：只做 schema、调用与结果映射
+│        ├─ server.py             # MCPServer 组装与工具注册
+│        ├─ instructions.py       # 跨工具服务器指令
+│        ├─ runtime.py            # 工具处理器依赖的 Runtime Protocol
+│        ├─ responses.py          # 统一提交回执与 ToolError 映射
+│        ├─ presentation.py       # 过滤旧记录中的历史 verdict 字段
+│        └─ tools/
+│           ├─ system.py          # env_preflight、job_get、job_cancel
+│           ├─ desktop.py         # app_list_windows、app_screenshot
+│           ├─ designs.py         # design_register、design_inspect、candidate_fork
+│           ├─ cfturbo.py         # cft_parameters、cft_apply_updates、cft_export_simerics
+│           ├─ simerics_cases.py  # case/mesh/工况/求解设置工具
+│           ├─ simerics_runs.py   # sim_run、sim_continue
+│           ├─ simerics_results.py# 结果读取、检查、分析工具
+│           ├─ experiments.py     # pump_curve_run
+│           └─ npsh.py            # pump_npsh_run
 │
-├─ scripts/terminal_worker.ps1    # 在用户手动打开的 Windows Terminal 中运行的一次性 worker
+├─ scripts/terminal_worker.ps1    # 用户手动打开的 Windows Terminal 中运行的一次性 worker
 ├─ dsh-plugin/
 │  ├─ package.json / cordis.patch.yml
 │  ├─ index.js                    # Host：Config、连接、状态区、ctx.cfturbo
 │  ├─ src/
-│  │  ├─ constants.js             # 包名、row/server/namespace 与 API 版本
+│  │  ├─ constants.js
 │  │  ├─ connection-config.js     # 纯配置规整、pythonw 选择与 stdio 条目
-│  │  ├─ runtime.js               # 插件 .venv/.dsh 状态目录布局与自动初始化
-│  │  ├─ connection-account.js    # 官方 connector-account 状态源与重连
-│  │  ├─ service.js               # ctx.cfturbo：status/listTools/callTool
-│  │  └─ errors.js                # CfturboError
-│  ├─ types/index.d.ts            # 自研工具类型与 Context.cfturbo 扩展
-│  ├─ client.js                   # Client：plugins.bundle.settings + configForms
+│  │  ├─ runtime.js               # DSH 运行时 env/state 目录布局与自动初始化
+│  │  ├─ connection-account.js
+│  │  ├─ service.js
+│  │  └─ errors.js
+│  ├─ types/index.d.ts
+│  ├─ client.js
 │  ├─ locale/zh.json / en.json
 │  ├─ icon.svg / LICENSE
 │  ├─ docs/DETAIL.md / README.md
 │  └─ test/                       # run.mjs 与纯 Node 测试
-├─ tests/                         # 扁平 pytest 文件：test_*.py（含 test_mcp_stdio.py）
+├─ tests/                         # pytest 文件（含 test_mcp_stdio.py、test_architecture.py）
 ├─ docs/
 │  ├─ architecture.md             # 本文
 │  ├─ design-objects.md / design-inspection.md / design-traceability.md
@@ -169,30 +178,32 @@ cfturbo-mcp/
 │  ├─ model-boundary.md / assistive-design-plan.md
 │  ├─ feasibility-validation.md / convergence-baseline.md
 │  ├─ engineering-validation-flow015.md
-│  └─ milestone-1.md … milestone-10.md   # 历史阶段记录（其中旧工具名/旧 verdict 仅为历史）
+│  └─ milestone-1.md … milestone-10.md   # 历史阶段记录
 └─ validation/evidence/           # 真实验证保留的日志、指标、哈希与工件
 ```
+
+Python 运行时环境不属于仓库：DSH 插件把它创建在
+`<DSH_HOME>/dsh-runtimes/cfturbo-mcp/env`，状态保存在同一 runtime 目录下。
 
 ## 4. 依赖方向与职责
 
 ```text
-mcp_server/tools ──▶ application ──▶ ports ◀── adapters（真实 IO）
-                         │
-                         ▼
-                       domain
+mcp_server ──▶ modules ──▶ shared
+                  ▲
+                  │ 实现端口
+             integrations
 
-composition.build_runtime 是唯一组装具体 store/adapter/service 的地方。
+composition / worker / __main__ 是外层入口与装配点，可依赖具体模块和适配器。
 ```
 
-- **MCP 工具函数很薄**：输入由 MCP schema 校验；工具只调用一个 `Runtime` 服务，或把结果转成 MCP 结构。工具层不拼 XML、不启动进程、不解析日志。
-- **application 不导入 MCP SDK、`adapters/`、`jobs/` 或 `composition`**，只依赖 `ports/` 中的协议和 domain 类型；`tests/test_architecture.py` 会阻止依赖方向回退。
-- `SimericsPlatformPort` 仅为适配器兼容组合；应用服务分别依赖检查、网格绑定、变换、求解、结果分析等窄协议，曲线/NPSH 只依赖 `SweepSimericsPort`。
-- 设计仓储通过 `DesignRepository` 使用，作业读写/状态更新/工件挂载通过 `JobRuntimePort`/`JobService` 使用，应用层不再访问具体 SQLite store。
-- **domain 只放纯数据、错误分类与规则辅助**，不依赖 MCP、lxml、psutil 或 Windows API。
-- **adapters 实现真实 IO 与格式细节**：`adapters/storage` 用 SQLite/文件系统实现存储端口，`adapters/simerics/platform.py` 汇总 Simerics 文件与求解适配，`adapters/windows/terminal_broker.py` 只负责 CFturbo 交互终端的文件邮箱。
-- `composition.Runtime` 汇总 `config`、`job_store`、`design_store`、`artifact_store`、`jobs`、`preflight`、`desktop_capture`、`terminal`、`launcher`、`designs`、`cfturbo`、`simerics`、`experiments`、`npsh`；MCP Server 与 worker 都通过 `build_runtime(config)` 获得同一套依赖。
-- `jobs/runner.py` 是 worker 组合边界：接收 `__main__` 已构建的 `Runtime` 并按其服务协议分派作业，不自行构造依赖；`application` 不反向依赖该模块或 `jobs` 包。
-- `mcp_server/tools/__init__.py` 只是包标记；注册入口是 `mcp_server/server.py` 的 `create_server`，依次注册 system/desktop/designs/cfturbo/simerics/experiments/npsh 七个模块。
+- **mcp_server 是薄传输层**：参数由 MCP schema 校验；工具只调用 `Runtime` 协议暴露的服务，或把结果转成 MCP 结构；不直接导入 `integrations`、`composition` 或 worker，不拼 XML、不启动进程、不解析日志。`tests/test_architecture.py` 会阻止依赖方向回退。
+- **modules 按能力内聚**：每个模块拥有自己的模型、服务和端口；可依赖 `shared` 与其他模块的公开服务/端口，但不能依赖具体适配器、MCP 或装配代码。
+- **integrations 实现真实 IO**：SQLite/文件系统、CFturbo XML、Simerics 文件与进程、Windows 终端邮箱都在这里；它们实现模块端口，不反向依赖 MCP 或装配层。
+- **shared 只放稳定且被多个能力复用的内核**：错误分类、参数规格、工件引用和跨模块端口；不要把单个业务模块的逻辑放进来。
+- `mcp_server/tools` 仅调用 `mcp_server/runtime.py` 中的 `Runtime` 协议；`composition.Runtime` 由 `build_runtime(config)` 构建，同时满足 MCP 与 worker 的运行时视图。
+- **worker.py 是外层 worker 入口**：接收 `__main__` 已构建的 `Runtime` 并按服务协议分派作业，不自行构造依赖；modules 不反向依赖 worker 或 composition。
+- **MCP 工具注册**：`mcp_server/server.py` 的 `create_server` 依次注册 system/desktop/designs/cfturbo/simerics_cases/simerics_runs/simerics_results/experiments/npsh 模块。
+- `SimericsPlatformPort` 只为适配器兼容组合；Simerics 服务分别依赖检查、网格绑定、变换、求解、结果分析等窄协议，曲线/NPSH 只依赖 `SweepSimericsPort`。
 
 ## 5. 核心对象、持久化与 worker
 
@@ -224,7 +235,7 @@ composition.build_runtime 是唯一组装具体 store/adapter/service 的地方�
 ### 作业提交与生命周期
 
 - 异步工具调用 `JobLauncher.submit(operation, resource, payload)`：先落盘 `jobs/<job_id>/request.json` 并在同一创建步骤中提交 SQLite `queued` 作业；文件或数据库任一步失败都会回滚本次目录/行。随后用 `subprocess.Popen` 启动独立 `pythonw -m cfturbo_mcp worker <job_id> --state-dir ...`（Windows 上优先使用当前解释器同目录的 `pythonw.exe`，不存在时回退 `python.exe`；仍使用 `CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS`，cwd 为状态目录，stdout/stderr 写 `worker.log`），启动失败会把作业标为 interrupted。
-- `jobs/runner.py` 的实际 operation 分派表为：`cft_apply_updates`、`cft_export_simerics`、`sim_run`、`sim_continue`、`pump_curve_run`、`pump_npsh_run`。其余操作（含旧 `sim_mesh`）不会被执行，作业失败。
+- `worker.py` 的实际 operation 分派表为：`cft_apply_updates`、`cft_export_simerics`、`sim_run`、`sim_continue`、`pump_curve_run`、`pump_npsh_run`。其余操作（含旧 `sim_mesh`）不会被执行，作业失败。
 - worker 以原子 `claim` 取得租约（30 秒）并定期心跳续租，因此重复 worker 不会重复执行同一作业；每次状态迁移写 `job_events`。
 - 取消：`job_cancel` 标记取消请求；worker 在下一次控制检查点终止属于该作业的进程树，最终转为 `cancelled`。job 创建的 design/design_link 先写为 provisional（`active=0`），只有同一 SQLite 事务把作业提交为 `succeeded` 时才整体激活；失败、取消或恢复为 interrupted 时不会暴露这些效果。
 - 启动恢复：MCP Server 启动时调用 `recover_stale_jobs()`，把租约丢失/worker 未启动的作业标记为 `interrupted`，并在同一事务隐藏其 provisional 设计效果。Windows 进程身份由创建时间时间戳核对，避免 PID 复用导致误判存活。
@@ -237,13 +248,13 @@ composition.build_runtime 是唯一组装具体 store/adapter/service 的地方�
 
 | 模块 | 工具 | 同步/异步 | 主要实现 |
 |---|---|---|---|
-| `tools/system.py` | `env_preflight`、`job_get`、`job_cancel` | 同步查询 | `application/preflight.py`、`jobs/service.py`、`terminal_broker.health/manual_command` |
-| `tools/desktop.py` | `app_list_windows`、`app_screenshot` | 同步只读 | `application/desktop_capture.py`、`adapters/windows/screenshot.py`、工件库 |
-| `tools/designs.py` | `design_register`、`design_inspect`、`candidate_fork` | 同步 | `application/designs.py`、`adapters/cfturbo/codec.py`、`adapters/storage/designs.py` |
-| `tools/cfturbo.py` | `cft_parameters`、`cft_apply_updates`、`cft_export_simerics` | 参数目录同步；更新/导出提交 job | `application/cfturbo_design.py`、`adapters/cfturbo/batch.py`、`terminal_broker.py` |
-| `tools/simerics.py` | `sim_inspect_case`、`sim_prepare_case`、`sim_adopt_gui_mesh`、`sim_set_operating_point`、`sim_set_solver`、`sim_run`、`sim_continue`、`sim_get_results`、`sim_inspect_results`、`sim_analyze` | 检查/准备/登记/派生/设置/查询同步；`sim_run`、`sim_continue` 提交 job | `application/simerics.py` 门面及其 `simerics_cases/runs/results.py`、`adapters/simerics/*`（`case/controls/solver_controls/platform/results/runner`） |
-| `tools/experiments.py` | `pump_curve_run` | 提交 job | `application/experiments.py`、Simerics runner/results、工件库 |
-| `tools/npsh.py` | `pump_npsh_run` | 提交 job | `application/npsh.py`、Simerics runner/results、工件库 |
+| `mcp_server/tools/system.py` | `env_preflight`、`job_get`、`job_cancel` | 同步查询 | `modules/preflight/service.py`、`modules/jobs/service.py`、`terminal_broker.health/manual_command` |
+| `mcp_server/tools/desktop.py` | `app_list_windows`、`app_screenshot` | 同步只读 | `modules/desktop/service.py`、`integrations/windows/screenshot.py`、工件库 |
+| `mcp_server/tools/designs.py` | `design_register`、`design_inspect`、`candidate_fork` | 同步 | `modules/designs/service.py`、`integrations/cfturbo/codec.py`、`integrations/storage/designs.py` |
+| `mcp_server/tools/cfturbo.py` | `cft_parameters`、`cft_apply_updates`、`cft_export_simerics` | 参数目录同步；更新/导出提交 job | `modules/cfturbo/service.py`、`integrations/cfturbo/batch.py`、`integrations/windows/terminal_broker.py` |
+| `mcp_server/tools/simerics_cases.py`、`simerics_runs.py`、`simerics_results.py` | `sim_inspect_case`、`sim_prepare_case`、`sim_adopt_gui_mesh`、`sim_set_operating_point`、`sim_set_solver`、`sim_run`、`sim_continue`、`sim_get_results`、`sim_inspect_results`、`sim_analyze` | 检查/准备/登记/派生/设置/查询同步；`sim_run`、`sim_continue` 提交 job | `modules/simerics/service.py` 门面及其 `cases/runs/results.py`、`integrations/simerics/*`（`case/controls/solver_controls/platform/results/runner`） |
+| `mcp_server/tools/experiments.py` | `pump_curve_run` | 提交 job | `modules/simerics/experiments.py`、Simerics runner/results、工件库 |
+| `mcp_server/tools/npsh.py` | `pump_npsh_run` | 提交 job | `modules/simerics/npsh.py`、Simerics runner/results、工件库 |
 
 合计 3 + 2 + 3 + 3 + 10 + 1 + 1 = **23**。没有 `sim_mesh`，也没有优化、自动策略或自动 GUI 工具。
 
@@ -273,7 +284,7 @@ CFturbo 的回执还包含 `terminal_mode: "on_demand"` 与本次要手动执行
 
 ## 7. CFturbo 与 CFturbo / Windows Terminal 适配器
 
-`adapters/windows/terminal_broker.py` 是文件邮箱桥；`adapters/cfturbo/batch.py` 负责批处理数据，`codec.py` 负责读取/生成项目与结果契约，两者不混合。
+`integrations/windows/terminal_broker.py` 是文件邮箱桥；`integrations/cfturbo/batch.py` 负责批处理数据，`codec.py` 负责读取/生成项目与结果契约，两者不混合。
 
 - 用户在需要时手动打开 Windows Terminal，运行工具返回的 `terminal_command`/`manual_command`（通常带 `-Once -ExitHost`）：只处理一个请求，随后 worker 退出、窗口关闭；空闲时不保留终端。
 - broker 通过 `<stateDir>/runtime/terminal/requests` 与 `responses` 交换带 ID 的请求/回执，使用 `runtime/locks/cfturbo-terminal.lock` 单实例互斥，不监听端口；只接受 `cfturbo.batch_update`、`cfturbo.export` 白名单请求，不接受任意 shell 字符串。
@@ -288,7 +299,7 @@ CFturbo 的回执还包含 `terminal_mode: "on_demand"` 与本次要手动执行
 当前有两条清晰分离的路径，**不存在自动 GUI 建网格路径**：
 
 1. **手工 GUI 首次建网格（用户执行）与登记（工具只读验证）**：`sim_inspect_case` 识别 fresh export 与 GUI 保存的 include-SPRO，并对 GUI-only 步骤返回静态 `manual_guidance`；`sim_prepare_case` 复制隔离快照，fresh export 带 SPRO、引用的 STL、SDSP 与 `.mesh-source.json` 来源基线；用户在 SimericsMP+ GUI 中打开快照 SPRO，等待首次网格完成并保存；随后 `sim_adopt_gui_mesh(saved_spro=...)` 用基线（保留原 STL）或显式 pristine `reference_spro` 校验来源/几何与唯一现有 SGrd include，复制 SPRO+SGrd 到新的隔离 `cases/<case_id>`，写 `.mesh-manifest.json` 绑定哈希。它不启动、置前、点击、输入或自动保存 GUI，也不判断网格质量。
-2. **后台求解（工具提交作业，worker 执行）**：`sim_run` 只接受带有效网格绑定清单的 SPRO（经 `sim_adopt_gui_mesh` 登记，或旧的有效绑定清单），在 `jobs/<job_id>/work` 中固定 SPRO/SGrd 哈希并隔离运行 `SimericsMP+.exe -run`；只设置显式 `iterations` 与可选 `save_result_interval`。`adapters/simerics/runner.py` 负责启动、超时与取消，结果解析只读 `.out`、积分表、stderr、`.sres` 等文件，不依赖 Simerics 界面文字。
+2. **后台求解（工具提交作业，worker 执行）**：`sim_run` 只接受带有效网格绑定清单的 SPRO（经 `sim_adopt_gui_mesh` 登记，或旧的有效绑定清单），在 `jobs/<job_id>/work` 中固定 SPRO/SGrd 哈希并隔离运行 `SimericsMP+.exe -run`；只设置显式 `iterations` 与可选 `save_result_interval`。`integrations/simerics/runner.py` 负责启动、超时与取消，结果解析只读 `.out`、积分表、stderr、`.sres` 等文件，不依赖 Simerics 界面文字。
 3. **隔离派生与续算**：`sim_set_operating_point`（流量/入口总压/转速）与 `sim_set_solver`（速度/压力松弛、数值格式、空化模型）只改白名单表达式并复用同一 SGrd，写到 `derived/<derived_id>`，不改源项目；`sim_continue` 要求已成功的 `sim_run/sim_continue`，复制父 SPRO+SGrd+最终 `.sres` 到新目录，按 `total_iterations` 换算新增阶段迭代数，并校验首行迭代号为父末行 +1。
 4. **实验与结果**：`pump_curve_run` 在固定 SGrd 上按给定流量逐点只改 `vflow_out` 各运行一次；`pump_npsh_run` 按给定 NPSHa 令 `pt_in = p_vap + NPSHa*rho*g`（可选固定流量覆盖）各运行一次；二者都异步提交、不自动续算、不评价结果。`sim_get_results` 读持久化结果/工件，`sim_inspect_results` 按路径只读解析已有结果文件，`sim_analyze` 做确定性末段统计和显式历史合并。
 
@@ -308,21 +319,21 @@ Simerics 作业由 `<stateDir>/runtime/locks/simerics.lock` 上的 OS 文件锁�
 - `src/connection-config.js` 是不依赖 DSH 的纯配置转换：`normalizeConfig` 读取普通值或
   `.get()` volatile ref；`buildRegistration` 生成传给 `ctx.mcpManager.register('cfturbo', ...)`
   的 stdio 条目。Python 与状态目录不再来自配置，而是来自 `src/runtime.js` 的运行时布局。
-- `src/runtime.js` 固定插件根目录下的 `.venv` 与 `<DSH_HOME>/dsh-runtimes/cfturbo-mcp`：
-  `runtimeLayout()` 推导 `pythonExe`、`stateDir` 并向上定位包含 `pyproject.toml` 的
-  `cfturbo-mcp` 项目根；`ensureRuntime()` 在插件首次启用/安装时创建 `.venv` 和状态目录。
+- `src/runtime.js` 固定 `<DSH_HOME>/dsh-runtimes/cfturbo-mcp/env` 运行时环境与 `<DSH_HOME>/dsh-runtimes/cfturbo-mcp` 状态目录：
+  `runtimeLayout()` 推导 `venvDir`、`pythonExe`、`stateDir` 并向上定位包含 `pyproject.toml` 的
+  `cfturbo-mcp` 项目根；`ensureRuntime()` 在插件首次启用/安装时创建运行时 `env` 和状态目录。
   创建 venv 优先使用 DSH `dsh-primary-runtime` 自带 Python；正常 venv 失败时回退
   `--without-pip --system-site-packages`。随后优先调用 `uv pip install -e <项目根>`，找不到
   uv 或失败时回退 pip，最后验证 `import cfturbo_mcp`。`uv` 缓存位于项目根 `.uv-cache` 时
   传给安装命令，避免依赖用户缓存权限。Windows 上工作区可能继承 Low 完整性标签；若
-  `.venv` 的 Python 不是 Medium，`ensureRuntime()` 用 `icacls` 将 `.venv` 递归设为
+  运行时 `env` 的 Python 不是 Medium，`ensureRuntime()` 用 `icacls` 将 `env` 递归设为
   Medium，确保子进程能写入 `.dsh/dsh-runtimes/cfturbo-mcp`。
 - 实际登记条目形状：
 
 ```js
 {
   transport: 'stdio',
-  command: pluginVenvPython,             // Windows 上优先使用 .venv 同目录 pythonw.exe
+  command: pluginVenvPython,             // Windows 上优先使用 env 中 pythonw.exe
   args: [
     '-m', 'cfturbo_mcp', 'serve', '--stdio',
     '--state-dir', stateDir,          // <DSH_HOME>/dsh-runtimes/cfturbo-mcp
@@ -339,10 +350,10 @@ Simerics 作业由 `<stateDir>/runtime/locks/simerics.lock` 上的 OS 文件锁�
 }
 ```
 
-- 插件 `.venv` 的 Windows 解释器为 `.venv/Scripts/python.exe`，同目录存在 `pythonw.exe` 时
+- 插件运行时的 Windows 解释器为 `env/Scripts/python.exe`，同目录存在 `pythonw.exe` 时
   `preferBackgroundPython` 自动把登记命令改为 `pythonw.exe`，避免 MCP Server 弹出控制台
   窗口。stdio 仍通过重定向标准流工作；找不到 sibling 时保持原命令。后台 worker 在
-  [launcher.py](../src/cfturbo_mcp/jobs/launcher.py) 使用相同规则。
+  [launcher.py](../src/cfturbo_mcp/integrations/jobs/launcher.py) 使用相同规则。
 - 状态目录固定为 `<DSH_HOME>/dsh-runtimes/cfturbo-mcp`（未设置 `DSH_HOME` 时
   `~/.dsh/dsh-runtimes/cfturbo-mcp`），由 `ensureRuntime()` 递归创建，并同时作为 `cwd` 与
   `--state-dir`。旧 `.runtime-dsh` 与旧 profile 的 `stateDir` 配置不再被插件读取。
@@ -354,7 +365,7 @@ Simerics 作业由 `<stateDir>/runtime/locks/simerics.lock` 上的 OS 文件锁�
   仍保留对空值/非法值的安全回退和夹取，供绕过 schema 的直接调用使用。
 - `apply(ctx, config)` 在加载时登记；监听 `loader/volatile-update` 重新规整配置，仅当条目
   快照变化时先撤销旧登记再 `register`。登记失败会尝试恢复上一份成功登记，避免热更新失败
-  留下空连接。`apply` 先调用 `ensureRuntime()` 创建/补齐 `.venv` 与状态目录，再把运行时
+  留下空连接。`apply` 先调用 `ensureRuntime()` 创建/补齐 `env` 与状态目录，再把运行时
   布局交给登记逻辑；`applyWithRuntime()` 接受已解析布局供测试注入。插件卸载时撤销登记与
   其 disposer。
 - 默认本地 stdio 传输：不监听端口、不发 token、无远程认证；安全边界是本机 Windows 用户。不读写 MCP SQLite。
@@ -400,7 +411,7 @@ Python `ServerConfig.from_values` 支持 `--state-dir`、`--cfturbo-exe`、`--si
 - Python 测试是 `tests/test_*.py` 的扁平 pytest 集合，覆盖配置、参数/批处理、设计与溯源、作业/锁/终端 broker、手工网格登记、求解器设置、曲线、NPSH、结果解析/序列、模型边界与 `test_mcp_stdio.py` 的 23 工具 stdio 契约；`validation/evidence/` 保存真实 CFturbo/Simerics 运行日志与基线，供解析回归与历史审计。
 - Node 插件测试位于 `dsh-plugin/test/`（`run.mjs` 顺序导入全部测试，避免 `node --test`
   在受限环境因 `spawn EPERM` 失败）。50 项测试覆盖：配置默认值/规整/pythonw 选择/超时夹取、
-  `.venv` 与 `.dsh/dsh-runtimes/cfturbo-mcp` 路径推导、旧配置字段忽略、
+  `env` 与 `.dsh/dsh-runtimes/cfturbo-mcp` 路径推导、旧配置字段忽略、
   Config schema 的 volatile 与拒绝无效值、包清单/row/server 命名空间、登记与卸载、冲突
   回滚、`ctx.cfturbo` 的状态/列表/调用/错误、connector-account 状态映射/重连，
   以及 Client 的 slot/configForms 注册、字段渲染、校验、稀疏保存、恢复默认、Host 刷新合并、

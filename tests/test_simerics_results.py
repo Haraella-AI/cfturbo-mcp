@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from cfturbo_mcp.adapters.simerics.case import inspect_spro
-from cfturbo_mcp.adapters.simerics.controls import apply_expression_updates, normalize_operating_point
-from cfturbo_mcp.adapters.simerics.results import (
+from cfturbo_mcp.integrations.simerics.case import inspect_spro
+from cfturbo_mcp.integrations.simerics.controls import apply_expression_updates, normalize_operating_point
+from cfturbo_mcp.integrations.simerics.results import (
     _tail_statistics,
     analyze_history,
     analyze_history_chain,
@@ -15,7 +15,7 @@ from cfturbo_mcp.adapters.simerics.results import (
     parse_integrals,
     parse_out,
 )
-from cfturbo_mcp.adapters.simerics.runner import configure_iterations
+from cfturbo_mcp.integrations.simerics.runner import configure_iterations
 
 EVIDENCE = Path(__file__).resolve().parents[1] / "validation" / "evidence"
 

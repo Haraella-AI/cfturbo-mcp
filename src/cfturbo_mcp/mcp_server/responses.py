@@ -6,8 +6,8 @@ from typing import Any
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from cfturbo_mcp.domain.errors import CftError
-from cfturbo_mcp.domain.jobs import JobRecord
+from cfturbo_mcp.modules.jobs.models import JobRecord
+from cfturbo_mcp.shared.errors import CftError
 
 
 def submitted_job(

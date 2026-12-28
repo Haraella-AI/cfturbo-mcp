@@ -11,8 +11,8 @@ import json
 import os
 import subprocess
 
-from cfturbo_mcp.domain.limits import MAX_RUN_ITERATIONS, MAX_TOTAL_ITERATIONS
-from cfturbo_mcp.jobs.launcher import windowless_python
+from cfturbo_mcp.integrations.jobs.launcher import windowless_python
+from cfturbo_mcp.modules.simerics.limits import MAX_RUN_ITERATIONS, MAX_TOTAL_ITERATIONS
 
 
 class Rpc:

@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from cfturbo_mcp.adapters.simerics.solver_controls import apply_solver_updates, inspect_solver_settings
 from cfturbo_mcp.composition import build_runtime
 from cfturbo_mcp.config import ServerConfig
+from cfturbo_mcp.integrations.simerics.solver_controls import apply_solver_updates, inspect_solver_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from cfturbo_mcp.domain.jobs import JobRecord
 from cfturbo_mcp.mcp_server.responses import submitted_job
+from cfturbo_mcp.modules.jobs.models import JobRecord
 
 
 def _job() -> JobRecord:

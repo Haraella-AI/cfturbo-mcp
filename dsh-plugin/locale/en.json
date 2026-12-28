@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "CFturbo design control",
-    "description": "Connects the local CFturbo MCP server, bootstraps its runtime in the plugin-local .venv and keeps state under .dsh/dsh-runtimes/cfturbo-mcp, shows live connection status and application-path settings, and exposes ctx.cfturbo; 23 tools appear as mcp__cfturbo__* and return execution and measurement facts only.",
+    "description": "Connects the local CFturbo MCP server, bootstraps its runtime in .dsh/dsh-runtimes/cfturbo-mcp/env and keeps state under .dsh/dsh-runtimes/cfturbo-mcp, shows live connection status and application-path settings, and exposes ctx.cfturbo; 23 tools appear as mcp__cfturbo__* and return execution and measurement facts only.",
     "detail": "docs/DETAIL.md"
   }
 }

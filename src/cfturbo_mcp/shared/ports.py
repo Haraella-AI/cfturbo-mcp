@@ -1,0 +1,47 @@
+"""Ports shared by more than one capability."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Protocol
+
+from cfturbo_mcp.shared.artifacts import ArtifactRef
+from cfturbo_mcp.shared.parameters import Number, ParameterKey
+
+
+class ArtifactStorePort(Protocol):
+    def put_file(self, source: Path, role: str) -> ArtifactRef: ...
+
+    def put_bytes(
+        self,
+        data: bytes,
+        role: str,
+        *,
+        media_type: str | None = None,
+        original_name: str | None = None,
+    ) -> ArtifactRef: ...
+
+    def full_path(self, ref: ArtifactRef) -> Path: ...
+
+    def verify(self, ref: ArtifactRef) -> bool: ...
+
+
+class FileHashingPort(Protocol):
+    def sha256_file(self, path: Path) -> str: ...
+
+
+class CfturboCodecPort(Protocol):
+    def parse_project_values(self, cft_path: Path) -> dict[str, object]: ...
+
+    def parse_result(self, path: Path) -> dict[str, object]: ...
+
+    def read_version(self, cft_path: Path) -> str: ...
+
+    def render_update_batch(
+        self,
+        *,
+        input_file: str,
+        output_file: str,
+        updates_internal: dict[ParameterKey, Number],
+        version: str = "2026.2",
+    ) -> str: ...

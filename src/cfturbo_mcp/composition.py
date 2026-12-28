@@ -9,32 +9,32 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from cfturbo_mcp.adapters.cfturbo.codec import CfturboCodec
-from cfturbo_mcp.adapters.simerics.platform import SimericsPlatform
-from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
-from cfturbo_mcp.adapters.storage.designs import SqliteDesignStore
-from cfturbo_mcp.adapters.storage.jobs import SqliteJobStore, SqliteStorageDiagnostics
-from cfturbo_mcp.adapters.windows.resource_lock import ExclusiveFileLock
-from cfturbo_mcp.adapters.windows.screenshot import (
+from cfturbo_mcp.config import ServerConfig
+from cfturbo_mcp.integrations.cfturbo.codec import CfturboCodec
+from cfturbo_mcp.integrations.jobs.launcher import JobLauncher
+from cfturbo_mcp.integrations.simerics.platform import SimericsPlatform
+from cfturbo_mcp.integrations.storage.artifacts import ArtifactStore
+from cfturbo_mcp.integrations.storage.designs import SqliteDesignStore
+from cfturbo_mcp.integrations.storage.jobs import SqliteJobStore, SqliteStorageDiagnostics
+from cfturbo_mcp.integrations.windows.resource_lock import ExclusiveFileLock
+from cfturbo_mcp.integrations.windows.screenshot import (
     capture_window_png,
     list_visible_windows,
 )
-from cfturbo_mcp.adapters.windows.terminal_broker import TerminalBroker
-from cfturbo_mcp.application.cfturbo_design import CfturboDesignService
-from cfturbo_mcp.application.designs import DesignService
-from cfturbo_mcp.application.desktop_capture import DesktopCaptureService
-from cfturbo_mcp.application.experiments import PumpCurveService
-from cfturbo_mcp.application.npsh import NpshService
-from cfturbo_mcp.application.preflight import Check, PreflightReport, PreflightService
-from cfturbo_mcp.application.simerics import SimericsService
-from cfturbo_mcp.application.simerics_cases import SimericsCaseService
-from cfturbo_mcp.application.simerics_results import SimericsResultService
-from cfturbo_mcp.application.simerics_runs import SimericsRunService
-from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.jobs import utc_now
-from cfturbo_mcp.jobs.launcher import JobLauncher
-from cfturbo_mcp.jobs.service import JobService
+from cfturbo_mcp.integrations.windows.terminal_broker import TerminalBroker
 from cfturbo_mcp.logging import configure_logging
+from cfturbo_mcp.modules.cfturbo.service import CfturboDesignService
+from cfturbo_mcp.modules.designs.service import DesignService
+from cfturbo_mcp.modules.desktop.service import DesktopCaptureService
+from cfturbo_mcp.modules.jobs.models import utc_now
+from cfturbo_mcp.modules.jobs.service import JobService
+from cfturbo_mcp.modules.preflight.service import Check, PreflightReport, PreflightService
+from cfturbo_mcp.modules.simerics.cases import SimericsCaseService
+from cfturbo_mcp.modules.simerics.experiments import PumpCurveService
+from cfturbo_mcp.modules.simerics.npsh import NpshService
+from cfturbo_mcp.modules.simerics.results import SimericsResultService
+from cfturbo_mcp.modules.simerics.runs import SimericsRunService
+from cfturbo_mcp.modules.simerics.service import SimericsService
 
 
 class _WindowsDesktopCapture:

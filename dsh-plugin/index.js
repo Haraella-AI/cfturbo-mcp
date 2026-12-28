@@ -57,7 +57,7 @@ export const Config = Schema.object({
 })
 
 /**
- * Bootstrap the plugin-owned .venv and state directory, then publish the
+ * Bootstrap the plugin-owned runtime env and state directory, then publish the
  * developer-facing service and manage the MCP registration.
  *
  * @param {object} ctx DSH Host plugin context.

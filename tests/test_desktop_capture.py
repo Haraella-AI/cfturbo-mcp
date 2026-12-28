@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from cfturbo_mcp.adapters.windows import screenshot as adapter
-from cfturbo_mcp.application.desktop_capture import DesktopCaptureService
 from cfturbo_mcp.composition import build_runtime
 from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.errors import WindowCaptureError
+from cfturbo_mcp.integrations.windows import screenshot as adapter
+from cfturbo_mcp.modules.desktop.service import DesktopCaptureService
+from cfturbo_mcp.shared.errors import WindowCaptureError
 
 
 def _png_bytes(width: int = 32, height: int = 24, color: tuple[int, int, int] = (12, 34, 56)) -> bytes:

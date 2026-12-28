@@ -3,7 +3,7 @@
   "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Connects DSH to the local CFturbo MCP server, bootstraps the plugin-local Python runtime and DSH state directory, shows connection status, edits application paths, and exposes ctx.cfturbo.",
+  "description": "Connects DSH to the local CFturbo MCP server, bootstraps a plugin-managed Python runtime under the DSH runtime directory, shows connection status, edits application paths, and exposes ctx.cfturbo.",
   "keywords": [
     "dsh",
     "dsh-plugin",

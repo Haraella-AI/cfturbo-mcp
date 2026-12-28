@@ -88,10 +88,11 @@ DSH 开发插件目录：`dsh-plugin/`。插件形态参考 `@local/designcenter
 显示实时状态，并通过 `ctx.cfturbo` 暴露
 `status/listTools/callTool` 供自研工具复用；Client 通过 `configForms` 在
 `plugins.bundle.settings` 渲染应用路径、超时与日志级别，保存时写稀疏覆盖。插件不使用
-Python/源码/状态目录配置：首次安装或启用时自动在 `dsh-plugin/.venv` 创建运行时并安装
-`cfturbo_mcp`，MCP 状态目录固定为 `~/.dsh/dsh-runtimes/cfturbo-mcp` 并自动创建。Windows
-上若 `.venv` 同目录存在 `pythonw.exe`，插件和后台 worker 会自动使用它，避免弹出 Python
-控制台窗口；没有 `pythonw.exe` 时回退到 `.venv` 的 `python.exe`。业务操作仍在 Python 侧。
+Python/源码/状态目录配置：首次安装或启用时自动在
+`<DSH_HOME>/dsh-runtimes/cfturbo-mcp/env`（默认 `~/.dsh/dsh-runtimes/cfturbo-mcp/env`）创建
+运行时并安装 `cfturbo_mcp`，MCP 状态保存在同一 runtime 目录的其余子目录。Windows 上若该
+运行时的解释器同目录存在 `pythonw.exe`，插件和后台 worker 会自动使用它，避免弹出 Python
+控制台窗口；没有 `pythonw.exe` 时回退到 `env` 中的 `python.exe`。业务操作仍在 Python 侧。
 
 架构：[docs/architecture.md](docs/architecture.md)。可行性、MGI 与收敛基线：
 [docs/feasibility-validation.md](docs/feasibility-validation.md)、

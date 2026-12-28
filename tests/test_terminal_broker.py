@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from cfturbo_mcp.adapters.windows.terminal_broker import (
+from cfturbo_mcp.integrations.windows.terminal_broker import (
     TerminalBroker,
     read_json,
     utc_iso,
     write_json_atomic,
 )
-from cfturbo_mcp.domain.errors import JobCancelled, TerminalRequestError, TerminalUnavailableError
+from cfturbo_mcp.shared.errors import JobCancelled, TerminalRequestError, TerminalUnavailableError
 
 
 def test_missing_and_stale_worker_are_not_ready(tmp_path):

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from cfturbo_mcp.application.experiments import build_curve_summary, normalize_flows
-from cfturbo_mcp.domain.errors import SimericsRunError
+from cfturbo_mcp.modules.simerics.experiments import build_curve_summary, normalize_flows
+from cfturbo_mcp.shared.errors import SimericsRunError
 
 
 def test_curve_flow_normalization_sorted_unique_positive():
@@ -52,7 +52,7 @@ def test_curve_summary_reports_mechanical_validity_as_fact_not_verdict():
 
 
 def test_automatic_continuation_policy_is_no_longer_part_of_curve_api():
-    import cfturbo_mcp.application.experiments as experiments
+    import cfturbo_mcp.modules.simerics.experiments as experiments
 
     assert not hasattr(experiments, "should_continue_curve_point")
     assert "max_continuations" not in experiments.PumpCurveService.submit_curve.__annotations__

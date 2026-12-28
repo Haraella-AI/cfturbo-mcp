@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from cfturbo_mcp.application.npsh import calculate_head_drop_fraction, normalize_npsha
-from cfturbo_mcp.domain.errors import SimericsRunError
+from cfturbo_mcp.modules.simerics.npsh import calculate_head_drop_fraction, normalize_npsha
+from cfturbo_mcp.shared.errors import SimericsRunError
 
 
 def test_npsh_normalization_high_to_low_and_validation():
@@ -24,6 +24,6 @@ def test_head_drop_is_only_arithmetic_against_explicit_reference():
 
 
 def test_npsh_module_does_not_export_policy_classifier():
-    import cfturbo_mcp.application.npsh as npsh
+    import cfturbo_mcp.modules.simerics.npsh as npsh
 
     assert not hasattr(npsh, "npsh_screening")

@@ -34,7 +34,7 @@
 
 ### 旧数据兼容
 
-SQLite 中旧 job 的 `result_json` 保留供审计。`job_get` 与 `sim_get_results` 的模型可见输出会递归过滤上述旧 verdict 字段；新增 `domain/presentation.py` 做这一层展示净化。新 job 不再写入这些字段。历史 Milestone/工程验证报告里的旧标签是当时的记录，不代表当前工具输出契约。
+SQLite 中旧 job 的 `result_json` 保留供审计。`job_get` 与 `sim_get_results` 的模型可见输出会递归过滤上述旧 verdict 字段；`mcp_server/presentation.py` 做这一层展示净化。新 job 不再写入这些字段。历史 Milestone/工程验证报告里的旧标签是当时的记录，不代表当前工具输出契约。
 
 ## 3. 数据修改只按显式请求
 

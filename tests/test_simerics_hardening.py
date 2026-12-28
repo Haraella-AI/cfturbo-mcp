@@ -9,21 +9,21 @@ from pathlib import Path
 
 import pytest
 
-from cfturbo_mcp.adapters.simerics.case import (
+from cfturbo_mcp.composition import build_runtime
+from cfturbo_mcp.config import ServerConfig
+from cfturbo_mcp.integrations.simerics.case import (
     contained_path,
     copy_mesh_case,
     inspect_spro,
     sole_sgrd_include,
     write_mesh_manifest,
 )
-from cfturbo_mcp.adapters.simerics.controls import apply_expression_updates
-from cfturbo_mcp.adapters.simerics.results import analyze_history, assess_run
-from cfturbo_mcp.adapters.simerics.runner import SimericsRunner
-from cfturbo_mcp.composition import build_runtime
-from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.errors import JobCancelled, SimericsRunError
-from cfturbo_mcp.domain.jobs import JobState
-from cfturbo_mcp.jobs.runner import run_job
+from cfturbo_mcp.integrations.simerics.controls import apply_expression_updates
+from cfturbo_mcp.integrations.simerics.results import analyze_history, assess_run
+from cfturbo_mcp.integrations.simerics.runner import SimericsRunner
+from cfturbo_mcp.modules.jobs.models import JobState
+from cfturbo_mcp.shared.errors import JobCancelled, SimericsRunError
+from cfturbo_mcp.worker import run_job
 
 EVIDENCE = Path(__file__).resolve().parents[1] / "validation" / "evidence"
 
@@ -496,7 +496,7 @@ def test_curve_failure_keeps_partial_points_checkpoint_and_logs(tmp_path, monkey
 
 
 def test_simerics_runner_cancellation_kills_process_before_raising(tmp_path, monkeypatch):
-    import cfturbo_mcp.adapters.simerics.runner as runner_module
+    import cfturbo_mcp.integrations.simerics.runner as runner_module
 
     spro = _mesh_spro(tmp_path)
 

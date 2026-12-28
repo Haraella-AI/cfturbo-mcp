@@ -1,9 +1,10 @@
 /**
  * Plugin-owned Python runtime and state-directory discovery/bootstrap.
  *
- * The Python interpreter is always `<plugin>/.venv`; it is created on first
- * activation/install and populated with the parent cfturbo-mcp project. The
- * state directory is always `<DSH_HOME>/dsh-runtimes/cfturbo-mcp`.
+ * The Python interpreter always lives in
+ * `<DSH_HOME>/dsh-runtimes/cfturbo-mcp/env`; it is created on first
+ * activation/install and populated with the owning cfturbo-mcp project. The
+ * state directory is `<DSH_HOME>/dsh-runtimes/cfturbo-mcp`.
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
@@ -26,11 +27,17 @@ export function resolveStateDir(env = process.env) {
   return join(dshHome(env), 'dsh-runtimes', RUNTIME_DIR_NAME)
 }
 
-/** Canonical interpreter path inside the plugin's own .venv. */
-export function resolveVenvPython(pluginRoot = PLUGIN_ROOT, platform = process.platform) {
+/** Python virtual environment under the DSH runtime directory. */
+export function resolveVenvDir(env = process.env) {
+  return join(resolveStateDir(env), 'env')
+}
+
+/** Canonical interpreter path inside the plugin-managed runtime environment. */
+export function resolveVenvPython(env = process.env, platform = process.platform) {
+  const venvDir = resolveVenvDir(env)
   return platform === 'win32'
-    ? join(pluginRoot, '.venv', 'Scripts', 'python.exe')
-    : join(pluginRoot, '.venv', 'bin', 'python')
+    ? join(venvDir, 'Scripts', 'python.exe')
+    : join(venvDir, 'bin', 'python')
 }
 
 /** Locate the cfturbo-mcp project that owns this plugin directory. */
@@ -59,12 +66,13 @@ export function runtimeLayout(options = {}) {
   const pluginRoot = resolve(options.pluginRoot ?? PLUGIN_ROOT)
   const platform = options.platform ?? process.platform
   const projectRoot = options.projectRoot ?? findProjectRoot(pluginRoot)
+  const stateDir = resolveStateDir(env)
   return {
     pluginRoot,
     projectRoot,
-    venvDir: join(pluginRoot, '.venv'),
-    pythonExe: resolveVenvPython(pluginRoot, platform),
-    stateDir: resolveStateDir(env),
+    venvDir: resolveVenvDir(env),
+    pythonExe: resolveVenvPython(env, platform),
+    stateDir,
   }
 }
 
@@ -146,9 +154,9 @@ function canImport(pythonExe, layout, env) {
 }
 
 /**
- * A workspace mounted at Low integrity makes its .venv Python processes Low
- * too, which cannot write the DSH state directory. Raise the plugin-owned
- * .venv to Medium on Windows; skip the recursive pass when already Medium.
+ * A workspace mounted at Low integrity can keep derived files Low too. Raise
+ * the plugin-owned runtime environment to Medium on Windows; skip the
+ * recursive pass when the interpreter is already Medium.
  */
 function ensureWindowsIntegrity(layout, env) {
   if (process.platform !== 'win32') return
@@ -162,7 +170,7 @@ function ensureWindowsIntegrity(layout, env) {
   ], { cwd: layout.projectRoot, env, timeout: COMMAND_TIMEOUT_MS })
   if (!result.ok) {
     throw new Error(
-      `cfturbo-mcp: cannot set plugin .venv integrity to Medium: ${result.stderr || result.stdout || result.error?.message || 'icacls failed'}`,
+      `cfturbo-mcp: cannot set runtime env integrity to Medium: ${result.stderr || result.stdout || result.error?.message || 'icacls failed'}`,
     )
   }
 }
@@ -203,7 +211,7 @@ function installProject(layout, env, platform, separator) {
 }
 
 /**
- * Ensure the plugin-owned state directory and .venv exist and can import
+ * Ensure the plugin-owned state directory and runtime env exist and can import
  * cfturbo_mcp. Called synchronously on first activation after installation.
  */
 export function ensureRuntime(layout = runtimeLayout(), options = {}) {
@@ -223,7 +231,7 @@ export function ensureRuntime(layout = runtimeLayout(), options = {}) {
   if (!existsSync(layout.pythonExe)) {
     const base = findBasePython(env, platform, separator)
     if (!base) {
-      throw new Error('cfturbo-mcp: no Python interpreter is available to create the plugin .venv')
+      throw new Error('cfturbo-mcp: no Python interpreter is available to create the runtime env')
     }
     if (existsSync(layout.venvDir)) {
       rmSync(layout.venvDir, { recursive: true, force: true })
@@ -244,7 +252,7 @@ export function ensureRuntime(layout = runtimeLayout(), options = {}) {
     }
     if (!created.ok || !existsSync(layout.pythonExe)) {
       throw new Error(
-        `cfturbo-mcp: cannot create plugin .venv: ${created.stderr || created.stdout || created.error?.message || 'venv failed'}`,
+        `cfturbo-mcp: cannot create runtime env: ${created.stderr || created.stdout || created.error?.message || 'venv failed'}`,
       )
     }
     createdVenv = true

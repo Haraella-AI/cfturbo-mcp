@@ -7,10 +7,10 @@ from typing import Annotated, Any
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field, StringConstraints
 
-from cfturbo_mcp.composition import Runtime
-from cfturbo_mcp.domain.errors import CftError
-from cfturbo_mcp.domain.presentation import strip_legacy_model_verdicts
+from cfturbo_mcp.mcp_server.presentation import strip_legacy_model_verdicts
 from cfturbo_mcp.mcp_server.responses import tool_error
+from cfturbo_mcp.mcp_server.runtime import Runtime
+from cfturbo_mcp.shared.errors import CftError
 
 JobId = Annotated[str, StringConstraints(pattern=r"^job_[0-9a-f]{16}$")]
 

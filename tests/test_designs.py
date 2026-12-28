@@ -8,9 +8,9 @@ import pytest
 
 from cfturbo_mcp.composition import build_runtime
 from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.errors import DesignNotFoundError, ParameterError
-from cfturbo_mcp.domain.jobs import JobState
-from cfturbo_mcp.jobs.runner import run_job
+from cfturbo_mcp.modules.jobs.models import JobState
+from cfturbo_mcp.shared.errors import DesignNotFoundError, ParameterError
+from cfturbo_mcp.worker import run_job
 
 PROJECT = """<?xml version="1.0" encoding="UTF-8"?>
 <CFturboFile Version="2026.2.0.0"><CFturboProject><Title>fixture pump</Title>

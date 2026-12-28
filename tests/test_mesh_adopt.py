@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from cfturbo_mcp.adapters.simerics.case import (
+from cfturbo_mcp.composition import build_runtime
+from cfturbo_mcp.config import ServerConfig
+from cfturbo_mcp.integrations.simerics.case import (
     inspect_spro,
     mesh_source_baseline_path_for,
     verify_mesh_binding,
 )
-from cfturbo_mcp.composition import build_runtime
-from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.errors import SimericsMeshError
+from cfturbo_mcp.shared.errors import SimericsMeshError
 
 
 def _runtime(tmp_path: Path):

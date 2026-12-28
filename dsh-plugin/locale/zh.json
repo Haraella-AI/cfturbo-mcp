@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "CFturbo 设计控制",
-    "description": "连接本地 CFturbo MCP Server，首次启用自动在插件目录 .venv 创建运行时，把状态保存在 .dsh/dsh-runtimes/cfturbo-mcp；插件页显示连接状态、应用路径设置与 ctx.cfturbo 公共接口；当前 23 个工具以 mcp__cfturbo__* 出现，工具只返回执行与测量事实。",
+    "description": "连接本地 CFturbo MCP Server，首次启用自动在 .dsh/dsh-runtimes/cfturbo-mcp/env 创建运行时，把状态保存在 .dsh/dsh-runtimes/cfturbo-mcp；插件页显示连接状态、应用路径设置与 ctx.cfturbo 公共接口；当前 23 个工具以 mcp__cfturbo__* 出现，工具只返回执行与测量事实。",
     "detail": "docs/DETAIL.md"
   }
 }

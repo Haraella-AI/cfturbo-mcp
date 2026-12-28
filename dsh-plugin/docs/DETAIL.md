@@ -115,13 +115,14 @@ Config schema 直接 `import Schema from '@deepseek-ai/schemastery'`，依赖在
 
 插件不提供 Python 解释器、源码目录或 MCP 状态目录配置，而是固定使用插件自有的运行时：
 
-- Python 解释器：`<plugin>/.venv/Scripts/python.exe`（Windows）或 `<plugin>/.venv/bin/python`；
-  Windows 上同目录存在 `pythonw.exe` 时优先使用它，后台 worker 也使用同一解释器。
+- Python 解释器：`<DSH_HOME>/dsh-runtimes/cfturbo-mcp/env/Scripts/python.exe`（Windows）或
+  `<DSH_HOME>/dsh-runtimes/cfturbo-mcp/env/bin/python`；Windows 上同目录存在 `pythonw.exe`
+  时优先使用它，后台 worker 也使用同一解释器。
 - 首次启用/安装时，Host 调用 `ensureRuntime()`：用 DSH `dsh-primary-runtime` 自带的 Python
-  创建 `.venv`（`ensurepip` 不可用时回退为 `--without-pip --system-site-packages`），再用
+  创建 `env`（`ensurepip` 不可用时回退为 `--without-pip --system-site-packages`），再用
   `uv pip install -e <项目根>`（找不到 uv 时回退 pip）安装 `cfturbo_mcp`，最后验证
   `import cfturbo_mcp`。Windows 上若工作区继承 Low 完整性标签，还会用 `icacls` 把
-  `.venv` 递归提升到 Medium，避免 MCP Python 无法写入 `.dsh` 状态目录。`.venv` 或依赖
+  `env` 递归提升到 Medium，避免 MCP Python 无法写入 `.dsh` 状态目录。`env` 或依赖
   缺失时，下次启用会补齐。
 - MCP 状态目录：`<DSH_HOME>/dsh-runtimes/cfturbo-mcp`；未设置 `DSH_HOME` 时为
   `~/.dsh/dsh-runtimes/cfturbo-mcp`。Host 在加载时递归创建该目录，并同时用作
@@ -184,7 +185,7 @@ const result = await ctx.cfturbo.callTool(
 `plugins.bundle.settings` 中 `cfturbo-mcp-settings` 为 active，
 `plugins.bundle.config` 中 `@local/cfturbo-mcp-connection` 为 active；插件页显示已连接与
 上游 23 个工具，工具列表出现全部 23 个 `mcp__cfturbo__*`，`env_preflight` 返回 ready。
-删除 `.venv` 与状态目录后重新安装，插件自动重建 `.venv`、安装 `cfturbo_mcp` 并创建
+删除运行时 `env` 与状态目录后重新安装，插件自动重建 `env`、安装 `cfturbo_mcp` 并创建
 `~/.dsh/dsh-runtimes/cfturbo-mcp`。
 已检查浅色主题页面；深色主题未单独截图，仅确认样式使用主题 token。`ctx.cfturbo` 调用链由
 单元测试覆盖，未做独立原生工具插件的运行态调用。

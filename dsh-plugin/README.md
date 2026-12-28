@@ -7,9 +7,10 @@
   `ctx.mcpManager.register('cfturbo', entry)` 持有连接，工具名稳定为 `mcp__cfturbo__*`。
 - 插件用官方 `ctx.connectorAccounts` 在插件页显示实时连接状态与「重新连接」操作。
 - 插件通过 `ctx.cfturbo` 向后续自研工具提供 `status()`、`listTools()`、`callTool()`。
-- 插件运行时固定使用本目录 `.venv`：首次安装/启用时自动用 DSH 自带 Python 创建，并把父项目
-  `cfturbo-mcp` 安装进去；MCP 状态目录固定为 `<DSH_HOME>/dsh-runtimes/cfturbo-mcp`
-  （默认 `~/.dsh/dsh-runtimes/cfturbo-mcp`），首次启用时自动创建。
+- 插件运行时固定使用 `<DSH_HOME>/dsh-runtimes/cfturbo-mcp/env`：首次安装/启用时自动用
+  DSH 自带 Python 创建，并把父项目 `cfturbo-mcp` 安装进去；MCP 状态目录固定为
+  `<DSH_HOME>/dsh-runtimes/cfturbo-mcp`（默认 `~/.dsh/dsh-runtimes/cfturbo-mcp`），
+  首次启用时自动创建。
 - Client 通过 `ctx.configForms.get('cfturbo-mcp')` 读取和保存 Host 配置，把连接设置渲染在
   插件页的 `plugins.bundle.settings` 区域；不注册逐工具开关，也不再注册旧的
   `plugins.row.config`。
@@ -43,14 +44,14 @@ Host Config 全部字段都是 `volatile`，由插件页通过 `configForms` 直
 
 运行时由 [src/runtime.js](src/runtime.js) 自动管理：
 
-- Python 解释器：`<plugin>/.venv/Scripts/python.exe`（Windows）或
-  `<plugin>/.venv/bin/python`；Windows 上若同目录存在 `pythonw.exe`，登记与后台 worker 会
-  优先使用它，避免控制台窗口。
-- 首次启用/安装时，使用 DSH 自带 `dsh-primary-runtime` 的 Python 创建 `.venv`；若 DSH
+- Python 解释器：`<DSH_HOME>/dsh-runtimes/cfturbo-mcp/env/Scripts/python.exe`（Windows）或
+  `<DSH_HOME>/dsh-runtimes/cfturbo-mcp/env/bin/python`；Windows 上若同目录存在 `pythonw.exe`，
+  登记与后台 worker 会优先使用它，避免控制台窗口。
+- 首次启用/安装时，使用 DSH 自带 `dsh-primary-runtime` 的 Python 创建 `env`；若 DSH
   Python 的 `ensurepip` 不可用，则回退为 `--without-pip --system-site-packages`。随后用
-  `uv pip install -e <项目根>`（找不到 uv 时回退 pip）把 `cfturbo_mcp` 安装进 `.venv`，
-  并验证 `import cfturbo_mcp`。Windows 上若工作区继承 Low 完整性标签，还会用 `icacls`
-  把 `.venv` 递归提升到 Medium，确保 MCP Python 能写入 `.dsh` 状态目录。如果 `.venv`
+  `uv pip install -e <项目根>`（找不到 uv 时回退 pip）把 `cfturbo_mcp` 安装进 `env`，
+  并验证 `import cfturbo_mcp`。Windows 上若该运行环境存在 Low 完整性标签，还会用 `icacls`
+  把 `env` 递归提升到 Medium，确保 MCP Python 能写入 `.dsh` 状态目录。如果 `env`
   或依赖缺失，下次启用会再次补齐。
 - 状态目录：`DSH_HOME`（未设置时 `~/.dsh`）下的 `dsh-runtimes/cfturbo-mcp`；Host 在加载时
   递归创建，并同时作为 MCP 的 `--state-dir` 与 `cwd`。SQLite、作业和工件保存在该目录。
@@ -117,8 +118,8 @@ $env:ELECTRON_RUN_AS_NODE = '1'
 & $env:DSH_NODE_EXECUTABLE test/run.mjs
 ```
 
-50 项 Node 测试覆盖配置与默认值、运行时路径布局（插件 `.venv` 与
-`.dsh/dsh-runtimes/cfturbo-mcp`）、`mcpManager.register` 入参、volatile 热更新与失败回滚、
+50 项 Node 测试覆盖配置与默认值、运行时路径布局（
+`.dsh/dsh-runtimes/cfturbo-mcp/env` 与状态目录）、`mcpManager.register` 入参、volatile 热更新与失败回滚、
 `ctx.cfturbo` 服务、连接状态映射与重连、包清单与 locale 文案，以及 Client 的
 `plugins.bundle.settings` 注册、`configForms` 读写、字段布局、校验、稀疏覆盖保存和恢复默认。
 
@@ -127,8 +128,8 @@ $env:ELECTRON_RUN_AS_NODE = '1'
 2026-12-28 在本机 DSH `0.4.0-rc.1`、`desktop` profile 上复核：
 
 - `@local/cfturbo-mcp-connection` `0.4.0` 重新安装后返回 `application: applied`，无警告。
-- 卸载插件后删除 `dsh-plugin/.venv` 与
-  `~/.dsh/dsh-runtimes/cfturbo-mcp`，重新安装时插件自动重新创建 `.venv`、安装
+- 卸载插件后删除 `~/.dsh/dsh-runtimes/cfturbo-mcp/env` 与
+  `~/.dsh/dsh-runtimes/cfturbo-mcp` 状态目录，重新安装时插件自动重新创建 `env`、安装
   `cfturbo_mcp` 并创建状态目录；无需填写 Python 或目录配置。
 - Host Config schema 只投影应用路径、超时与日志级别，不再包含 `pythonExe`、`serverRoot`、
   `stateDir` 或 `tools`；字段均为 `x-cordis.volatile: true`。

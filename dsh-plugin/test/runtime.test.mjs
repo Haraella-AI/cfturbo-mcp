@@ -8,6 +8,7 @@ import {
   RUNTIME_DIR_NAME,
   findProjectRoot,
   resolveStateDir,
+  resolveVenvDir,
   resolveVenvPython,
   runtimeLayout,
 } from '../src/runtime.js'
@@ -24,14 +25,22 @@ test('state directory lives under DSH_HOME/dsh-runtimes/cfturbo-mcp', () => {
   )
 })
 
-test('plugin venv interpreter uses the plugin-local .venv platform layout', () => {
+test('plugin venv lives under the DSH runtime directory, not the plugin package', () => {
+  const env = { DSH_HOME: 'D:/dsh-home' }
+  const venvDir = resolve('D:/dsh-home', 'dsh-runtimes', 'cfturbo-mcp', 'env')
+
+  assert.equal(resolveVenvDir(env), venvDir)
   assert.equal(
-    resolveVenvPython('C:/plugin', 'win32'),
-    join('C:/plugin', '.venv', 'Scripts', 'python.exe'),
+    resolveVenvPython(env, 'win32'),
+    join(venvDir, 'Scripts', 'python.exe'),
   )
   assert.equal(
-    resolveVenvPython('C:/plugin', 'linux'),
-    join('C:/plugin', '.venv', 'bin', 'python'),
+    resolveVenvPython(env, 'linux'),
+    join(venvDir, 'bin', 'python'),
+  )
+  assert.equal(
+    resolveVenvDir({}),
+    resolve(join(homedir(), '.dsh'), 'dsh-runtimes', 'cfturbo-mcp', 'env'),
   )
 })
 
@@ -41,10 +50,12 @@ test('runtimeLayout derives Python and state paths without any config fields', (
     pluginRoot: PLUGIN_ROOT,
     platform: 'win32',
   })
+  const venvDir = resolve('D:/dsh-home', 'dsh-runtimes', 'cfturbo-mcp', 'env')
   assert.equal(layout.pluginRoot, resolve(PLUGIN_ROOT))
-  assert.equal(layout.venvDir, join(PLUGIN_ROOT, '.venv'))
-  assert.equal(layout.pythonExe, join(PLUGIN_ROOT, '.venv', 'Scripts', 'python.exe'))
+  assert.equal(layout.venvDir, venvDir)
+  assert.equal(layout.pythonExe, join(venvDir, 'Scripts', 'python.exe'))
   assert.equal(layout.stateDir, resolve('D:/dsh-home', 'dsh-runtimes', 'cfturbo-mcp'))
+  assert.ok(!layout.venvDir.startsWith(layout.pluginRoot))
   assert.equal(layout.projectRoot, resolve(PLUGIN_ROOT, '..'))
 })
 

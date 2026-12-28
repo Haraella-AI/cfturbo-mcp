@@ -2,13 +2,13 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from cfturbo_mcp.adapters.cfturbo.batch import (
+from cfturbo_mcp.integrations.cfturbo.batch import (
     parse_project_values,
     parse_result,
     read_version,
     render_update_batch,
 )
-from cfturbo_mcp.domain.parameters import (
+from cfturbo_mcp.shared.parameters import (
     PARAMETERS,
     assess_project_batch_parameters,
     canonicalize_updates,

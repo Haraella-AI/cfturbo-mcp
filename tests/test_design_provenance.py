@@ -8,9 +8,9 @@ import pytest
 
 from cfturbo_mcp.composition import build_runtime
 from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.errors import ParameterError
-from cfturbo_mcp.domain.jobs import JobState
-from cfturbo_mcp.jobs.runner import run_job
+from cfturbo_mcp.modules.jobs.models import JobState
+from cfturbo_mcp.shared.errors import ParameterError
+from cfturbo_mcp.worker import run_job
 
 ROOT = Path(__file__).resolve().parents[1]
 SMOKE = ROOT / "validation" / "evidence" / "milestone4-simerics"
@@ -199,7 +199,7 @@ def test_design_export_adopt_derive_run_continue_chain_records_success_links(tmp
     assert len(runtime.designs.inspect(design_id=design_id)["related"]["exports"]) == 1
     from datetime import timedelta
 
-    from cfturbo_mcp.domain.jobs import utc_now
+    from cfturbo_mcp.modules.jobs.models import utc_now
 
     protected = {job.id for job in runtime.job_store.terminal_jobs_before(utc_now() + timedelta(days=1))}
     assert export_job.id not in protected

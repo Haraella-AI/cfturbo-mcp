@@ -3,14 +3,14 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from cfturbo_mcp.adapters.simerics.results import (
+from cfturbo_mcp.composition import build_runtime
+from cfturbo_mcp.config import ServerConfig
+from cfturbo_mcp.integrations.simerics.results import (
     build_bounded_history,
     parse_integrals,
     parse_out,
 )
-from cfturbo_mcp.composition import build_runtime
-from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.jobs import JobState
+from cfturbo_mcp.modules.jobs.models import JobState
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "validation" / "evidence" / "baseline"

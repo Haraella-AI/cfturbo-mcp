@@ -7,20 +7,20 @@ from pathlib import Path
 
 import pytest
 
-from cfturbo_mcp.adapters.storage.artifacts import ArtifactStore
-from cfturbo_mcp.adapters.storage.jobs import SqliteJobStore
-from cfturbo_mcp.adapters.windows.processes import process_is_alive, process_start_time
 from cfturbo_mcp.composition import build_runtime
 from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.errors import (
+from cfturbo_mcp.integrations.jobs.launcher import windowless_python
+from cfturbo_mcp.integrations.storage.artifacts import ArtifactStore
+from cfturbo_mcp.integrations.storage.jobs import SqliteJobStore
+from cfturbo_mcp.integrations.windows.processes import process_is_alive, process_start_time
+from cfturbo_mcp.modules.jobs.models import TERMINAL_STATES, JobState, utc_now
+from cfturbo_mcp.modules.jobs.service import JobService
+from cfturbo_mcp.shared.errors import (
     InvalidJobTransition,
     JobCancelled,
     JobNotFoundError,
 )
-from cfturbo_mcp.domain.jobs import TERMINAL_STATES, JobState, utc_now
-from cfturbo_mcp.jobs.launcher import windowless_python
-from cfturbo_mcp.jobs.runner import run_job
-from cfturbo_mcp.jobs.service import JobService
+from cfturbo_mcp.worker import run_job
 
 
 def test_job_lifecycle_persists_and_hides_payload(tmp_path):
@@ -281,7 +281,7 @@ def test_launcher_start_failure_marks_job_interrupted(tmp_path, monkeypatch):
     exe = apps / "CFturbo.exe"
     exe.write_bytes(b"MZ")
     runtime = build_runtime(ServerConfig.from_values(state_dir=tmp_path / "state", cfturbo_exe=exe))
-    import cfturbo_mcp.jobs.launcher as launcher_module
+    import cfturbo_mcp.integrations.jobs.launcher as launcher_module
 
     def fail_popen(*args, **kwargs):
         raise OSError("cannot spawn")
@@ -297,7 +297,7 @@ def test_launcher_start_failure_marks_job_interrupted(tmp_path, monkeypatch):
 
 def test_launcher_uses_the_windowless_interpreter_for_workers(tmp_path, monkeypatch):
     runtime = build_runtime(ServerConfig.from_values(state_dir=tmp_path / "state"))
-    import cfturbo_mcp.jobs.launcher as launcher_module
+    import cfturbo_mcp.integrations.jobs.launcher as launcher_module
 
     captured = {}
 
@@ -340,7 +340,7 @@ def test_worker_verifies_attached_artifacts_before_reporting_success(tmp_path):
 
 
 def test_existing_database_is_migrated_with_lease_columns(tmp_path):
-    from cfturbo_mcp.adapters.storage.jobs import _SCHEMA
+    from cfturbo_mcp.integrations.storage.jobs import _SCHEMA
 
     legacy = (
         _SCHEMA.replace("    lease_owner TEXT,\n", "")

@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from cfturbo_mcp.adapters.simerics.results import analyze_history
 from cfturbo_mcp.composition import build_runtime
 from cfturbo_mcp.config import ServerConfig
-from cfturbo_mcp.domain.errors import SimericsRunError
+from cfturbo_mcp.integrations.simerics.results import analyze_history
+from cfturbo_mcp.shared.errors import SimericsRunError
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "validation" / "evidence" / "milestone4-simerics"

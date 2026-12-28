@@ -7,9 +7,9 @@ from typing import Annotated, Any
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from cfturbo_mcp.composition import Runtime
-from cfturbo_mcp.domain.errors import CftError
 from cfturbo_mcp.mcp_server.responses import submitted_job, tool_error
+from cfturbo_mcp.mcp_server.runtime import Runtime
+from cfturbo_mcp.shared.errors import CftError
 
 
 def register_npsh_tools(server: MCPServer, runtime: Runtime) -> None:

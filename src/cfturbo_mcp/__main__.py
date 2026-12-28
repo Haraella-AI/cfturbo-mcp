@@ -88,12 +88,14 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         if args.command != "serve":
             raise
+        from cfturbo_mcp.composition import fallback_preflight_report
         from cfturbo_mcp.mcp_server.server import create_diagnostics_server
 
-        create_diagnostics_server(config, exc).run(transport="stdio")
+        bootstrap_error = exc
+        create_diagnostics_server(lambda: fallback_preflight_report(config, bootstrap_error)).run(transport="stdio")
         return 0
     if args.command == "worker":
-        from cfturbo_mcp.jobs.runner import run_job
+        from cfturbo_mcp.worker import run_job
 
         return run_job(runtime, args.job_id)
     if not args.stdio:
