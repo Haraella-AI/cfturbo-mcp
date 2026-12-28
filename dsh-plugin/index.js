@@ -1,141 +1,162 @@
 /**
- * CFturbo MCP connection — DSH Host half.
+ * CFturbo MCP connector and developer service.
  *
- * Registers a local Python MCP server with ctx.mcpManager over stdio. The
- * server name is pinned to "cfturbo", so tools appear as mcp__cfturbo__*.
- * No HTTP listener, URL, or token is involved: the server is a child process
- * of DSH and all configuration is passed explicitly on its command line.
+ * The bundle inserts only this plugin. The plugin owns its external capability:
+ * it registers the local Python MCP server with ctx.mcpManager, shows the live
+ * connection state in the official Plugins-page connector section, and
+ * publishes ctx.cfturbo for native tool authors.
  */
-import { existsSync, mkdirSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import Schema from '@deepseek-ai/schemastery'
 
-import { DEFAULTS, PLUGIN_NAME, SERVER, buildEntry, normalizeConfig } from './entry.js'
+import { PLUGIN_NAME, SERVER_NAME } from './src/constants.js'
+import {
+  CONNECTION_COPY,
+  CONNECTION_KEY,
+  CONNECTION_OPERATIONS,
+  CONNECTION_PACKAGE,
+  createConnectionSource,
+  presentConnection,
+} from './src/connection-account.js'
+import { DEFAULTS, LIMITS, LOG_LEVELS, buildRegistration } from './src/connection-config.js'
+import { PLUGIN_ROOT, ensureRuntime, runtimeLayout } from './src/runtime.js'
+import { createCfturboService } from './src/service.js'
+
+export { API_VERSION } from './src/constants.js'
+export { CfturboError } from './src/errors.js'
 
 export const name = PLUGIN_NAME
-export const inject = ['mcpManager']
+
+/** The manager owns the live connection; ctx.tools backs the public service facade. */
+export const inject = ['mcpManager', 'tools']
 
 /**
- * Candidate CLI package directories used to load the same schemastery ESM
- * instance as the Loader. This mirrors the working local-plugin pattern in
- * pumpvalve-kb and falls back to no GUI schema if none can be resolved.
+ * Host Config schema. Every field is volatile so the plugin page can edit it
+ * through ctx.configForms; changes arrive live through loader/volatile-update.
+ * Connection changes rebuild the managed MCP registration.
  */
-function installCandidates() {
-  const out = []
-  const fromEnv = String(process.env.DSH_INSTALL_DIR || '').trim()
-  if (fromEnv) out.push(fromEnv)
-  const resources = String(process.resourcesPath || '').trim()
-  if (resources) out.push(join(resources, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh'))
-  const exe = String(process.execPath || '').trim()
-  if (exe) out.push(join(dirname(exe), 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh'))
-  const seen = new Set()
-  return out.filter((dir) => {
-    const key = dir.toLowerCase()
-    if (seen.has(key) || !existsSync(join(dir, 'package.json'))) return false
-    seen.add(key)
-    return true
-  })
-}
-
-async function loadSchema() {
-  const candidates = installCandidates()
-  if (candidates.length === 0) {
-    console.error('[cfturbo-mcp] DSH install directory not found; graphical Config unavailable')
-    return null
-  }
-  for (const dir of candidates) {
-    try {
-      const cjs = createRequire(join(dir, 'package.json')).resolve('@deepseek-ai/schemastery')
-      const esm = cjs.replace(/([\\/])index\.cjs$/, '$1index.mjs')
-      if (esm === cjs) continue
-      const mod = await import(pathToFileURL(esm).href)
-      return mod.default ?? mod
-    } catch {
-      // Try the next installation anchor.
-    }
-  }
-  try {
-    const mod = createRequire(join(candidates[0], 'package.json'))('@deepseek-ai/schemastery')
-    return mod.default ?? mod
-  } catch (err) {
-    console.error(`[cfturbo-mcp] schemastery unavailable; graphical Config disabled: ${err?.message || err}`)
-    return null
-  }
-}
-
-const z = await loadSchema()
-
-export const Config = z ? z.object({
-  pythonExe: z.string().default(DEFAULTS.pythonExe).volatile()
-    .description('Python interpreter that can import cfturbo_mcp (normally this project\'s .venv\\Scripts\\python.exe). On Windows its pythonw.exe sibling is selected automatically to avoid console windows'),
-  serverRoot: z.string().default(DEFAULTS.serverRoot).volatile()
-    .description('Optional source directory prepended to PYTHONPATH; may be empty when cfturbo-mcp is installed'),
-  stateDir: z.string().default(DEFAULTS.stateDir).volatile()
-    .description('Writable directory owned by the MCP server for SQLite, jobs, artifacts and logs'),
-  cfturboExe: z.string().default(DEFAULTS.cfturboExe).volatile()
-    .description('CFturbo executable checked by env_preflight'),
-  simericsPlusExe: z.string().default(DEFAULTS.simericsPlusExe).volatile()
-    .description('SimericsMP+ executable used for background solves, adopted manual-mesh runs and flow curves; the first mesh is built manually by the user in the GUI'),
-  simericsMpExe: z.string().default(DEFAULTS.simericsMpExe).volatile()
-    .description('Optional non-Plus SimericsMP executable'),
-  startupTimeoutMs: z.number().step(1).min(1000).max(600000).default(DEFAULTS.startupTimeoutMs).volatile()
-    .description('MCP connection and initial tool discovery timeout in milliseconds (1000-600000)'),
-  toolCallTimeoutMs: z.number().step(1).min(1000).max(3600000).default(DEFAULTS.toolCallTimeoutMs).volatile()
-    .description('Per-tool-call timeout in milliseconds (1000-3600000); long engineering work is submitted as a job'),
-  logLevel: z.string().default(DEFAULTS.logLevel).volatile()
-    .description('Server log level: DEBUG, INFO, WARNING, ERROR or CRITICAL'),
-}) : undefined
+export const Config = Schema.object({
+  cfturboExe: Schema.string().default(DEFAULTS.cfturboExe).volatile()
+    .description('CFturbo executable checked by env_preflight.'),
+  simericsPlusExe: Schema.string().default(DEFAULTS.simericsPlusExe).volatile()
+    .description(
+      'SimericsMP+ executable used for background solves, adopted manual-mesh runs and flow curves; '
+      + 'the first mesh is built manually by the user in the GUI.',
+    ),
+  simericsMpExe: Schema.string().default(DEFAULTS.simericsMpExe).volatile()
+    .description('Optional non-Plus SimericsMP executable.'),
+  startupTimeoutMs: Schema.number().step(1)
+    .min(LIMITS.startupTimeoutMs.min).max(LIMITS.startupTimeoutMs.max)
+    .default(DEFAULTS.startupTimeoutMs).volatile()
+    .description('MCP connection and initial tool discovery timeout in milliseconds.'),
+  toolCallTimeoutMs: Schema.number().step(1)
+    .min(LIMITS.toolCallTimeoutMs.min).max(LIMITS.toolCallTimeoutMs.max)
+    .default(DEFAULTS.toolCallTimeoutMs).volatile()
+    .description('Per-tool-call timeout in milliseconds; long engineering work is submitted as a job.'),
+  logLevel: Schema.union(LOG_LEVELS).default(DEFAULTS.logLevel).volatile()
+    .description('Server log level: DEBUG, INFO, WARNING, ERROR or CRITICAL.'),
+})
 
 /**
- * Register the server and re-register when volatile settings change. Disposing
- * the old registration is awaited by mcpManager; the pid is owned by DSH.
+ * Bootstrap the plugin-owned .venv and state directory, then publish the
+ * developer-facing service and manage the MCP registration.
+ *
+ * @param {object} ctx DSH Host plugin context.
+ * @param {object} [config] Plugin row configuration.
  */
-export function apply(ctx, config) {
-  let dispose = null
-  let last = ''
-  let lastError = ''
-  const mount = () => {
-    const values = normalizeConfig(config)
-    const entry = buildEntry(values)
-    if (!entry) {
-      if (dispose) dispose()
-      dispose = null
-      last = ''
-      console.error('[cfturbo-mcp] Python interpreter is empty; MCP server is not registered')
-      return
-    }
+export function apply(ctx, config = {}) {
+  const logger = ctx.logger ?? console
+  const runtime = ensureRuntime(runtimeLayout({ pluginRoot: PLUGIN_ROOT }), { logger })
+  applyWithRuntime(ctx, config, runtime)
+}
+
+/**
+ * Same as apply() with a pre-resolved runtime layout; exported for tests.
+ */
+export function applyWithRuntime(ctx, config = {}, runtime) {
+  const logger = ctx.logger ?? console
+
+  // The registration belongs to this plugin's lifetime: disabling or
+  // uninstalling the plugin unmounts the server and withdraws its tools.
+  // Connection fields are volatile; a change rebuilds this one registration.
+  let disposeRegistration
+  let mountedSnapshot = ''
+  let mountedRegistration
+  const mountConnection = () => {
+    const entry = buildRegistration(config, runtime)
     const snapshot = JSON.stringify(entry)
-    // Only skip when this exact snapshot is still live.  After a failed
-    // re-registration `last` is cleared, so reverting to the previously good
-    // config must reconnect instead of matching a stale snapshot.
-    if (snapshot === last && dispose !== null) return
-    try {
-      if (dispose) {
-        const previous = dispose
-        dispose = null
-        last = ''
-        previous()
-      }
+    if (disposeRegistration && snapshot === mountedSnapshot) return
+    const previousDispose = disposeRegistration
+    const previousEntry = mountedRegistration
+    if (previousDispose) {
       try {
-        mkdirSync(values.stateDir, { recursive: true })
-      } catch (err) {
-        console.error(`[cfturbo-mcp] cannot create state directory: ${err?.message || err}`)
+        previousDispose()
+      } catch (error) {
+        throw new Error(`cfturbo-mcp: cannot dispose the previous MCP server "${SERVER_NAME}"`, { cause: error })
       }
-      dispose = ctx.mcpManager.register(SERVER, entry)
-      last = snapshot
-      lastError = ''
-      console.error(`[cfturbo-mcp] registered MCP server ${SERVER}: ${entry.command}`)
-    } catch (err) {
-      lastError = String(err?.message || err)
-      console.error(`[cfturbo-mcp] failed to register MCP server: ${lastError}`)
-      last = ''
+      disposeRegistration = undefined
+      mountedSnapshot = ''
+      mountedRegistration = undefined
+    }
+    try {
+      disposeRegistration = ctx.mcpManager.register(SERVER_NAME, entry)
+      mountedSnapshot = snapshot
+      mountedRegistration = entry
+      console.error(`[cfturbo-mcp] registered MCP server ${SERVER_NAME}: ${entry.command}`)
+    } catch (error) {
+      // The previous registration has already been withdrawn. Restore it before
+      // reporting the failure so a rejected hot update does not leave this
+      // active plugin without a managed server.
+      if (previousEntry !== undefined) {
+        try {
+          disposeRegistration = ctx.mcpManager.register(SERVER_NAME, previousEntry)
+          mountedSnapshot = JSON.stringify(previousEntry)
+          mountedRegistration = previousEntry
+        } catch (rollbackError) {
+          logger.error('[cfturbo-mcp] failed to restore the previous MCP registration', rollbackError)
+        }
+      }
+      throw new Error(`cfturbo-mcp: cannot register MCP server "${SERVER_NAME}"`, { cause: error })
     }
   }
-  mount()
-  ctx.on('loader/volatile-update', mount)
+  mountConnection()
+
+  // Show live connection status and a Reconnect/Retry action on the plugin's
+  // own page through the official connector-account registry. The Host keeps
+  // the connection; the browser only receives the display and sends actions.
+  const connection = createConnectionSource(ctx, SERVER_NAME)
+  ctx.inject(['connectorAccounts'], (scope) => {
+    scope.effect(() => scope.connectorAccounts.register({
+      key: CONNECTION_KEY,
+      packageName: CONNECTION_PACKAGE,
+      source: connection,
+      operations: CONNECTION_OPERATIONS,
+      copy: CONNECTION_COPY,
+      present: presentConnection,
+    }), 'cfturbo-mcp: Plugins page connection')
+  })
+
+  ctx.on('loader/volatile-update', () => {
+    try {
+      mountConnection()
+    } catch (error) {
+      logger.error('[cfturbo-mcp] failed to apply a connection setting change', error)
+    }
+  })
+
+  // ctx.provide registers a Cordis service owned by the current plugin fiber.
+  // Consumers declare inject: ['cfturbo'] and receive this object as ctx.cfturbo.
+  ctx.provide('cfturbo', createCfturboService(ctx))
+
   ctx.effect(() => () => {
-    if (dispose) dispose()
-    dispose = null
+    if (disposeRegistration) {
+      try {
+        disposeRegistration()
+      } catch {
+        // mcpManager may already have withdrawn the registration on unload.
+      }
+      disposeRegistration = undefined
+      mountedRegistration = undefined
+      mountedSnapshot = ''
+    }
   })
 }

@@ -1,35 +1,62 @@
 {
   "name": "@local/cfturbo-mcp-connection",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Connects the local CFturbo MCP server over stdio and exposes it to DSH tools as mcp__cfturbo__*.",
-  "keywords": ["dsh", "mcp", "cfturbo", "simerics", "pump", "cfd"],
+  "description": "Connects DSH to the local CFturbo MCP server, bootstraps the plugin-local Python runtime and DSH state directory, shows connection status, edits application paths, and exposes ctx.cfturbo.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "mcp",
+    "cfturbo",
+    "simerics",
+    "pump",
+    "cfd"
+  ],
+  "license": "MIT",
+  "types": "./types/index.d.ts",
   "exports": {
-    ".": "./index.js",
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./index.js"
+    },
     "./client": "./client.js",
+    "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
-    "entry.js",
     "client.js",
+    "src",
+    "types",
     "cordis.patch.yml",
     "locale/*.json",
+    "docs",
     "icon.svg",
-    "docs/DETAIL.md",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.21.0"
+  },
+  "engines": {
+    "dsh": "^0.4.0-rc.1"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-plugin-manager"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
     }
   }
 }

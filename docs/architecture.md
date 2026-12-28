@@ -7,7 +7,7 @@
 项目交付两个相互独立、通过 MCP 协议连接的部件：
 
 1. **`cfturbo-mcp` Python MCP Server**：操作 CFturbo、SimericsMP，管理不可变设计/工件、持久化作业和计算结果。
-2. **`@local/cfturbo-mcp-connection` DSH 插件**：只负责把本机 MCP Server 以 stdio 登记给 DSH、提供配置表单和固定工具命名空间，不在 JavaScript 里重写 CFD 业务。
+2. **`@local/cfturbo-mcp-connection` DSH 插件**：把本机 MCP Server 以 stdio 登记给 DSH，负责插件页连接状态、配置表单、固定工具命名空间与 `ctx.cfturbo` 公共服务，不在 JavaScript 里重写 CFD 业务。
 
 当前可用的工程链路是：
 
@@ -31,8 +31,8 @@ Windows 交互桌面
 │  ├─ DSH mcpManager
 │  │    └─ stdio ── python -m cfturbo_mcp serve --stdio ...（每个 DSH 实例一个）
 │  └─ DSH 插件 @local/cfturbo-mcp-connection
-│       ├─ Host index.js：登记/撤销 MCP Server、传入启动参数
-│       └─ Client client.js：plugins.row.config 配置表单
+│       ├─ Host index.js：登记/撤销 MCP Server、连接状态区、ctx.cfturbo
+│       └─ Client client.js：plugins.bundle.settings 连接设置
 │
 ├─ MCP Server 进程（Python，stdio）
 │  ├─ mcp_server/tools → application 服务（校验输入、返回 job_id/同步结果）
@@ -146,16 +146,21 @@ cfturbo-mcp/
 │
 ├─ scripts/terminal_worker.ps1    # 在用户手动打开的 Windows Terminal 中运行的一次性 worker
 ├─ dsh-plugin/
-│  ├─ package.json
-│  ├─ cordis.patch.yml
-│  ├─ entry.js                    # 纯配置规整与 stdio 登记条目构造
-│  ├─ index.js                    # Host：Config schema、mcpManager 登记/重登记
-│  ├─ client.js                   # Client：plugins.row.config 配置表单
+│  ├─ package.json / cordis.patch.yml
+│  ├─ index.js                    # Host：Config、连接、状态区、ctx.cfturbo
+│  ├─ src/
+│  │  ├─ constants.js             # 包名、row/server/namespace 与 API 版本
+│  │  ├─ connection-config.js     # 纯配置规整、pythonw 选择与 stdio 条目
+│  │  ├─ runtime.js               # 插件 .venv/.dsh 状态目录布局与自动初始化
+│  │  ├─ connection-account.js    # 官方 connector-account 状态源与重连
+│  │  ├─ service.js               # ctx.cfturbo：status/listTools/callTool
+│  │  └─ errors.js                # CfturboError
+│  ├─ types/index.d.ts            # 自研工具类型与 Context.cfturbo 扩展
+│  ├─ client.js                   # Client：plugins.bundle.settings + configForms
 │  ├─ locale/zh.json / en.json
-│  ├─ icon.svg
-│  ├─ docs/DETAIL.md
-│  ├─ README.md
-│  └─ test/entry.test.mjs
+│  ├─ icon.svg / LICENSE
+│  ├─ docs/DETAIL.md / README.md
+│  └─ test/                       # run.mjs 与纯 Node 测试
 ├─ tests/                         # 扁平 pytest 文件：test_*.py（含 test_mcp_stdio.py）
 ├─ docs/
 │  ├─ architecture.md             # 本文
@@ -291,46 +296,100 @@ Simerics 作业由 `<stateDir>/runtime/locks/simerics.lock` 上的 OS 文件锁�
 
 ## 9. DSH 插件结构（当前实现）
 
-### Host `index.js` / `entry.js`
+插件形态参考同级仓库 `@local/designcenter-mcp`：bundle 只插入本插件一行，插件自己用
+`ctx.mcpManager.register('cfturbo', ...)` 持有连接，用官方 `ctx.connectorAccounts` 显示
+实时状态，并通过 `ctx.cfturbo` 向自研工具暴露公开调用接口。插件不提供逐工具开关，
+也不注册 Agent 工具限制或执行 guard。
 
-- `entry.js` 是不依赖 DSH 的纯配置转换：`normalizeConfig` 读取普通值或 `.get()` volatile ref；`buildEntry` 生成传给 `ctx.mcpManager.register('cfturbo', ...)` 的 stdio 条目。`SERVER = 'cfturbo'` 固定，所以工具名是 `mcp__cfturbo__*`。
+### Host `index.js` / `src/*`
+
+- `src/constants.js` 固定 `PLUGIN_NAME='cfturbo-mcp'`、`PACKAGE_NAME`、
+  `SERVER_NAME='cfturbo'`、`TOOL_PREFIX='mcp__cfturbo__'` 与 `API_VERSION=1`。
+- `src/connection-config.js` 是不依赖 DSH 的纯配置转换：`normalizeConfig` 读取普通值或
+  `.get()` volatile ref；`buildRegistration` 生成传给 `ctx.mcpManager.register('cfturbo', ...)`
+  的 stdio 条目。Python 与状态目录不再来自配置，而是来自 `src/runtime.js` 的运行时布局。
+- `src/runtime.js` 固定插件根目录下的 `.venv` 与 `<DSH_HOME>/dsh-runtimes/cfturbo-mcp`：
+  `runtimeLayout()` 推导 `pythonExe`、`stateDir` 并向上定位包含 `pyproject.toml` 的
+  `cfturbo-mcp` 项目根；`ensureRuntime()` 在插件首次启用/安装时创建 `.venv` 和状态目录。
+  创建 venv 优先使用 DSH `dsh-primary-runtime` 自带 Python；正常 venv 失败时回退
+  `--without-pip --system-site-packages`。随后优先调用 `uv pip install -e <项目根>`，找不到
+  uv 或失败时回退 pip，最后验证 `import cfturbo_mcp`。`uv` 缓存位于项目根 `.uv-cache` 时
+  传给安装命令，避免依赖用户缓存权限。Windows 上工作区可能继承 Low 完整性标签；若
+  `.venv` 的 Python 不是 Medium，`ensureRuntime()` 用 `icacls` 将 `.venv` 递归设为
+  Medium，确保子进程能写入 `.dsh/dsh-runtimes/cfturbo-mcp`。
 - 实际登记条目形状：
 
 ```js
 {
   transport: 'stdio',
-  command: effectivePythonExe,           // Windows 上优先使用同目录 pythonw.exe
+  command: pluginVenvPython,             // Windows 上优先使用 .venv 同目录 pythonw.exe
   args: [
     '-m', 'cfturbo_mcp', 'serve', '--stdio',
-    '--state-dir', stateDir,          // Host 已解析为绝对路径
+    '--state-dir', stateDir,          // <DSH_HOME>/dsh-runtimes/cfturbo-mcp
     '--log-level', logLevel,
     // 仅在非空时追加：'--cfturbo-exe', '--simerics-plus-exe', '--simerics-mp-exe'
   ],
-  cwd: stateDir,                       // 与 --state-dir 同一个绝对路径
+  cwd: stateDir,                       // 与 --state-dir 同一个目录
   env: {
     PYTHONUTF8: '1',
     PYTHONIOENCODING: 'utf-8',
-    // 仅当 serverRoot 非空：PYTHONPATH: serverRoot
   },
   startupTimeoutMs,
   toolCallTimeoutMs,
 }
 ```
 
-- `pythonExe` 为空时 `buildEntry` 返回 `null`，Host 不登记并输出明确诊断；其余应用路径为空时省略对应 `--*-exe` 参数，由 Python 侧默认值/环境变量解析。
-- Windows 上配置 `python.exe` 且同目录存在 `pythonw.exe` 时，`buildEntry` 自动把登记命令改为 `pythonw.exe`，避免 MCP Server 弹出控制台窗口。DSH 的 stdio 传输会重定向三个标准流，`pythonw.exe` 仍可正常完成 MCP 握手与工具调用；找不到 `pythonw.exe` 或使用其他启动器时保持原命令。后台 worker 的 Python 入口在 [launcher.py](../src/cfturbo_mcp/jobs/launcher.py) 中采用相同选择规则。
-- `stateDir` 默认值与 Python `config._default_state_dir()` 一致：`CFTURBO_MCP_STATE_DIR` → Windows `%LOCALAPPDATA%\cfturbo-mcp` → `~/.cfturbo-mcp`；`~` 前缀展开，显式相对路径在 Host 用 `resolve()` 解析一次，同时作为 `cwd` 与 `--state-dir`，避免 Python 进入新目录后二次解析。
-- 超时默认启动 30000 ms、工具调用 60000 ms；Config schema 为 `z.number().step(1).min(1000)`，并分别 `.max(600000)` / `.max(3600000)`。`normalizeConfig` 中空串、`null`、`undefined`、非有限值回退默认值；有效数字截断取整并夹到 `[1000, max]`（与客户端表单和 schema 一致）。
-- `apply(ctx, config)` 在加载时登记；监听 `loader/volatile-update` 重新规整配置，仅当条目快照变化时先调用旧 disposer 再重新 `register`。登记失败会清空快照，恢复到旧配置时仍能重新连接。`ctx.effect` 在卸载时撤销登记。`stateDir` 在登记前尝试 `mkdirSync(..., {recursive:true})`，失败只记日志不阻止登记。
+- 插件 `.venv` 的 Windows 解释器为 `.venv/Scripts/python.exe`，同目录存在 `pythonw.exe` 时
+  `preferBackgroundPython` 自动把登记命令改为 `pythonw.exe`，避免 MCP Server 弹出控制台
+  窗口。stdio 仍通过重定向标准流工作；找不到 sibling 时保持原命令。后台 worker 在
+  [launcher.py](../src/cfturbo_mcp/jobs/launcher.py) 使用相同规则。
+- 状态目录固定为 `<DSH_HOME>/dsh-runtimes/cfturbo-mcp`（未设置 `DSH_HOME` 时
+  `~/.dsh/dsh-runtimes/cfturbo-mcp`），由 `ensureRuntime()` 递归创建，并同时作为 `cwd` 与
+  `--state-dir`。旧 `.runtime-dsh` 与旧 profile 的 `stateDir` 配置不再被插件读取。
+- Host Config schema 直接 `import Schema from '@deepseek-ai/schemastery'` 并声明依赖；
+  只有三个应用路径、两个超时与日志级别，全部 `volatile`；`pythonExe`、`serverRoot`、
+  `stateDir` 已从 schema 删除。
+  两个超时由 schema 严格限制在 1000–600000 / 1000–3600000 ms；`logLevel` 由
+  schema 枚举限制为五个大写级别，无效配置在加载时失败而不是静默改写。`normalizeConfig`
+  仍保留对空值/非法值的安全回退和夹取，供绕过 schema 的直接调用使用。
+- `apply(ctx, config)` 在加载时登记；监听 `loader/volatile-update` 重新规整配置，仅当条目
+  快照变化时先撤销旧登记再 `register`。登记失败会尝试恢复上一份成功登记，避免热更新失败
+  留下空连接。`apply` 先调用 `ensureRuntime()` 创建/补齐 `.venv` 与状态目录，再把运行时
+  布局交给登记逻辑；`applyWithRuntime()` 接受已解析布局供测试注入。插件卸载时撤销登记与
+  其 disposer。
 - 默认本地 stdio 传输：不监听端口、不发 token、无远程认证；安全边界是本机 Windows 用户。不读写 MCP SQLite。
+
+### 连接状态区与 `ctx.cfturbo`
+
+- `src/connection-account.js` 用 `ctx.mcpManager.list()` 与 `mcp-manager/status` 生成官方
+  connector-account 视图，映射 `connected`、`connecting`/`reconnecting`、`closed`、各类
+  `failed`、`waiting-credentials` 等状态；`retry` 操作调用
+  `ctx.mcpManager.restart('cfturbo')`，不创建第二条连接；未登记时页面显示检查中。
+- `src/service.js` 创建冻结的 `ctx.cfturbo`：`status()` 汇总本插件 server 状态；
+  `listTools(scope?)` 只返回前缀匹配的 DSH 工具；`callTool(name,args,options)` 校验
+  命名空间与 JSON 参数，并通过
+  `ctx.tools.execute()` 发起单个 `tool-call`（带可选 `agent`/`signal`，不带 nested log），
+  复用 DSH 策略、审批、取消与 guard。错误码包括 `INVALID_ARGUMENT`、`INVALID_RESULT`、
+  `UPSTREAM_ERROR`。
+- `types/index.d.ts` 给自研工具作者提供类型并从 `@deepseek-ai/cordis` 扩展
+  `Context.cfturbo`。
 
 ### Client `client.js` 与 locale
 
-- 通过 `ctx.slots.inject('plugins.row.config', ...)` 注册现有插件配置页表单（`key: '@local/cfturbo-mcp-connection#cfturbo-mcp'`），`ctx.locale.register` 注册中英文字典（`locale/zh.json`、`locale/en.json` 为插件管理器 meta 文案）。
-- 表单字段：Python 解释器、源码目录 `serverRoot`、状态目录 `stateDir`、CFturbo 可执行文件、SimericsMP+、SimericsMP（可选）、启动超时、工具调用超时、日志级别。
-- 数值保存规则与 Host 一致：空/非数字回退默认值，其余夹到启动 `[1000, 600000]`、工具调用 `[1000, 3600000]` 后取整；提示文案写明范围与默认值。保存/恢复默认通过 `form.mutate` 写入 volatile 配置，保存后 Host 重登记连接。
-- CFturbo 提示说明按需的一次性 Windows Terminal worker；Simerics 提示说明后台求解、已登记的手工 GUI 网格运行与曲线，不再宣称插件自动建网格。
-- 没有凭据表单；不读写 `ctx.remote.credentials`。插件包不包含本机开发者绝对路径，`cordis.patch.yml` 的 `config: {}` 为空，安装后在配置页填写 Python 等路径。
+- 通过 `ctx.slots.inject('plugins.bundle.settings', ...)` 注册 `cfturbo-mcp-settings`（id、
+  order 10），用 `ctx.configForms.get('cfturbo-mcp')` 读取/保存 Host 表单的同一 revision；
+  不再注册 `plugins.row.config`。连接状态由 Host 的 connector-account 注册自动渲染在设置区
+  上方。`ctx.locale.register` 注册中英文字典（`locale/zh.json`、`locale/en.json` 为插件
+  管理器 meta 文案）。
+- 页面字段：CFturbo、SimericsMP+、SimericsMP（可选）、启动超时、工具调用超时、日志级别；
+  三个路径字段与日志级别整行，两个超时并排。应用路径允许留空并走 Python 侧默认；数值必须
+  是范围内整数，日志级别限制为五个大写值（输入小写时保存为大写）。无效值禁用保存，不发
+  mutate。页面不提供 Python、源码、状态目录或工具开关字段。
+- 保存只写 sparse override：偏离继承值的字段写 `set`，变回继承值时写 `unset`；字段
+  「恢复默认」只改草稿，仍需统一保存。页面不提供工具开关区。
+- 无凭据表单；不读写 `ctx.remote.credentials`。插件包不包含本机
+  开发者绝对路径，`cordis.patch.yml` 的 `config: {}` 为空；应用路径可在设置页修改，Python
+  与状态目录由运行时自动管理。
 
 ### Python 侧配置对应
 
@@ -339,7 +398,19 @@ Python `ServerConfig.from_values` 支持 `--state-dir`、`--cfturbo-exe`、`--si
 ## 10. 测试、验证与历史设计取舍
 
 - Python 测试是 `tests/test_*.py` 的扁平 pytest 集合，覆盖配置、参数/批处理、设计与溯源、作业/锁/终端 broker、手工网格登记、求解器设置、曲线、NPSH、结果解析/序列、模型边界与 `test_mcp_stdio.py` 的 23 工具 stdio 契约；`validation/evidence/` 保存真实 CFturbo/Simerics 运行日志与基线，供解析回归与历史审计。
-- Node 插件测试是 `dsh-plugin/test/entry.test.mjs`：覆盖命名空间/包清单、配置规整、volatile ref、超时上下界与空值回退、默认状态目录、登记/释放/失败恢复、相对 `stateDir` 解析以及 schema/locale 文案断言。运行 `node --test dsh-plugin/test/*.test.mjs`；若运行器因受限环境 `spawn EPERM`，直接运行 `node dsh-plugin/test/entry.test.mjs` 执行同一组断言。
+- Node 插件测试位于 `dsh-plugin/test/`（`run.mjs` 顺序导入全部测试，避免 `node --test`
+  在受限环境因 `spawn EPERM` 失败）。50 项测试覆盖：配置默认值/规整/pythonw 选择/超时夹取、
+  `.venv` 与 `.dsh/dsh-runtimes/cfturbo-mcp` 路径推导、旧配置字段忽略、
+  Config schema 的 volatile 与拒绝无效值、包清单/row/server 命名空间、登记与卸载、冲突
+  回滚、`ctx.cfturbo` 的状态/列表/调用/错误、connector-account 状态映射/重连，
+  以及 Client 的 slot/configForms 注册、字段渲染、校验、稀疏保存、恢复默认、Host 刷新合并、
+  摘要视图与无工具开关断言。运行命令：
+
+```powershell
+cd dsh-plugin
+$env:ELECTRON_RUN_AS_NODE = '1'
+& $env:DSH_NODE_EXECUTABLE test/run.mjs
+```
 - 历史阶段文档（`docs/milestone-*.md`、`docs/engineering-validation-flow015.md`）记录当时的工具集合、自动 GUI 实验或旧 verdict 文案；它们不代表当前契约。当前契约以本文第 6 节、`mcp_server/server.py` 注册结果和 `tests/test_mcp_stdio.py` 的集合断言为准。
 - 保留下来的设计背景：CFturbo 许可证要求交互式终端上下文，Simerics 无界面首次建网格存在 MGI 风险，所以选择“人工执行 GUI/终端关键步骤 + 脚本化校验/哈希绑定 + 异步 worker/持久化”的架构；不再尝试维护自动 GUI 点击或自动弹终端。
 

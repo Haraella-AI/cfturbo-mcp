@@ -1,9 +1,13 @@
 # CFturbo MCP connection — local stdio server.
 #
+# The bundle inserts only this plugin. The Host entry owns the managed MCP
+# registration, the Plugins-page connection section, and the ctx.cfturbo
+# developer service.
+#
 # The row id and code-side server name are stable contracts:
 #   id: cfturbo-mcp, mcpManager name: cfturbo  =>  mcp__cfturbo__*
 # No machine-specific paths are shipped here. Configure the Python interpreter
-# and application paths in Plugins > CFturbo design control.
+# and application paths in the plugin's settings page.
 - insert:
     - id: cfturbo-mcp
       name: '@local/cfturbo-mcp-connection'
