@@ -204,6 +204,7 @@ class SimericsCaseService:
                     "mesh_bound": after["mesh_binding"]["bound"],
                     "design_id": after["mesh_binding"].get("design_id"),
                     "export_job_id": after["mesh_binding"].get("export_job_id"),
+                    "manual_guidance": _mesh_manual_guidance(after),
                 }
             if info["mesh_state"] == "needs_gui_first_mesh":
                 if info["missing_stls"] or info["invalid_references"]:
@@ -242,6 +243,7 @@ class SimericsCaseService:
                         "stl_count": baseline["stl_count"],
                     },
                     "design_origin": baseline.get("design_origin"),
+                    "manual_guidance": _mesh_manual_guidance(after),
                 }
             raise SimericsRunError(f"cannot prepare a case in state {info['mesh_state']}")
         except Exception:

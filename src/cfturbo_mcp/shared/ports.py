@@ -35,7 +35,11 @@ class CfturboCodecPort(Protocol):
 
     def parse_result(self, path: Path) -> dict[str, object]: ...
 
+    def parse_performance(self, path: Path) -> dict[str, object]: ...
+
     def read_version(self, cft_path: Path) -> str: ...
+
+    def resolve_batch_component(self, cft_path: Path) -> dict[str, object]: ...
 
     def render_update_batch(
         self,
@@ -44,4 +48,8 @@ class CfturboCodecPort(Protocol):
         output_file: str,
         updates_internal: dict[ParameterKey, Number],
         version: str = "2026.2",
+        component_name: str | None = None,
+        include_performance_1d: bool = False,
+        include_geometry_constraints: bool = False,
+        performance_base_name: str = "performance",
     ) -> str: ...

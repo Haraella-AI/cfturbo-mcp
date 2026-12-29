@@ -11,6 +11,8 @@ Use `-Once -ExitHost` for on-demand operation: it handles one pending request,
 then closes the interactive PowerShell/Windows Terminal window. The MCP
 server reports this command and never launches a terminal by itself because
 programmatically created terminals were rejected by the CFturbo license.
+For candidate-evaluation batches, non-final requests carry `drain_grace_s`;
+the one-shot worker waits that long for the next queued request before closing.
 
 This is a narrow file-spool executor, not a generic shell: only two typed
 requests are accepted and all paths must be inside <StateDir>\jobs.
@@ -268,11 +270,15 @@ if ($Once -and $StartupDelayMilliseconds -gt 0) {
 Write-Heartbeat -Force
 Write-Host "CFTURBO_TERMINAL_WORKER READY worker_id=$($script:workerId) pid=$PID state_dir=$StateDir"
 $waitStarted = [DateTime]::UtcNow
+# Keep the optional explicit target separate from the per-request id assigned
+# inside the loop. PowerShell variable names are case-insensitive, so reusing
+# $requestId here would overwrite the $RequestId parameter.
+$targetRequestId = $RequestId
 try {
     while ($true) {
         Write-Heartbeat
-        if ($Once -and -not [string]::IsNullOrWhiteSpace($RequestId)) {
-            $targetPath = Join-Path $requestsDir "$RequestId.json"
+        if ($Once -and -not [string]::IsNullOrWhiteSpace($targetRequestId)) {
+            $targetPath = Join-Path $requestsDir "$targetRequestId.json"
             $files = @()
             if (Test-Path -LiteralPath $targetPath -PathType Leaf) { $files = @(Get-Item -LiteralPath $targetPath) }
         } else {
@@ -300,12 +306,12 @@ try {
             Remove-Item -LiteralPath $requestPath -Force -ErrorAction SilentlyContinue
             continue
         }
-        $requestId = [string]$request.request_id
-        if ($requestId -notmatch '^req_[0-9]+_[0-9a-fA-F]+$') {
+        $claimedRequestId = [string]$request.request_id
+        if ($claimedRequestId -notmatch '^req_[0-9]+_[0-9a-fA-F]+$') {
             Remove-Item -LiteralPath $requestPath -Force -ErrorAction SilentlyContinue
             continue
         }
-        $responsePath = Join-Path $responsesDir "$requestId.json"
+        $responsePath = Join-Path $responsesDir "$claimedRequestId.json"
         if (Test-Path -LiteralPath $responsePath) {
             Remove-Item -LiteralPath $requestPath -Force -ErrorAction SilentlyContinue
             continue
@@ -329,7 +335,7 @@ try {
             continue
         }
         $script:workerState = 'busy'
-        $script:busyRequest = $requestId
+        $script:busyRequest = $claimedRequestId
         Write-Heartbeat -Force
         try {
             $receipt = Invoke-CFturboRequest $request
@@ -342,7 +348,29 @@ try {
             Write-Heartbeat -Force
             Remove-Item -LiteralPath $requestPath -Force -ErrorAction SilentlyContinue
         }
-        if ($Once) { break }
+        if ($Once) {
+            # A candidate-evaluation job submits several sequential requests.
+            # Its non-final requests carry drain_grace_s so this one-shot
+            # interactive worker stays alive for the immediately following
+            # point instead of requiring another manually opened terminal.
+            $drainSeconds = 0.0
+            if ($null -ne $request.payload -and $request.payload.ContainsKey('drain_grace_s')) {
+                try { $drainSeconds = [double]$request.payload['drain_grace_s'] } catch { $drainSeconds = 0.0 }
+            }
+            if ([string]::IsNullOrWhiteSpace($targetRequestId) -and $drainSeconds -gt 0) {
+                $drainDeadline = [DateTime]::UtcNow.AddSeconds([Math]::Min($drainSeconds, 300.0))
+                $nextRequestSeen = $false
+                while ([DateTime]::UtcNow -lt $drainDeadline) {
+                    Write-Heartbeat
+                    $pending = @(Get-ChildItem -LiteralPath $requestsDir -Filter 'req_*.json' -File -ErrorAction SilentlyContinue)
+                    if ($pending.Count -gt 0) { $nextRequestSeen = $true; break }
+                    Start-Sleep -Milliseconds $PollMilliseconds
+                }
+                if (-not $nextRequestSeen) { break }
+            } else {
+                break
+            }
+        }
     }
 } finally {
     $current = Read-JsonOrNull $workerFile

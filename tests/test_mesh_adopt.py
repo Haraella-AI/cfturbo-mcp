@@ -68,6 +68,9 @@ def test_adopt_prepared_manual_mesh_binds_hash_and_can_be_used_by_sim_run(tmp_pa
     assert prepared["mesh_source_baseline"]["export_spro_sha256"] == hashlib.sha256(fresh_bytes).hexdigest()
     assert prepared["mesh_source_baseline"]["geometry_sha256"] == prepared["geometry_sha256"]
     assert prepared["mesh_source_baseline"]["stl_count"] == 1
+    assert any("GUI-only" in line for line in prepared["manual_guidance"])
+    assert any("sim_adopt_gui_mesh" in line for line in prepared["manual_guidance"])
+    assert "next_step" not in prepared
 
     before_inspect = runtime.simerics.inspect_case(str(prepared_spro))
     assert before_inspect["mesh_state"] == "needs_gui_first_mesh"

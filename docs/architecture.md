@@ -235,7 +235,7 @@ composition / worker / __main__ 是外层入口与装配点，可依赖具体模
 ### 作业提交与生命周期
 
 - 异步工具调用 `JobLauncher.submit(operation, resource, payload)`：先落盘 `jobs/<job_id>/request.json` 并在同一创建步骤中提交 SQLite `queued` 作业；文件或数据库任一步失败都会回滚本次目录/行。随后用 `subprocess.Popen` 启动独立 `pythonw -m cfturbo_mcp worker <job_id> --state-dir ...`（Windows 上优先使用当前解释器同目录的 `pythonw.exe`，不存在时回退 `python.exe`；仍使用 `CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS`，cwd 为状态目录，stdout/stderr 写 `worker.log`），启动失败会把作业标为 interrupted。
-- `worker.py` 的实际 operation 分派表为：`cft_apply_updates`、`cft_export_simerics`、`sim_run`、`sim_continue`、`pump_curve_run`、`pump_npsh_run`。其余操作（含旧 `sim_mesh`）不会被执行，作业失败。
+- `worker.py` 的实际 operation 分派表为：`cft_apply_updates`、`cft_evaluate_candidates`、`cft_export_simerics`、`sim_run`、`sim_continue`、`pump_curve_run`、`pump_npsh_run`。其余操作（含旧 `sim_mesh`）不会被执行，作业失败。
 - worker 以原子 `claim` 取得租约（30 秒）并定期心跳续租，因此重复 worker 不会重复执行同一作业；每次状态迁移写 `job_events`。
 - 取消：`job_cancel` 标记取消请求；worker 在下一次控制检查点终止属于该作业的进程树，最终转为 `cancelled`。job 创建的 design/design_link 先写为 provisional（`active=0`），只有同一 SQLite 事务把作业提交为 `succeeded` 时才整体激活；失败、取消或恢复为 interrupted 时不会暴露这些效果。
 - 启动恢复：MCP Server 启动时调用 `recover_stale_jobs()`，把租约丢失/worker 未启动的作业标记为 `interrupted`，并在同一事务隐藏其 provisional 设计效果。Windows 进程身份由创建时间时间戳核对，避免 PID 复用导致误判存活。
@@ -251,7 +251,7 @@ composition / worker / __main__ 是外层入口与装配点，可依赖具体模
 | `mcp_server/tools/system.py` | `env_preflight`、`job_get`、`job_cancel` | 同步查询 | `modules/preflight/service.py`、`modules/jobs/service.py`、`terminal_broker.health/manual_command` |
 | `mcp_server/tools/desktop.py` | `app_list_windows`、`app_screenshot` | 同步只读 | `modules/desktop/service.py`、`integrations/windows/screenshot.py`、工件库 |
 | `mcp_server/tools/designs.py` | `design_register`、`design_inspect`、`candidate_fork` | 同步 | `modules/designs/service.py`、`integrations/cfturbo/codec.py`、`integrations/storage/designs.py` |
-| `mcp_server/tools/cfturbo.py` | `cft_parameters`、`cft_apply_updates`、`cft_export_simerics` | 参数目录同步；更新/导出提交 job | `modules/cfturbo/service.py`、`integrations/cfturbo/batch.py`、`integrations/windows/terminal_broker.py` |
+| `mcp_server/tools/cfturbo.py` | `cft_parameters`、`cft_apply_updates`、`cft_evaluate_candidates`、`cft_export_simerics` | 参数目录同步；单点更新/批量评估/导出提交 job | `modules/cfturbo/service.py`、`integrations/cfturbo/batch.py`、`integrations/windows/terminal_broker.py` |
 | `mcp_server/tools/simerics_cases.py`、`simerics_runs.py`、`simerics_results.py` | `sim_inspect_case`、`sim_prepare_case`、`sim_adopt_gui_mesh`、`sim_set_operating_point`、`sim_set_solver`、`sim_run`、`sim_continue`、`sim_get_results`、`sim_inspect_results`、`sim_analyze` | 检查/准备/登记/派生/设置/查询同步；`sim_run`、`sim_continue` 提交 job | `modules/simerics/service.py` 门面及其 `cases/runs/results.py`、`integrations/simerics/*`（`case/controls/solver_controls/platform/results/runner`） |
 | `mcp_server/tools/experiments.py` | `pump_curve_run` | 提交 job | `modules/simerics/experiments.py`、Simerics runner/results、工件库 |
 | `mcp_server/tools/npsh.py` | `pump_npsh_run` | 提交 job | `modules/simerics/npsh.py`、Simerics runner/results、工件库 |
@@ -260,7 +260,7 @@ composition / worker / __main__ 是外层入口与装配点，可依赖具体模
 
 ### 异步工具约定
 
-`cft_apply_updates`、`cft_export_simerics`、`sim_run`、`sim_continue`、`pump_curve_run`、`pump_npsh_run` 立即返回提交回执，例如：
+`cft_apply_updates`、`cft_evaluate_candidates`、`cft_export_simerics`、`sim_run`、`sim_continue`、`pump_curve_run`、`pump_npsh_run` 立即返回提交回执，例如：
 
 ```json
 {

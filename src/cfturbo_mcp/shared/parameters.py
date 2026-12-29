@@ -14,6 +14,15 @@ from dataclasses import asdict, dataclass
 type Number = int | float
 type ParameterKey = tuple[tuple[str, ...], str]
 
+# Geometry facts exported by CFturbo's batch <Output> block. These are read-only
+# 1D/geometry results, not writable parameters.
+GEOMETRY_CONSTRAINT_KEYS: tuple[str, ...] = (
+    "max_sphere_radius_m",
+    "blade_to_blade_distance_le_m",
+    "blade_to_blade_distance_te_m",
+    "hub_to_shroud_distance_te_m",
+)
+
 
 @dataclass(frozen=True, slots=True)
 class CftParameterSpec:
@@ -29,6 +38,9 @@ class CftParameterSpec:
     positive: bool = True
     maximum: float | None = None
     emit_unit: bool = True
+    xml_unit: str | None = None
+    array_count: int | None = None
+    array_indices: tuple[int, ...] = ()
     # Path below CFturboProject in an Updates block.  Most parameters use the
     # project path directly; PolyList wrappers are omitted by CFturbo's batch
     # format, and component nodes are addressed directly.
@@ -45,6 +57,10 @@ class CftParameterSpec:
     @property
     def effective_batch_parent(self) -> tuple[str, ...]:
         return self.batch_parent if self.batch_parent is not None else self.parent
+
+    @property
+    def xml_unit_name(self) -> str:
+        return self.xml_unit if self.xml_unit is not None else self.unit
 
     def validate_external(self, value: object) -> Number:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -96,6 +112,7 @@ _DESIGN_POINT = ("DesignPoint_Pump",)
 _IMPELLER = ("PolyList_CFturboDesign", "CFturboDesign_RadialImpeller")
 _MAIN_DIMENSIONS = (*_IMPELLER, "MainDimensions", "MainDimensionsElement")
 _BLADE_PROPERTIES = (*_IMPELLER, "BladeProperties")
+_BLADE_ML = (*_BLADE_PROPERTIES, "BladePropsArray", "BladePropsML")
 
 
 PARAMETERS: tuple[CftParameterSpec, ...] = (
@@ -211,12 +228,81 @@ PARAMETERS: tuple[CftParameterSpec, ...] = (
         emit_unit=False,
         batch_parent=_BLADE_PROPERTIES,
     ),
+    CftParameterSpec(
+        id="impeller.blade_angle_le_deg",
+        parent=_BLADE_ML,
+        xml_tag="Beta1",
+        xml_type="Float",
+        unit="deg",
+        xml_unit="rad",
+        caption="Blade angle leading edge",
+        description="Uniform blade angle at the leading edge (hub and shroud written equal)",
+        group="impeller_blade_angles",
+        scale_to_internal=math.pi / 180.0,
+        maximum=90.0,
+        array_count=5,
+        array_indices=(0, 4),
+    ),
+    CftParameterSpec(
+        id="impeller.blade_angle_te_deg",
+        parent=_BLADE_ML,
+        xml_tag="Beta2",
+        xml_type="Float",
+        unit="deg",
+        xml_unit="rad",
+        caption="Blade angle trailing edge",
+        description="Uniform blade angle at the trailing edge (hub and shroud written equal)",
+        group="impeller_blade_angles",
+        scale_to_internal=math.pi / 180.0,
+        maximum=90.0,
+        array_count=5,
+        array_indices=(0, 4),
+    ),
+    CftParameterSpec(
+        id="impeller.hydraulic_efficiency",
+        parent=_MAIN_DIMENSIONS,
+        xml_tag="EtaH",
+        xml_type="Float",
+        unit="1",
+        caption="Hydraulic efficiency",
+        description="CFturbo 1D hydraulic efficiency preset (dimensionless)",
+        group="impeller_efficiency_presets",
+        maximum=1.0,
+        emit_unit=False,
+        batch_parent=_MAIN_DIMENSIONS,
+    ),
+    CftParameterSpec(
+        id="impeller.volumetric_efficiency",
+        parent=_MAIN_DIMENSIONS,
+        xml_tag="EtaV",
+        xml_type="Float",
+        unit="1",
+        caption="Volumetric efficiency",
+        description="CFturbo 1D volumetric efficiency preset (dimensionless)",
+        group="impeller_efficiency_presets",
+        maximum=1.0,
+        emit_unit=False,
+        batch_parent=_MAIN_DIMENSIONS,
+    ),
+    CftParameterSpec(
+        id="impeller.mechanical_efficiency",
+        parent=_MAIN_DIMENSIONS,
+        xml_tag="EtaM",
+        xml_type="Float",
+        unit="1",
+        caption="Mechanical efficiency",
+        description="CFturbo 1D mechanical efficiency preset (dimensionless)",
+        group="impeller_efficiency_presets",
+        maximum=1.0,
+        emit_unit=False,
+        batch_parent=_MAIN_DIMENSIONS,
+    ),
 )
 
 PARAMETERS_BY_ID = {item.id: item for item in PARAMETERS}
 # XML metadata describes the canonical internal-unit element (m³/s for QFlow).
 PARAMETERS_BY_ELEMENT: dict[ParameterKey, CftParameterSpec] = {
-    item.key: item for item in PARAMETERS if item.scale_to_internal == 1.0
+    item.key: item for item in PARAMETERS if item.scale_to_internal == 1.0 or item.array_count is not None
 }
 PARAMETERS_BY_ELEMENT_KEY = {item.element_key: item for item in PARAMETERS}
 PARAMETERS_BY_BATCH_KEY = {
@@ -273,6 +359,72 @@ def describe_project_values(values: dict[str, Number]) -> dict[str, dict[str, ob
     return result
 
 
+def _parameter_unavailability(
+    spec: CftParameterSpec,
+    values: dict[str, Number],
+    design_point: dict[str, object],
+    impeller: dict[str, object],
+    *,
+    radial_present: bool,
+) -> tuple[str | None, object]:
+    """Return (reason, observed_mode) for one parameter, or (None, None) when available."""
+    reason: str | None = None
+    observed_mode: object = None
+    if spec.element_key not in values:
+        reason = "element_not_present_in_saved_project"
+    elif spec.id.startswith("design.flow_rate_"):
+        observed_mode = design_point.get("flow_mode")
+        if observed_mode != "Volume flow (total)":
+            reason = "unsupported_flow_mode_for_volume_flow_parameter"
+    elif spec.id == "design.head_m":
+        observed_mode = design_point.get("energy_mode")
+        if observed_mode != "Head":
+            reason = "unsupported_energy_mode_for_head_parameter"
+    elif spec.id.startswith("impeller."):
+        if not radial_present:
+            reason = "radial_impeller_not_present"
+        else:
+            component_count = impeller.get("component_count")
+            component_name = impeller.get("component_name")
+            if component_count is not None and component_count != 1:
+                # The batch XML addresses one component by its saved Name.
+                # Multiple radial impellers would make "first match" ambiguous.
+                reason = "multiple_radial_impellers_not_addressable"
+            elif not isinstance(component_name, str) or not component_name.strip():
+                reason = "impeller_component_name_missing"
+            elif spec.id in {
+                "impeller.outlet_diameter_m",
+                "impeller.outlet_width_m",
+                "impeller.suction_diameter_m",
+                "impeller.hub_diameter_m",
+            }:
+                observed_mode = impeller.get("main_dimensions_auto_update")
+                if observed_mode is True:
+                    reason = "main_dimensions_auto_update_enabled"
+                elif observed_mode is not False:
+                    reason = "main_dimensions_auto_update_mode_unknown"
+            elif spec.id in {
+                "impeller.hydraulic_efficiency",
+                "impeller.volumetric_efficiency",
+                "impeller.mechanical_efficiency",
+            }:
+                observed_mode = impeller.get("parameters_auto_update")
+                if observed_mode is True:
+                    reason = "parameters_auto_update_enabled"
+                elif observed_mode is not False:
+                    reason = "parameters_auto_update_mode_unknown"
+            elif spec.id.startswith("impeller.blade_angle_"):
+                auto_map = impeller.get("blade_property_auto_update")
+                auto_map = auto_map if isinstance(auto_map, dict) else {}
+                flag = "AutoUpdate1" if spec.xml_tag == "Beta1" else "AutoUpdate2"
+                observed_mode = auto_map.get(flag)
+                if observed_mode is True:
+                    reason = "blade_property_auto_update_enabled"
+                elif observed_mode is not False:
+                    reason = "blade_property_auto_update_mode_unknown"
+    return reason, observed_mode
+
+
 def assess_project_batch_parameters(
     values: dict[str, Number],
     observed: dict[str, object],
@@ -292,35 +444,9 @@ def assess_project_batch_parameters(
     available: list[dict[str, object]] = []
     unavailable: list[dict[str, object]] = []
     for spec in PARAMETERS:
-        reason: str | None = None
-        observed_mode: object = None
-        if spec.element_key not in values:
-            reason = "element_not_present_in_saved_project"
-        elif spec.id.startswith("design.flow_rate_"):
-            observed_mode = design_point.get("flow_mode")
-            if observed_mode != "Volume flow (total)":
-                reason = "unsupported_flow_mode_for_volume_flow_parameter"
-        elif spec.id == "design.head_m":
-            observed_mode = design_point.get("energy_mode")
-            if observed_mode != "Head":
-                reason = "unsupported_energy_mode_for_head_parameter"
-        elif spec.id in {
-            "impeller.outlet_diameter_m",
-            "impeller.outlet_width_m",
-            "impeller.suction_diameter_m",
-            "impeller.hub_diameter_m",
-        }:
-            if not radial_present:
-                reason = "radial_impeller_not_present"
-            else:
-                observed_mode = impeller.get("main_dimensions_auto_update")
-                if observed_mode is True:
-                    reason = "main_dimensions_auto_update_enabled"
-                elif observed_mode is not False:
-                    reason = "main_dimensions_auto_update_mode_unknown"
-        elif spec.id == "impeller.blade_count":
-            if not radial_present:
-                reason = "radial_impeller_not_present"
+        reason, observed_mode = _parameter_unavailability(
+            spec, values, design_point, impeller, radial_present=radial_present
+        )
         if reason is None:
             available.append(
                 {
@@ -342,8 +468,18 @@ def assess_project_batch_parameters(
     return {
         "available": available,
         "unavailable": unavailable,
+        "target_component": (
+            {
+                "tag": "CFturboDesign_RadialImpeller",
+                "name": impeller.get("component_name"),
+                "index": impeller.get("component_index"),
+            }
+            if radial_present
+            else None
+        ),
         "basis": (
             "registered element present in the saved project and recognized CFturbo "
-            "2026.2 radial-pump modes; software capability only"
+            "2026.2 radial-pump modes, addressed using the component Name actually saved "
+            "in the project; software capability only"
         ),
     }

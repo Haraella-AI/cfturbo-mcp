@@ -112,6 +112,7 @@ def run_job(runtime: WorkerRuntime, job_id: str) -> int:
 
     handlers = {
         "cft_apply_updates": runtime.cfturbo.execute_update,
+        "cft_evaluate_candidates": runtime.cfturbo.execute_evaluate_candidates,
         "cft_export_simerics": runtime.cfturbo.execute_export,
         "sim_run": runtime.simerics.execute_run,
         "sim_continue": runtime.simerics.execute_continue,

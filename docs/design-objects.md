@@ -21,10 +21,44 @@
 | `impeller.suction_diameter_m` | 同上 / `dS` | m | 进口吸入直径 `dS` |
 | `impeller.hub_diameter_m` | 同上 / `dH` | m | 轮毂直径 `dH` |
 | `impeller.blade_count` | .../`BladeProperties/nBl` | 片 | 主叶片数量（整数） |
+| `impeller.blade_angle_le_deg` | .../`BladeProperties/BladePropsArray/BladePropsML/Beta1` | deg | 均匀前缘叶片角；写入内部 rad，hub/shroud 索引 0/4 同值 |
+| `impeller.blade_angle_te_deg` | .../`BladePropsArray/BladePropsML/Beta2` | deg | 均匀尾缘叶片角；写入内部 rad，hub/shroud 索引 0/4 同值 |
+| `impeller.hydraulic_efficiency` | .../`MainDimensionsElement/EtaH` | 1 | CFturbo 1D 液力效率预设（0–1） |
+| `impeller.volumetric_efficiency` | .../`EtaV` | 1 | 1D 容积效率预设（0–1） |
+| `impeller.mechanical_efficiency` | .../`EtaM` | 1 | 1D 机械效率预设（0–1） |
 
-同一 CFturbo 元素的两个单位别名同时传入会被拒绝；未知 id、非正尺寸、非有限值、非整数叶片数会被参数校验拒绝。CFturbo 自身的设计模式、几何约束和自动计算可能修正请求值：工具比较 `.cft-res` 与保存项目，返回 `requested`、`realized`、`adjusted`，不会把请求值当作实际值。
+同一 CFturbo 元素的两个单位别名同时传入会被拒绝；未知 id、非正尺寸、非有限值、非整数叶片数会被参数校验拒绝。CFturbo 自身的设计模式、几何约束和自动计算可能修正请求值：工具比较 `.cft-res` 与保存项目，返回 `requested`、`realized`、`adjusted`，不会把请求值当作实际值。更新叶轮参数时，批处理 XML 的组件 `Name` 从源工程实际保存的 `CFturboDesign_RadialImpeller` 组件读取（例如 `Name="[Impeller_1]"`）；组件缺失、不唯一或没有可用 `Name` 时作业失败并给出原因，不再回退到硬编码的 `Impeller`。batch 节点上的 `Index="1"` 按 CFturbo 模板约定写入，源工程实际保存的 `Index="0"`（以及 `.cft-res` 回显的 `0`）作为只读事实由 `observed.impeller.component_index` 返回，不直接照抄进 batch。
 
-参数表来自本机 CFturbo 2026.2.2.135 的 Batch mode 导出模板和真实运行验证。不能在此项目模式下作为输入的角度、系数、效率或任意其它 XML 字段没有列入可写目录；后续只有生成模板中确认存在并完成真实保存回归后才开放。
+更新结果还包含：
+
+- `geometry_diff`：保存前后实际几何的差异，包括 d2/b2/dS/dH、叶片数、β₁/β₂ 的 hub/shroud 角度（度）、主尺寸与叶片自动更新标志、选择模式；
+- `cf_turbo_hints`：CFturbo 日志中 `[INFO] ... Hints available:` 段的原始提示文本（例如自动叶片角仍处于激活状态）；`cf_turbo_warning_lines` 继续只收集 `[WARN]`/`[ERROR]`；
+- `mode_consistency`：若在 `MainDimensionsElement/AutoUpdate=False` 下手动写入几何，但工程仍保留 `d2Type=Psi`/`b2Type=b2d2`/`dsType=Eps` 等派生选择模式及旧系数，则返回 `warnings` 与 `retained_derived_inputs`，提示后续启用自动更新可能重算 d2/b2/dS。工具只报告事实，不静默修改这些系数。
+
+### 可选的 1D 性能与几何约束输出
+
+`cft_apply_updates` 有两个可选开关（默认 `False`，保持单点改参的既有行为与耗时）：
+
+- `include_performance_1d=True`：在同一 batch 中增加 `PerformanceData` 导出，产生 `performance.cft-pp`（作为工件 `design.performance.cft-pp` 归档）。结果 `performance_1d` 包含 `evidence_level="1D"`、`curves`（CFturbo 原始效率/总压差对质量流曲线，x 单位 kg/s、效率 %、总压差 bar）、`design_point`（仅当保存工程 `FlowMode == "Volume flow (total)"` 时，用实际 `QFlow` 与 `FluidRho` 计算质量流，在导出点间线性插值；其它流量模式不做换算和插值，设计点字段为 `null` 并在 `notes` 说明原因；不向曲线范围外外推，仅在约 1e-12 相对量级的端点浮点舍入内夹到端点值）。`head_m` 由 `total_pressure_diff_bar * 1e5 / (density_kg_m3 * 9.80665)` 换算，公式随结果返回。
+- `include_geometry_constraints=True`：在同一 batch 中请求 CFturbo `<Output>`，解析 `.cft-res` 的 `Output` 段并返回 `geometry_constraints`：`max_sphere_radius_m`、`blade_to_blade_distance_le_m`、`blade_to_blade_distance_te_m`、`hub_to_shroud_distance_te_m`（全部 m，`evidence_level="1D"`）。请求后若 CFturbo 未返回任一项，作业失败并列出缺失字段。
+
+任一开关开启时，作业结果顶层带 `evidence_level="1D"`；子 Design 的 `changes` 保存 `evidence_level`、`geometry_constraints` 和 `performance_1d_summary`（性能摘要含 design_point，不复制整条曲线到谱系记录）；完整 `.cft-pp` 曲线仍保存在作业工件和作业结果中。这是 CFturbo 1D 设计/几何预测，不是三维 CFD 或试验结果，不能据此宣称整泵效率或节能收益。
+
+### 多候选批量评估
+
+`cft_evaluate_candidates(candidates, source_cft|parent_design_id, ...)` 在一次作业内按输入顺序独立评估最多 200 个候选（每个候选 `{"label": ..., "updates": {...}}`，均相对于同一源快照，不串联继承）。每点位于 `jobs/<job_id>/work/points/NNN/`，使用独立的 `input.cft`、batch、`.cft-res`、`.cft-pp` 与日志。
+
+- 每个成功点返回 `performance_1d.design_point`（如开启）、`geometry_constraints`（如开启）、`geometry_diff`、`mode_consistency`、realized/adjusted、`design_id`（如传 parent）与文件路径；完整曲线保存在该点 `.cft-pp` 文件，不复制到汇总行；
+- 单点 `WorkflowValidationError` 只把该点标为 `status="failed"` 并记录错误，作业继续后续候选；基础设施/取消错误仍中止作业；
+- 每完成一点即覆盖写入 `candidates_checkpoint.json`、`candidates_results.json`、`candidates_results.csv`（CSV 使用 UTF-8 BOM，列包含 eta/head、几何约束、关键 realized 尺寸、design_id、error），最终全部归档为 `batch.checkpoint.json`、`batch.summary.json`、`batch.summary.csv`；
+- 取消时保留已完成点的 checkpoint/汇总工件并抛出 `JOB_CANCELLED`；该作业所有暂存子 Design 由 worker 回滚为 inactive，不污染谱系；
+- 传入 `parent_design_id` 时，每个成功候选调用 `record_candidate` 插入各自不可变子 Design（`changes` 含 `candidate_index` 与 `candidate_label`）；`designs` 表允许同一 `created_by_job_id` 对应多个候选行；
+- 多候选请求复用一次性手动 worker：非最后一点的请求带 `drain_grace_s`，交互式 PowerShell worker 在 `-Once` 模式下等待下一点请求而不是立即退出；最后一点不带 drain，窗口按原逻辑关闭。持续处理多作业仍可用常驻模式；
+- 批量结果顶层 `evidence_level="1D"`；工具不做候选排序、最优选择或工程结论，模型/用户依据原始指标自行判断。
+
+参数表来自本机 CFturbo 2026.2.2.135 的 Batch mode 导出模板和真实运行验证：叶片角数组沿用既有 119 点 batch 模板的 `Count=5`/索引 0、4 写法；效率预设按同族 `MainDimensionsElement` 字段登记，首次真实使用应确认保存回显。其余未列入的角度、系数、效率或任意其它 XML 字段仍不开放；后续只有生成模板中确认存在并完成真实保存回归后才登记。
+
+当前本批开放的是 **均匀 β₁/β₂**（hub=shroud 同一值；CFturbo 对均匀数组的回显可能只保留索引 0），不是按 hub/shroud 独立分布优化。写入角度要求工程 `BladeProperties/AutoUpdate1`（β₁）或 `AutoUpdate2`（β₂）已为 `False`；否则 `batch_inputs` 标记 `blade_property_auto_update_enabled`，工具不自动解锁。效率预设要求 `MainDimensionsElement/ParaEffAutoUpdate=False`，否则标记 `parameters_auto_update_enabled`。包角 φTE/φLE、Lean/Rake、厚度分布等不是当前已确认可批量写的字段，仍不开放；`ψ`/`b2/d2`/`ε` 作为派生选择系数仍只读并由 `mode_consistency` 诊断提示。
 
 ### 读取到的实际几何
 
@@ -38,7 +72,7 @@
 - `origin`：`register`（根）、`fork`（候选分叉）、`update`（CFturbo 明确更新后的子节点）；
 - `parent_design_id` 与 `created_by_job_id`；
 - `.cft` 工件的路径、SHA-256、字节数；
-- `changes`：更新请求、实际值、调整项（仅 `update` 节点）。
+- `changes`：更新请求、实际值、调整项，以及 `geometry_diff`、`mode_consistency`、`cf_turbo_hints`、`geometry_constraints`、`performance_1d_summary`、`evidence_level`（仅实际存在的字段；`update` 节点）。
 
 `design_register(source_cft, label, note)` 复制并登记已有 `.cft` 为根；`candidate_fork(parent_design_id, label, note)` 新建子 Design 但共享父的同一不可变字节和哈希，不运行 CFturbo、不改参数。`design_inspect(design_id=...)` 读取存储的快照和实际值，并列出祖先（root→parent）与直接子节点；`design_inspect(source_cft=...)` 只读查看未登记文件，不创建 Design。
 
@@ -47,7 +81,7 @@
 有两种明确方式提交 CFturbo 更新：
 
 1. `cft_apply_updates(updates, source_cft=...)`：保持原有路径调用，不自动创建 Design；
-2. `cft_apply_updates(updates, parent_design_id=...)`：从已登记父快照读取源文件（也可同时传 `source_cft`，但必须与父快照 SHA-256 相同）。成功后不可变输出登记为父的直接子 Design，保存 `requested/realized/adjusted` 与 job id；失败或取消不会增加候选节点。
+2. `cft_apply_updates(updates, parent_design_id=...)`：从已登记父快照读取源文件（也可同时传 `source_cft`，但必须与父快照 SHA-256 相同）。成功后不可变输出登记为父的直接子 Design，保存 `requested/realized/adjusted`、几何差异与诊断信息、job id；失败或取消不会增加候选节点。
 
 推荐流程：
 
@@ -67,7 +101,7 @@ design_inspect(子 design_id) → 实际参数、几何、变更和完整祖先
 - `candidate_fork` 是同一项目的候选身份分支；真正改变几何要由模型显式调用 `cft_apply_updates`。
 - 不是任意几何/叶型编辑器；当前只开放实际可用且验证过的设计点/主要尺寸/叶片数字段。
 - 修改参数后 CFturbo 会重建项目内部几何；必须另经 `cft_export_simerics`（`job_get` 获取结果）→ 用户手工在 Simerics GUI 首次建网格并保存 → `sim_adopt_gui_mesh` 登记 → `sim_run` 才能得到新几何的 CFD 结果，参数保存成功不等于性能或网格质量合格。
-- CFturbo 仍在手工打开的 Windows Terminal 中由一次性 worker 执行；更新结果新增 `cf_turbo_warning_lines` 展示 `update.log` 的原始 `[WARN]`/`[ERROR]` 行，模型可据此判断是否需要进一步检查。
+- CFturbo 仍在手工打开的 Windows Terminal 中由一次性 worker 执行；更新结果用 `cf_turbo_warning_lines` 展示 `update.log` 的原始 `[WARN]`/`[ERROR]` 行，用 `cf_turbo_hints` 展示 `INFO` 级提示，用 `geometry_diff` 与 `mode_consistency` 展示实际保存几何及模式一致性问题，模型可据此判断是否需要进一步检查。
 
 ## 5. 真实 CFturbo 验证（本机 2026.2.2.135）
 

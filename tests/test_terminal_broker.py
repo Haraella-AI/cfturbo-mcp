@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -13,6 +16,42 @@ from cfturbo_mcp.integrations.windows.terminal_broker import (
     write_json_atomic,
 )
 from cfturbo_mcp.shared.errors import JobCancelled, TerminalRequestError, TerminalUnavailableError
+
+
+def _wait_for_response(path: Path, timeout_s: float = 5.0) -> dict[str, object]:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        response = read_json(path)
+        if isinstance(response, dict):
+            return response
+        time.sleep(0.02)
+    raise AssertionError(f"worker did not write response: {path}")
+
+
+def _queue_worker_request(
+    state_dir: Path,
+    request_id: str,
+    work: Path,
+    *,
+    drain_grace_s: float,
+) -> None:
+    write_json_atomic(
+        state_dir / "runtime" / "terminal" / "requests" / f"{request_id}.json",
+        {
+            "schema_version": 1,
+            "request_id": request_id,
+            "kind": "cfturbo.batch_update",
+            "created_at": utc_iso(),
+            "payload": {
+                "working_dir": str(work),
+                "batch_file": "update.cft-batch",
+                "log_file": "cf-turbo.log",
+                "timeout_s": 5.0,
+                "cancel_file": f"{request_id}.cancel",
+                "drain_grace_s": drain_grace_s,
+            },
+        },
+    )
 
 
 def test_missing_and_stale_worker_are_not_ready(tmp_path):
@@ -84,10 +123,59 @@ def test_on_demand_mode_exposes_manual_one_shot_command_without_worker(tmp_path)
     assert command.startswith("pwsh -NoProfile -File ")
     assert str(script) in command and str(exe) in command and str(tmp_path) in command
     assert "-Once" in command and "-ExitHost" in command
+    persistent = health.persistent_command
+    assert persistent is not None
+    assert persistent.startswith("pwsh -NoProfile -File ")
+    assert str(script) in persistent and str(exe) in persistent and str(tmp_path) in persistent
+    assert "-Once" not in persistent and "-ExitHost" not in persistent
     worker_source = (Path(__file__).resolve().parents[1] / "scripts" / "terminal_worker.ps1").read_text(
         encoding="utf-8"
     )
     assert "#requires -Version 7.2" in worker_source
+
+
+@pytest.mark.skipif(sys.platform != "win32" or shutil.which("pwsh") is None, reason="requires Windows PowerShell 7")
+def test_one_shot_worker_drains_into_queued_candidate_request(tmp_path):
+    script = Path(__file__).resolve().parents[1] / "scripts" / "terminal_worker.ps1"
+    state_dir = tmp_path / "state"
+    work = state_dir / "jobs" / "job_1" / "work"
+    work.mkdir(parents=True)
+    (work / "update.cft-batch").write_text("<CFturboFile/>", encoding="utf-8")
+    responses = state_dir / "runtime" / "terminal" / "responses"
+    first_id = "req_1_aa"
+    second_id = "req_2_bb"
+    _queue_worker_request(state_dir, first_id, work, drain_grace_s=5.0)
+
+    process = subprocess.Popen(
+        [
+            "pwsh",
+            "-NoProfile",
+            "-File",
+            str(script),
+            "-StateDir",
+            str(state_dir),
+            "-CFTurboExe",
+            sys.executable,
+            "-Once",
+            "-PollMilliseconds",
+            "20",
+            "-WaitForRequestSeconds",
+            "5",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        first = _wait_for_response(responses / f"{first_id}.json")
+        assert first["status"] == "process_returned"
+        _queue_worker_request(state_dir, second_id, work, drain_grace_s=0.0)
+        second = _wait_for_response(responses / f"{second_id}.json")
+        assert second["status"] == "process_returned"
+        assert process.wait(timeout=5) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
 
 
 def test_claimed_request_cancellation_waits_for_cancelled_receipt(tmp_path):

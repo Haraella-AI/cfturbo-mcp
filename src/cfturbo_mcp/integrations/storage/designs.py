@@ -28,8 +28,9 @@ CREATE TABLE IF NOT EXISTS designs (
     active INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_designs_parent ON designs(parent_design_id, created_at);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_designs_created_by_job
-    ON designs(created_by_job_id) WHERE created_by_job_id IS NOT NULL;
+DROP INDEX IF EXISTS idx_designs_created_by_job;
+-- A candidate-evaluation job may create one child Design per successful point.
+CREATE INDEX IF NOT EXISTS idx_designs_created_by_job ON designs(created_by_job_id);
 CREATE TABLE IF NOT EXISTS design_links (
     link_id INTEGER PRIMARY KEY AUTOINCREMENT,
     design_id TEXT NOT NULL REFERENCES designs(id),
@@ -162,6 +163,14 @@ class SqliteDesignStore:
                 "SELECT * FROM designs WHERE created_by_job_id = ? AND active = 1", (job_id,)
             ).fetchone()
         return self._record(row) if row is not None else None
+
+    def list_by_job(self, job_id: str) -> list[DesignRecord]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM designs WHERE created_by_job_id = ? AND active = 1 ORDER BY created_at, id",
+                (job_id,),
+            ).fetchall()
+        return [self._record(row) for row in rows]
 
     def delete_by_job(self, job_id: str) -> int:
         """Hide provisional effects without deleting rows that children may reference."""

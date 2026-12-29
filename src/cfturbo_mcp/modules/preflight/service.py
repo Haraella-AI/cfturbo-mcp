@@ -82,7 +82,9 @@ class PreflightService:
             (
                 "CFturbo runs on demand without a persistent terminal: when a job needs CFturbo, "
                 "open Windows Terminal and run the reported manual_command; the one-shot worker "
-                "exits and closes its window after the job."
+                "exits and closes its window after the job. Alternatively run persistent_command "
+                "once in a manually opened window to serve queued jobs until it is closed; the "
+                "installed CFturbo license rejects programmatically created terminals."
             ),
             (
                 "Simerics first mesh is performed manually in the GUI; sim_adopt_gui_mesh validates "

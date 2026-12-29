@@ -2,7 +2,7 @@
 
 CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH 连接插件。
 
-当前进度：**工程执行基础 + 设计参数/候选谱系 + 项目检查/手工网格登记/只读观察/结果检查/设计结果追溯完成**。当前共 **23 个工具**。已提供：
+当前进度：**工程执行基础 + 设计参数/候选谱系 + 项目检查/手工网格登记/只读观察/结果检查/设计结果追溯/候选批量评估完成**。当前共 **24 个工具**。已提供：
 
 - Python `cfturbo-mcp` MCP Server：stdio 传输，命名空间在 DSH 中为 `mcp__cfturbo__*`；
 - `env_preflight`：运行环境、应用路径、存储、终端 worker 和能力标志诊断；
@@ -12,13 +12,14 @@ CFturbo → SimericsMP 泵设计、仿真与优化闭环的 MCP Server 和 DSH �
 - content-addressed 工件库；
 - DSH Host/Client 插件和图形配置页。
 - `design_register`：把已有 `.cft` 原样复制到不可变工件库并登记为根 Design；
-- `design_inspect`：只读的项目级信息入口。查看已登记 Design 或未登记 `.cft`：单位明确的实际参数、叶轮几何、CFturbo 模式/只读系数/流体字段、项目组件、基于实际元素与已知模式的 `batch_inputs` 可用性评估，以及哈希、版本、变更记录、父子谱系和显式关联的导出/手工网格/派生 case/仿真作业；
+- `design_inspect`：只读的项目级信息入口。查看已登记 Design 或未登记 `.cft`：单位明确的实际参数、叶轮几何、CFturbo 模式/只读系数/流体字段、项目组件、基于实际元素、组件名可寻址性与已知模式的 `batch_inputs` 可用性评估（含 `target_component`），以及哈希、版本、变更记录、父子谱系和显式关联的导出/手工网格/派生 case/仿真作业；
 - `candidate_fork`：从已登记 Design 派生共享同一不可变 `.cft` 字节的子候选，不修改参数、不运行 CFturbo；
-- `cft_parameters`：带显式单位的可写 CFturbo 参数目录，覆盖设计流量、扬程、转速、入口总压、叶轮主要几何尺寸和叶片数；
-- `cft_apply_updates`：提交异步 CFturbo 批处理更新作业，立即返回 `job_id` 和需在手动打开的 Windows Terminal 中执行的 `terminal_command`；结果通过 `job_get` 获取，包含实际生效值、调整项和 `.cft` 工件。可传 `parent_design_id`（可省略 `source_cft`）把成功结果记录为该 design 的不可变子 Design，保存 requested/realized/adjusted、job id 和谱系；
-- `cft_export_simerics`：提交异步 Simerics 导出作业，立即返回 `job_id` 和 `terminal_command`；通过 `job_get` 获取结果，成功后校验完成日志与 `.spro/.sdsp/STL` 并登记工件。可传 `design_id` 从该不可变 Design 导出，并把成功导出、来源哈希和下游 provenance sidecar 关联回 Design；同时传 `source_cft` 时必须字节哈希一致；只按路径、不传 design_id 的旧调用不产生关联；
+- `cft_parameters`：带显式单位的可写 CFturbo 参数目录，覆盖设计流量、扬程、转速、入口总压、叶轮主要几何尺寸、叶片数、均匀 β₁/β₂ 叶片角（deg，写入时按模板写 hub/shroud 两个索引，要求 `AutoUpdate1/2=False`）以及 1D 效率预设 ηh/ηv/ηm（0–1，要求 `ParaEffAutoUpdate=False`）；这是服务器静态目录，具体工程当前可改什么以 `design_inspect.batch_inputs` 为准；
+- `cft_apply_updates`：提交异步 CFturbo 批处理更新作业，立即返回 `job_id` 和需在手动打开的 Windows Terminal 中执行的 `terminal_command`；叶轮更新按源工程实际保存的组件 `Name` 寻址（例如 `[Impeller_1]`），不硬编码 `Impeller`；batch 中组件的 `Index="1"` 按 CFturbo 模板约定写入（源工程实际 `Index=0` 作为只读事实返回）。结果通过 `job_get` 获取，包含实际生效值、调整项、保存前后 `geometry_diff`、CFturbo 日志的 `INFO` 级 `cf_turbo_hints`、派生模式一致性诊断 `mode_consistency` 和 `.cft` 工件。可选 `include_performance_1d=True` 会在同一 batch 中导出 `PerformanceData` 并返回 `performance_1d`（曲线、设计点插值效率/扬程，`evidence_level="1D"`，`.cft-pp` 工件）；可选 `include_geometry_constraints=True` 返回 `.cft-res` `<Output>` 的 `geometry_constraints`（`MaxSphereRadius`、B2B LE/TE、H2S TE，单位 m）。可传 `parent_design_id`（可省略 `source_cft`）把成功结果记录为该 design 的不可变子 Design，保存 requested/realized/adjusted、几何差异、诊断、1D 摘要、job id 和谱系；
+- `cft_evaluate_candidates`：提交一个批量评估作业，对同一源快照下的多个独立候选（最多 200 个，`label` + `updates`）逐点调用 CFturbo；默认开启 `include_performance_1d` 与 `include_geometry_constraints`。结果 `results` 每点包含状态/错误、requested/realized/adjusted、`geometry_diff`、`mode_consistency`、1D 设计点（`efficiency_pct`/`head_m`）与几何约束；完整曲线和工程文件按 `candidate.NNN.design.*` 归档，并写出 `candidates_results.json/.csv` 与 `candidates_checkpoint.json`。单点失败不会丢弃已完成点；取消时保留部分 checkpoint。传入 `parent_design_id` 时每个成功候选登记为该 Design 的不可变子节点（同一 job 可多个子 Design）；整个批量作业的 `evidence_level` 为 `"1D"`；
+- `cft_export_simerics`：提交异步 Simerics 导出作业，立即返回 `job_id` 和 `terminal_command`；通过 `job_get` 获取结果，成功后校验完成日志与 `.spro/.sdsp/STL` 并登记工件。结果包含由工程组件与 STL 文件名解析得到的 `exported_components`、`missing_components`、`is_full_machine` 与 `component_summary`（结构摘要，不是工程 verdict；仅叶轮工程会标为 `is_full_machine=false`）。可传 `design_id` 从该不可变 Design 导出，并把成功导出、来源哈希和下游 provenance sidecar 关联回 Design；同时传 `source_cft` 时必须字节哈希一致；只按路径、不传 design_id 的旧调用不产生关联；
 - `sim_inspect_case`：只读识别待 GUI 首次建网格的导出物或已保存的 SGrd include-SPRO；对 GUI-only 的首次建网格/尚未绑定的手工网格返回静态 `manual_guidance`，不创建 GUI 作业；
-- `sim_prepare_case`：生成不可变隔离快照，返回文件路径、`mesh_ready`、哈希、STL 数等结构事实；不替模型规定下一步；
+- `sim_prepare_case`：生成不可变隔离快照，返回文件路径、`mesh_ready`、哈希、STL 数等结构事实，并附带与 `sim_inspect_case` 相同的静态 `manual_guidance`（GUI-only 首次建网格/手工 adopt 步骤）；不替模型规定下一步；
 - `sim_set_solver`：固定网格副本白名单设置 flow 速度/压力松弛、数值格式、空化模型，并回读校验；
 - `sim_adopt_gui_mesh`：同步验证并登记用户**手工在 Simerics GUI 建立并保存**的网格，不启动、置前、点击或自动保存 GUI。它用 `sim_prepare_case` 留下的 `.mesh-source.json`+原 STL 或显式 pristine `reference_spro` 校验来源和几何，复制 SPRO+SGrd 到新隔离 case，写 `.mesh-manifest.json` 供 `sim_run` 使用；只做文件验证/哈希绑定，不判断网格工程质量；
 - `sim_run`：异步后台 `SimericsMP+.exe -run`，提交时固定输入文件哈希并在锁内验证隔离快照；要求网格带有有效绑定清单（手工 GUI 网格先经 `sim_adopt_gui_mesh` 登记，旧的已绑定清单继续兼容）；只设置显式给出的 `iterations` 和可选 `save_result_interval`；结果需通过 `job_get`/`sim_get_results` 获取；
@@ -45,13 +46,15 @@ Simerics 作业通过状态目录内的 OS 文件锁串行执行；CFturbo 文�
 
 该命令由顶层 PowerShell 直接启动 CFturbo；Python 子进程或后台程序自动创建的 Windows Terminal 都会被本机 CFturbo 许可证拒绝（`Fatal license error (#3/-101)`）。因此打开终端这一步仍需用户手动执行，但不必保持终端开启。MCP 提交后台 worker 后会等待这个一次性 worker 出现；更新默认等 120 秒、导出等 120 秒（可随命令的 `timeout_s` 调整）。超过等待期作业失败并提示命令。
 
+需要连续处理多个作业时，可以在手动打开的 Windows Terminal 中启动常驻模式：使用 `env_preflight` 返回的 `terminal_bridge.persistent_command`（同一脚本不带 `-Once -ExitHost`）。它保持窗口打开并依次处理排队作业，直到用户关闭窗口；工具仍不会自动启动终端。一次性 `manual_command` 仍是默认方式。
+
 Simerics 路径：`cft_export_simerics` → `sim_inspect_case` 查看状态 → `sim_prepare_case` 得到隔离 fresh-export 快照和 `.mesh-source.json` 基线 → **用户手工在 SimericsMP+ GUI 打开 `case_spro`，让首次体积网格完成并保存** → `sim_adopt_gui_mesh(saved_spro=该快照的 case_spro)` 验证/绑定为新的 `case_spro` → 可选 `sim_set_operating_point` 派生工况 → `sim_run(iterations=..., save_result_interval=...)` → `sim_get_results` / `sim_analyze`。MCP 不再自动打开 GUI、发送保存按键或关闭 Simerics；`sim_inspect_case` 的 `manual_guidance` 只给出手工步骤建议。工具返回迭代数、指标、尾段统计、质量不平衡和残差；是否足够稳定、是否继续、是否可用于工程结论由模型判断。历史工程审查记录中的旧状态标签仅为历史文本；当前工具输出已移除 verdict 字段。
 
 多工况曲线用 `pump_curve_run(source_spro, flow_rates_m3s=[...], iterations=500)`；每点使用相同 SGrd 哈希，作业成功后 `sim_get_results(job_id)` 返回 `summary_table` 和逐点原始指标/统计，不给曲线判定。
 
 续算必须由模型决策：模型看原始统计后，若决定继续，显式调用 `sim_continue(parent_job_id, total_iterations, save_result_interval=...)`，随后对模型指定的 `history_job_ids` 调 `sim_analyze` 查看合并统计。工具不会自行对曲线或 NPSH 点触发续算。
 
-设计参数与候选谱系的使用方式、完整参数表、CFturbo 自动调整语义和真实验证记录见 [设计对象与候选谱系](docs/design-objects.md)。新增参数只在 CFturbo 2026.2 实际生成的 batch 模板中确认可写后登记；当前只开放设计点 4 个实际元素（另有 3 个单位别名）和叶轮 `d2/b2/dS/dH/nBl`，不是任意 XML 编辑器。
+设计参数与候选谱系的使用方式、完整参数表、CFturbo 自动调整语义和真实验证记录见 [设计对象与候选谱系](docs/design-objects.md)。新增参数只在 CFturbo 2026.2 实际生成的 batch 模板中确认可写后登记；当前开放设计点 4 个实际元素（另有 3 个单位别名）、叶轮 `d2/b2/dS/dH/nBl`、均匀 β₁/β₂ 叶片角（要求 AutoUpdate1/2=False）和 1D 效率预设 ηh/ηv/ηm（要求 ParaEffAutoUpdate=False），不是任意 XML 编辑器。
 
 辅助设计方向调整、现有工具取舍和后续工作计划见 [辅助设计工作计划](docs/assistive-design-plan.md)。
 

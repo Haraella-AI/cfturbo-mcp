@@ -1,3 +1,4 @@
+import math
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -7,6 +8,7 @@ from cfturbo_mcp.integrations.cfturbo.batch import (
     parse_result,
     read_version,
     render_update_batch,
+    resolve_batch_component,
 )
 from cfturbo_mcp.shared.parameters import (
     PARAMETERS,
@@ -31,7 +33,11 @@ def test_unit_explicit_parameter_catalog_includes_design_and_impeller_parameters
     assert by_id["impeller.outlet_width_m"].group == "impeller_main_dimensions"
     assert by_id["impeller.suction_diameter_m"].unit == "m"
     assert by_id["impeller.hub_diameter_m"].unit == "m"
-    assert len({item.key for item in PARAMETERS}) == 9
+    assert by_id["impeller.blade_angle_le_deg"].unit == "deg"
+    assert by_id["impeller.blade_angle_le_deg"].xml_unit == "rad"
+    assert by_id["impeller.blade_angle_le_deg"].array_indices == (0, 4)
+    assert by_id["impeller.hydraulic_efficiency"].maximum == 1.0
+    assert len({item.key for item in PARAMETERS}) == 14
 
 
 def test_convert_flow_speed_and_reject_alias_conflict_unknown_and_bad_ranges():
@@ -81,6 +87,7 @@ def test_render_batch_matches_cfturbo_template_metadata_and_nested_paths(tmp_pat
         output_file="updated.cft",
         updates_internal=canonical,
         version="2026.2",
+        component_name="[Impeller_1]",
     )
     root = ET.fromstring(text)
     assert root.tag == "CFturboFile" and root.attrib["Version"] == "2026.2"
@@ -98,6 +105,12 @@ def test_render_batch_matches_cfturbo_template_metadata_and_nested_paths(tmp_pat
         "Updates/CFturboProject/PolyList_CFturboDesign/CFturboDesign_RadialImpeller/"
         "MainDimensions/MainDimensionsElement/d2"
     )
+    component = project.find(
+        "Updates/CFturboProject/PolyList_CFturboDesign/CFturboDesign_RadialImpeller"
+    )
+    assert component is not None
+    assert component.attrib["Name"] == "[Impeller_1]"
+    assert component.attrib["Index"] == "1"
     assert diameter is not None and float(diameter.text) == pytest.approx(0.315)
     assert diameter.attrib["Caption"] == "Impeller diameter"
     blade_count = project.find(
@@ -108,6 +121,14 @@ def test_render_batch_matches_cfturbo_template_metadata_and_nested_paths(tmp_pat
     assert blade_count.attrib["Caption"] == "Number of blades"
     assert "Unit" not in blade_count.attrib
     assert project.findtext("BatchAction/OutputFile") == "updated.cft"
+
+    with pytest.raises(ValueError, match="no Name attribute"):
+        render_update_batch(
+            input_file="input.cft",
+            output_file="updated.cft",
+            updates_internal=canonical,
+            version="2026.2",
+        )
 
     source = tmp_path / "source.cft"
     source.write_text('<CFturboFile Version="2026.2.0.0"><CFturboProject/></CFturboFile>', encoding="utf-8")
@@ -178,7 +199,11 @@ def test_parse_project_values_reads_aliases_geometry_and_summary(tmp_path):
 
 
 def test_assess_project_batch_parameters_uses_actual_modes_conservatively():
-    values = {spec.element_key: 1 for spec in PARAMETERS if spec.scale_to_internal == 1.0}
+    values = {
+        spec.element_key: 1
+        for spec in PARAMETERS
+        if spec.scale_to_internal == 1.0 or spec.array_count is not None
+    }
     observed: dict[str, object] = {
         "design_point": {"energy_mode": "Head", "flow_mode": "Volume flow (total)"},
         "impeller": {
@@ -186,14 +211,23 @@ def test_assess_project_batch_parameters_uses_actual_modes_conservatively():
             "component_name": "Impeller",
             "style": "Standard",
             "main_dimensions_auto_update": False,
+            "parameters_auto_update": False,
+            "blade_property_auto_update": {"AutoUpdate1": False, "AutoUpdate2": False},
         },
     }
     report = assess_project_batch_parameters(values, observed)
     assert [item["id"] for item in report["available"]] == [spec.id for spec in PARAMETERS]
     assert report["unavailable"] == []
     assert "software capability only" in report["basis"]
+    assert report["target_component"] == {
+        "tag": "CFturboDesign_RadialImpeller",
+        "name": "Impeller",
+        "index": None,
+    }
 
     observed["impeller"]["main_dimensions_auto_update"] = True
+    observed["impeller"]["parameters_auto_update"] = True
+    observed["impeller"]["blade_property_auto_update"] = {"AutoUpdate1": True, "AutoUpdate2": True}
     observed["design_point"]["flow_mode"] = "Mass flow"
     observed["design_point"]["energy_mode"] = "Pressure rise"
     report = assess_project_batch_parameters(values, observed)
@@ -209,9 +243,126 @@ def test_assess_project_batch_parameters_uses_actual_modes_conservatively():
     assert reasons["design.flow_rate_m3s"]["observed_mode"] == "Mass flow"
     assert reasons["design.head_m"]["reason"] == "unsupported_energy_mode_for_head_parameter"
     assert reasons["impeller.outlet_diameter_m"]["reason"] == "main_dimensions_auto_update_enabled"
+    assert reasons["impeller.blade_angle_le_deg"]["reason"] == "blade_property_auto_update_enabled"
+    assert reasons["impeller.hydraulic_efficiency"]["reason"] == "parameters_auto_update_enabled"
     assert all("observed_mode" not in item for item in report["unavailable"] if item["id"] == "impeller.blade_count")
+
+    observed["impeller"]["main_dimensions_auto_update"] = False
+    observed["impeller"]["component_count"] = 2
+    report = assess_project_batch_parameters(values, observed)
+    unavailable_ids = {item["id"]: item for item in report["unavailable"]}
+    impeller_ids = [spec.id for spec in PARAMETERS if spec.id.startswith("impeller.")]
+    assert all(
+        unavailable_ids[item_id]["reason"] == "multiple_radial_impellers_not_addressable"
+        for item_id in impeller_ids
+    )
+    assert not set(impeller_ids) & {item["id"] for item in report["available"]}
+
+    observed["impeller"]["component_count"] = 1
+    observed["impeller"]["component_name"] = None
+    report = assess_project_batch_parameters(values, observed)
+    unavailable_ids = {item["id"]: item for item in report["unavailable"]}
+    assert all(
+        unavailable_ids[item_id]["reason"] == "impeller_component_name_missing" for item_id in impeller_ids
+    )
+    assert not set(impeller_ids) & {item["id"] for item in report["available"]}
 
     observed["impeller"] = {}
     report = assess_project_batch_parameters({}, observed)
     assert report["available"] == []
     assert all(item["reason"] == "element_not_present_in_saved_project" for item in report["unavailable"])
+
+
+def test_resolve_batch_component_reads_saved_name_index_and_blade_angles(tmp_path):
+    project = tmp_path / "renamed.cft"
+    project.write_text(
+        """<CFturboFile Version="2026.2"><CFturboProject>
+<DesignPoint_Pump><QFlow>0.0138888888889</QFlow><Head>30</Head><nRot>48.3333333333333</nRot></DesignPoint_Pump>
+<PolyList_CFturboDesign><CFturboDesign_RadialImpeller Type="Object" Name="[Impeller_1]" Index="0">
+<MainDimensions><MainDimensionsElement><AutoUpdate>False</AutoUpdate>
+<d2>0.161</d2><b2>0.013</b2><dS>0.0811</dS><dH>0.0188</dH></MainDimensionsElement></MainDimensions>
+<BladeProperties><nBl>6</nBl><AutoUpdate1>True</AutoUpdate1><AutoUpdate2>True</AutoUpdate2>
+<BladePropsArray Type="Object" Name="BladeValues"><BladePropsML Type="Object" Name="Main blade" Index="0">
+<Beta1 Count="5" Type="Array1"><Value Type="Float" Index="0">0.314159265358979</Value>
+<Value Type="Float" Index="4">0.314159265358979</Value></Beta1>
+<Beta2 Count="5" Type="Array1"><Value Type="Float" Index="0">0.359537825910832</Value>
+<Value Type="Float" Index="4">0.359537825910832</Value></Beta2>
+</BladePropsML></BladePropsArray>
+</BladeProperties></CFturboDesign_RadialImpeller></PolyList_CFturboDesign>
+</CFturboProject></CFturboFile>""",
+        encoding="utf-8",
+    )
+    component = resolve_batch_component(project)
+    assert component == {"tag": "CFturboDesign_RadialImpeller", "name": "[Impeller_1]", "index": 0}
+    parsed = parse_project_values(project)
+    impeller = parsed["summary"]["observed"]["impeller"]
+    assert impeller["component_name"] == "[Impeller_1]"
+    assert impeller["component_index"] == 0
+    assert impeller["component_count"] == 1
+    leading = impeller["blade_angle_leading_edge_deg"]
+    trailing = impeller["blade_angle_trailing_edge_deg"]
+    assert leading["0"] == pytest.approx(18.0)
+    assert leading["4"] == pytest.approx(18.0)
+    assert trailing["0"] == pytest.approx(20.6, abs=1e-8)
+    assert trailing["4"] == pytest.approx(20.6, abs=1e-8)
+
+
+def test_render_uniform_blade_angles_and_efficiency_presets_roundtrip(tmp_path):
+    canonical, keys = canonicalize_updates(
+        {
+            "impeller.blade_angle_le_deg": 18.0,
+            "impeller.blade_angle_te_deg": 26.0,
+            "impeller.hydraulic_efficiency": 0.86,
+            "impeller.volumetric_efficiency": 0.95,
+            "impeller.mechanical_efficiency": 0.92,
+        }
+    )
+    text = render_update_batch(
+        input_file="input.cft",
+        output_file="updated.cft",
+        updates_internal=canonical,
+        version="2026.2",
+        component_name="[Impeller_1]",
+    )
+    root = ET.fromstring(text)
+    project = root.find("CFturboBatchProject/Updates/CFturboProject")
+    beta1 = project.find(
+        ".//PolyList_CFturboDesign/CFturboDesign_RadialImpeller/BladeProperties/"
+        "BladePropsArray/BladePropsML/Beta1"
+    )
+    beta2 = project.find(
+        ".//PolyList_CFturboDesign/CFturboDesign_RadialImpeller/BladeProperties/"
+        "BladePropsArray/BladePropsML/Beta2"
+    )
+    assert beta1 is not None and beta2 is not None
+    assert beta1.attrib["Count"] == "5" and beta1.attrib["Unit"] == "rad"
+    beta1_values = {value.attrib["Index"]: float(value.text) for value in beta1.findall("Value")}
+    beta2_values = {value.attrib["Index"]: float(value.text) for value in beta2.findall("Value")}
+    assert set(beta1_values) == {"0", "4"}
+    assert beta1_values["0"] == pytest.approx(math.radians(18.0))
+    assert beta1_values["4"] == pytest.approx(math.radians(18.0))
+    assert set(beta2_values) == {"0", "4"}
+    assert beta2_values["0"] == pytest.approx(math.radians(26.0))
+    assert beta2_values["4"] == pytest.approx(math.radians(26.0))
+    project_values = root.find(".//Updates/CFturboProject")
+    assert float(project_values.findtext(".//EtaH")) == pytest.approx(0.86)
+    assert float(project_values.findtext(".//EtaV")) == pytest.approx(0.95)
+    assert float(project_values.findtext(".//EtaM")) == pytest.approx(0.92)
+
+    # CFturbo may echo a uniform array with only index 0; realization uses that value
+    # for the registered uniform angle parameter.
+    echo = """<CFturboFile Version="2026.2"><CFturboBatchProject><Updates><CFturboProject>
+<PolyList_CFturboDesign><CFturboDesign_RadialImpeller><BladeProperties>
+<BladePropsArray><BladePropsML><Beta1 Count="5" Type="Array1" Unit="rad">
+<Value Type="Float" Index="0">0.314159265358979</Value></Beta1>
+<Beta2 Count="5" Type="Array1" Unit="rad"><Value Type="Float" Index="0">0.453785605518526</Value></Beta2>
+</BladePropsML></BladePropsArray></BladeProperties>
+</CFturboDesign_RadialImpeller></PolyList_CFturboDesign></CFturboProject></Updates></CFturboBatchProject></CFturboFile>"""
+    path = tmp_path / "input.cft-res"
+    path.write_text(echo, encoding="utf-8")
+    parsed = parse_result(path)
+    realized = realize_requested(
+        ["impeller.blade_angle_le_deg", "impeller.blade_angle_te_deg"], parsed["values"]
+    )
+    assert realized["impeller.blade_angle_le_deg"] == pytest.approx(18.0)
+    assert realized["impeller.blade_angle_te_deg"] == pytest.approx(26.0)

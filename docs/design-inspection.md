@@ -15,7 +15,7 @@
 只读、不声明为可写输入，按实际 XML 字段读取；缺失为 `null`，不猜。
 
 - `design_point`：能量模式 `EnergyMode`、流量模式 `FlowMode`、旋转方向、入口旋流模式、流体模型、入口总温 K、轮毂/轮盖旋流角 rad。
-- `impeller`：是否存在径向叶轮；组件名字、style `Type`、是否无盖、是否含分流叶片、主尺寸自动更新 `AutoUpdate`、参数自动更新、是否有备选转速、d2 的当前选择模式 `d2Type`、b2 的 `b2Type`、dS 的 `dsType`；只读的 Psi 工作系数、b2/d2 出口宽度比、ε 入口系数、液力/容积/机械效率；叶片数及 BladeProperties 的两个自动更新标志。
+- `impeller`：是否存在径向叶轮；组件名字、`component_index`、工程中径向叶轮组件数量 `component_count`、style `Type`、是否无盖、是否含分流叶片、主尺寸自动更新 `AutoUpdate`、参数自动更新、是否有备选转速、d2 的当前选择模式 `d2Type`、b2 的 `b2Type`、dS 的 `dsType`；只读的 Psi 工作系数、b2/d2 出口宽度比、ε 入口系数、液力/容积/机械效率；叶片数、β₁/β₂ 的 hub/shroud 角度（`blade_angle_leading_edge_deg`、`blade_angle_trailing_edge_deg`，键为 CFturbo 数组索引 `0`/`4`，单位度）及 BladeProperties 的两个自动更新标志。
 - `fluid`：原样返回 CFturbo `FluidLiquid` 的数值字段（当前包括 `FluidCp`、`FluidRho`、`FluidVapPressure`、`FluidVisc`、`FluidLambda`）；保留字段名，不凭字段名猜单位或物性定义。
 
 原有 `geometry` 保留实际 d2/b2/dS/dH/叶片数的方便读取形式；原有 `parameters` 保留所有已注册单位明确值。
@@ -26,7 +26,8 @@
 
 - `available`：目前可以按已知 CFturbo 2026.2 batch 方式使用的参数 id、单位、组和实际元素路径；
 - `unavailable`：参数 id、元素路径、原因代码；相关时附实际观察到的模式 `observed_mode`；
-- `basis`：说明这是元素存在性 + 已确认模式下的软件能力判断。
+- `target_component`：batch 实际寻址的径向叶轮组件 `tag`/`name`/`index`（无径向叶轮时为 `null`）；
+- `basis`：说明这是元素存在性 + 组件可寻址性 + 已确认模式下的软件能力判断。
 
 当前判断口径（保守）：
 
@@ -34,8 +35,11 @@
 2. 流量参数 `QFlow` 仅当实际 `FlowMode == "Volume flow (total)"` 可用；其它流量模式标记 `unsupported_flow_mode_for_volume_flow_parameter`，不猜换算之后是否仍为同一设计点。
 3. 设计扬程 `Head` 仅当 `EnergyMode == "Head"` 可用；其它能量模式标记 `unsupported_energy_mode_for_head_parameter`。
 4. 转速与入口总压字段存在即可用。
-5. d2/b2/dS/dH 要求项目实际存在径向叶轮组件，且 `MainDimensionsElement/AutoUpdate is False`（手动/关闭自动更新），同时对应尺寸值存在。`True` 时标记 `main_dimensions_auto_update_enabled`；缺失或未知时标记 `main_dimensions_auto_update_mode_unknown`，不作为可用输入。
-6. 叶片数 `BladeProperties/nBl` 要求径向叶轮存在且字段存在；整数与正值校验仍由 `cft_apply_updates` 执行。
+5. 所有叶轮参数都要求工程中恰好存在一个 `CFturboDesign_RadialImpeller` 组件，且其保存的 `Name` 属性非空；否则分别标记 `multiple_radial_impellers_not_addressable` 或 `impeller_component_name_missing`。batch 不再使用硬编码的 `Name="Impeller"`，因此 `[Impeller_1]` 这类重命名组件也能被正确寻址。batch 节点的 `Index="1"` 按 CFturbo 模板约定写入；`observed.impeller.component_index` 保留工程实际保存的 `Index`（例如 `0`），二者含义不同。
+6. d2/b2/dS/dH 还要求 `MainDimensionsElement/AutoUpdate is False`（手动/关闭自动更新），同时对应尺寸值存在。`True` 时标记 `main_dimensions_auto_update_enabled`；缺失或未知时标记 `main_dimensions_auto_update_mode_unknown`，不作为可用输入。
+7. 叶片数 `BladeProperties/nBl` 要求径向叶轮可寻址且字段存在；整数与正值校验仍由 `cft_apply_updates` 执行。`AutoUpdate1/2=True` 不影响 nBl 可写，但更新结果会通过 `cf_turbo_hints` 与 `geometry_diff` 报告自动叶片角变化。
+8. 均匀叶片角 `impeller.blade_angle_le_deg` / `impeller.blade_angle_te_deg`（对应 Beta1/Beta2，deg→内部 rad）要求对应 `AutoUpdate1` / `AutoUpdate2` 明确为 `False`；`True` 标记 `blade_property_auto_update_enabled`，缺失或未知标记 `blade_property_auto_update_mode_unknown`。工具当前不自动解锁。
+9. 效率预设 `impeller.hydraulic_efficiency` / `volumetric_efficiency` / `mechanical_efficiency`（EtaH/EtaV/EtaM，0–1）要求 `ParaEffAutoUpdate` 明确为 `False`；`True` 标记 `parameters_auto_update_enabled`，缺失或未知标记 `parameters_auto_update_mode_unknown`。
 
 别名（如 m³/s 与 m³/h、rpm 与 /s）分别列出，但指向同一元素，调用更新时仍不能同时提交两个别名。`batch_inputs` 是软件操作能力，不是“该参数应取什么工程值”的建议，也不是对性能的预测。
 
@@ -48,12 +52,13 @@
 - 流量模式 `Volume flow (total)`、能量模式 `Head`、旋流 `Swirlangle`、流体 `Constant`；
 - 径向叶轮 `Standard`，`main_dimensions_auto_update=false`，当前 d2 选择模式 `Psi`、b2 为 `b2d2`、dS 为 `Eps`；
 - observed：Psi 0.95、b2/d2 0.092、Eps 0.142、EtaH 0.926、EtaV 0.972、EtaM 0.992、nBl 7，`FluidRho=998.2`、`FluidVapPressure=2340` 等；
-- `batch_inputs.available` 为全部 11 个注册语义 id，`unavailable=[]`。
+- 当时 `batch_inputs.available` 为全部 11 个注册语义 id，`unavailable=[]`（2026-12-16 的目录规模；后续新增的叶片角/效率预设按上述规则另判）。
 
 这里的 Psi 等作为只读观察出现；不据此把它们列入全局可写目录，因为实际 batch 模板未提供它们。
 
 ## 3. 限制
 
 - `batch_inputs` 不是调用 CFturbo 动态生成 batch 模板；它依据实际保存值/模式和已用 CFturbo 2026.2 生成模板验证过的规则。版本升级或未验证的新模式可能改变可用性，此时保守标记 unavailable/unknown，仍应由真实 batch 回归确认。
+- `mode_consistency` 是机械一致性诊断：手动几何 + 保留派生选择模式/旧系数只做警告，不自动改系数；`cf_turbo_hints` 是日志原文，不代表工程结论。
 - `observed.fluid` 保留 CFturbo 内部字段名；没有可靠单位说明的字段不提供物性结论。
 - 读取没有改变原有“不自动选择工程方案、不输出性能 verdict”的边界；它是文件与软件状态信息，不是设计质量判断。

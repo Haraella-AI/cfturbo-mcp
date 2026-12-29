@@ -85,6 +85,7 @@ class TerminalHealth(BaseModel):
     capabilities: list[str] = []
     detail: str | None = None
     manual_command: str | None = None
+    persistent_command: str | None = None
 
 
 class TerminalBroker:
@@ -109,8 +110,7 @@ class TerminalBroker:
         for directory in (self.requests_dir, self.responses_dir):
             directory.mkdir(parents=True, exist_ok=True)
 
-    def manual_command(self) -> str | None:
-        """One-shot command the user runs in a visible Windows Terminal prompt."""
+    def _worker_command(self, *, persistent: bool) -> str | None:
         if self.terminal_script is None or not self.terminal_script.is_file():
             return None
 
@@ -124,12 +124,20 @@ class TerminalBroker:
             quote(self.terminal_script),
             "-StateDir",
             quote(self.state_dir),
-            "-Once",
-            "-ExitHost",
         ]
+        if not persistent:
+            parts += ["-Once", "-ExitHost"]
         if self.cfturbo_exe:
             parts += ["-CFTurboExe", quote(self.cfturbo_exe)]
         return " ".join(parts)
+
+    def manual_command(self) -> str | None:
+        """One-shot command the user runs in a visible Windows Terminal prompt."""
+        return self._worker_command(persistent=False)
+
+    def persistent_command(self) -> str | None:
+        """Manually started command that keeps serving queued jobs until closed."""
+        return self._worker_command(persistent=True)
 
     def health(self) -> TerminalHealth:
         raw = read_json(self.worker_file)
@@ -141,13 +149,17 @@ class TerminalBroker:
                     fresh=False,
                     capabilities=list(ALLOWED_REQUESTS),
                     detail=(
-                        "No worker is running. Open Windows Terminal only when a CFturbo job needs it, "
-                        "run manual_command, and the window closes after the job."
+                        "No worker is running. Open Windows Terminal manually and run manual_command "
+                        "for one job (the window closes afterwards), or persistent_command once to "
+                        "serve queued jobs until you close the window."
                     ),
                     manual_command=command,
+                    persistent_command=self.persistent_command(),
                 )
             return TerminalHealth(
-                status="missing", detail="CFturbo terminal worker heartbeat not found and worker script is unavailable"
+                status="missing",
+                detail="CFturbo terminal worker heartbeat not found and worker script is unavailable",
+                persistent_command=self.persistent_command(),
             )
         updated_raw = raw.get("updated_at")
         try:
@@ -179,6 +191,7 @@ class TerminalBroker:
             else [],
             detail=None if fresh else "CFturbo terminal worker heartbeat is stale",
             manual_command=self.manual_command(),
+            persistent_command=self.persistent_command(),
         )
 
     @contextmanager

@@ -87,6 +87,7 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
             "candidate_fork",
             "cft_parameters",
             "cft_apply_updates",
+            "cft_evaluate_candidates",
             "cft_export_simerics",
             "sim_inspect_case",
             "sim_adopt_gui_mesh",
@@ -133,6 +134,11 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
             "impeller.suction_diameter_m",
             "impeller.hub_diameter_m",
             "impeller.blade_count",
+            "impeller.blade_angle_le_deg",
+            "impeller.blade_angle_te_deg",
+            "impeller.hydraulic_efficiency",
+            "impeller.volumetric_efficiency",
+            "impeller.mechanical_efficiency",
         }
 
         # A syntactically valid but unknown id must become a visible tool error.

@@ -108,10 +108,120 @@ class DesignService:
         realized: dict[str, Number],
         adjusted: dict[str, Any],
         label: str | None = None,
+        geometry_diff: dict[str, Any] | None = None,
+        mode_consistency: dict[str, Any] | None = None,
+        cf_turbo_hints: list[str] | None = None,
+        performance_1d: dict[str, Any] | None = None,
+        geometry_constraints: dict[str, Any] | None = None,
     ) -> DesignRecord:
         existing = self.store.get_by_job(job_id)
         if existing is not None:
             return existing
+        changes = self._update_changes(
+            requested=requested,
+            realized=realized,
+            adjusted=adjusted,
+            geometry_diff=geometry_diff,
+            mode_consistency=mode_consistency,
+            cf_turbo_hints=cf_turbo_hints,
+            performance_1d=performance_1d,
+            geometry_constraints=geometry_constraints,
+        )
+        return self._record_update_record(
+            parent_design_id=parent_design_id,
+            output_cft=output_cft,
+            job_id=job_id,
+            label=label,
+            fallback_suffix=f"update {job_id[-8:]}",
+            changes=changes,
+        )
+
+    def record_candidate(
+        self,
+        *,
+        parent_design_id: str,
+        output_cft: Path,
+        job_id: str,
+        candidate_index: int,
+        candidate_label: str | None = None,
+        requested: dict[str, Number],
+        realized: dict[str, Number],
+        adjusted: dict[str, Any],
+        geometry_diff: dict[str, Any] | None = None,
+        mode_consistency: dict[str, Any] | None = None,
+        cf_turbo_hints: list[str] | None = None,
+        performance_1d: dict[str, Any] | None = None,
+        geometry_constraints: dict[str, Any] | None = None,
+    ) -> DesignRecord:
+        parent = self.store.require(parent_design_id)
+        changes = self._update_changes(
+            requested=requested,
+            realized=realized,
+            adjusted=adjusted,
+            geometry_diff=geometry_diff,
+            mode_consistency=mode_consistency,
+            cf_turbo_hints=cf_turbo_hints,
+            performance_1d=performance_1d,
+            geometry_constraints=geometry_constraints,
+        )
+        changes["candidate_index"] = candidate_index
+        if candidate_label is not None:
+            changes["candidate_label"] = candidate_label
+        label = f"{parent.label} · {candidate_label}"[:160] if candidate_label else None
+        return self._record_update_record(
+            parent_design_id=parent_design_id,
+            output_cft=output_cft,
+            job_id=job_id,
+            label=label,
+            fallback_suffix=f"candidate {candidate_index:03d}",
+            changes=changes,
+        )
+
+    @staticmethod
+    def _update_changes(
+        *,
+        requested: dict[str, Number],
+        realized: dict[str, Number],
+        adjusted: dict[str, Any],
+        geometry_diff: dict[str, Any] | None,
+        mode_consistency: dict[str, Any] | None,
+        cf_turbo_hints: list[str] | None,
+        performance_1d: dict[str, Any] | None,
+        geometry_constraints: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        changes: dict[str, Any] = {
+            "requested": requested,
+            "realized": realized,
+            "adjusted": adjusted,
+        }
+        if geometry_diff:
+            changes["geometry_diff"] = geometry_diff
+        if mode_consistency is not None:
+            changes["mode_consistency"] = mode_consistency
+        if cf_turbo_hints:
+            changes["cf_turbo_hints"] = cf_turbo_hints
+        if performance_1d is not None:
+            changes["performance_1d_summary"] = {
+                key: performance_1d[key]
+                for key in ("evidence_level", "source", "units", "design_point", "interpolation")
+                if key in performance_1d
+            }
+        if geometry_constraints is not None:
+            changes["geometry_constraints"] = geometry_constraints
+        if performance_1d is not None or geometry_constraints is not None:
+            changes["evidence_level"] = "1D"
+        return changes
+
+    def _record_update_record(
+        self,
+        *,
+        parent_design_id: str,
+        output_cft: Path,
+        job_id: str,
+        label: str | None,
+        fallback_suffix: str,
+        changes: dict[str, Any],
+    ) -> DesignRecord:
         parent = self.store.require(parent_design_id)
         self._verify_artifact(parent.artifact)
         reference = self.artifacts.put_file(output_cft, "design.cft")
@@ -120,17 +230,13 @@ class DesignService:
         record = DesignRecord(
             id=self.store.new_id(),
             parent_design_id=parent.id,
-            label=_label(label, f"{parent.label} · update {job_id[-8:]}"),
+            label=_label(label, f"{parent.label} · {fallback_suffix}"),
             origin="update",
             artifact=reference,
             version=self._read_version(reference),
             created_at=utc_now(),
             created_by_job_id=job_id,
-            changes={
-                "requested": requested,
-                "realized": realized,
-                "adjusted": adjusted,
-            },
+            changes=changes,
         )
         # Visible only after the creating job succeeds in the same SQLite
         # transaction; a crash cannot expose a successful-looking candidate.

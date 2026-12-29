@@ -16,7 +16,7 @@ PROJECT = """<?xml version="1.0" encoding="UTF-8"?>
 <CFturboFile Version="2026.2.0.0"><CFturboProject><Title>fixture pump</Title>
 <ProjectType>Pump</ProjectType><CurrentDesignIndex>0</CurrentDesignIndex>
 <DesignPoint_Pump><nRot>59.6666666666667</nRot><QFlow>0.145</QFlow><Head>152</Head></DesignPoint_Pump>
-<PolyList_CFturboDesign><CFturboDesign_RadialImpeller>
+<PolyList_CFturboDesign><CFturboDesign_RadialImpeller Name="Impeller" Index="1">
 <MainDimensions><MainDimensionsElement><Psi>0.95</Psi><b2_d2>0.092</b2_d2><Eps>0.142</Eps>
 <EtaH>0.926</EtaH><EtaV>0.972</EtaV><EtaM>0.992</EtaM>
 <d2>0.311</d2><b2>0.023</b2><dS>0.1636</dS><dH>0.089</dH></MainDimensionsElement></MainDimensions>

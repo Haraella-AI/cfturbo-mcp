@@ -6,12 +6,15 @@ from pathlib import Path
 
 from cfturbo_mcp.composition import build_runtime
 from cfturbo_mcp.config import ServerConfig
+from cfturbo_mcp.modules.cfturbo.service import _export_component_summary
 from cfturbo_mcp.modules.jobs.models import JobState
 from cfturbo_mcp.worker import run_job
 
 SOURCE = (
     '<?xml version="1.0" encoding="UTF-8"?><CFturboFile Version="2026.2.0.0">'
-    "<CFturboProject><Title>fixture</Title></CFturboProject></CFturboFile>"
+    "<CFturboProject><Title>fixture</Title><DesignPoint_Pump>"
+    "<QFlow>0.145</QFlow><Head>152</Head><nRot>59.6666666666667</nRot>"
+    "</DesignPoint_Pump></CFturboProject></CFturboFile>"
 )
 
 
@@ -147,6 +150,10 @@ def test_export_job_validates_log_and_artifacts(tmp_path):
     assert done.state == JobState.SUCCEEDED
     assert done.result["stl_count"] == 2
     assert done.result["export_completed_marker"] is True
+    assert done.result["exported_components"] == ["A", "B"]
+    assert done.result["missing_components"] == []
+    assert done.result["is_full_machine"] is False
+    assert done.result["component_summary"]["exported_component_count"] == 2
     roles = [item.role for item in runtime.job_store.artifacts(job.id)]
     assert "simerics.spro" in roles and "simerics.sdsp" in roles and "simerics.stl.01" in roles
 
@@ -192,3 +199,34 @@ def test_export_rejects_empty_sdsp_even_with_success_marker(tmp_path):
     )
     assert run_job(runtime, job.id) == 1
     assert "incomplete" in runtime.job_store.require_job(job.id).error_message
+
+
+def test_export_component_summary_detects_full_machine_and_missing_component():
+    parsed = {
+        "summary": {
+            "components": [
+                {"tag": "CFturboDesign_Stator", "name": "Stator_1", "index": 0},
+                {"tag": "CFturboDesign_RadialImpeller", "name": "Impeller_1", "index": 1},
+                {"tag": "CFturboDesign_OutletVolute", "name": "Volute_1", "index": 2},
+            ]
+        }
+    }
+    files = [
+        "input_Co1_Stator_1-Flow domain-A.stl",
+        "input_Co2_Impeller_1-Flow domain-BladeSides.stl",
+        "input_Co3_Volute_1-Flow domain-Wall.stl",
+    ]
+    summary = _export_component_summary(parsed, files)
+    assert summary["exported_components"] == ["Impeller_1", "Stator_1", "Volute_1"]
+    assert summary["missing_components"] == []
+    assert summary["is_full_machine"] is True
+
+    partial = _export_component_summary(parsed, files[:2])
+    assert partial["missing_components"] == ["Volute_1"]
+    assert partial["is_full_machine"] is False
+
+    impeller_only = _export_component_summary(
+        {"summary": {"components": [parsed["summary"]["components"][1]]}}, files[1:2]
+    )
+    assert impeller_only["missing_components"] == []
+    assert impeller_only["is_full_machine"] is False
