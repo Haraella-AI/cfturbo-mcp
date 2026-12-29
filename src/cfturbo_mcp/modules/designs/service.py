@@ -98,6 +98,38 @@ class DesignService:
         self.store.insert(record)
         return self._inspect_record(record)
 
+    def register_manualized(
+        self,
+        source_cft: Path,
+        *,
+        label: str | None = None,
+        note: str | None = None,
+        parent_design_id: str | None = None,
+        changes: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        path = _project_path(str(source_cft))
+        parent = None
+        if parent_design_id is not None:
+            parent = self.store.require(parent_design_id)
+            self._verify_artifact(parent.artifact)
+        fallback = f"{parent.label} · manual"[:160] if parent is not None else path.stem
+        reference = self.artifacts.put_file(path, "design.cft")
+        if not self.artifacts.verify(reference):
+            raise DesignArtifactError("manualized CFturbo snapshot failed hash verification")
+        record = DesignRecord(
+            id=self.store.new_id(),
+            parent_design_id=parent.id if parent is not None else None,
+            label=_label(label, fallback),
+            note=_note(note),
+            origin="manualize",
+            artifact=reference,
+            version=self._read_version(reference),
+            created_at=utc_now(),
+            changes={"manualization": changes or {}},
+        )
+        self.store.insert(record)
+        return self._inspect_record(record)
+
     def record_update(
         self,
         *,
@@ -113,6 +145,7 @@ class DesignService:
         cf_turbo_hints: list[str] | None = None,
         performance_1d: dict[str, Any] | None = None,
         geometry_constraints: dict[str, Any] | None = None,
+        manual_unlock: dict[str, Any] | None = None,
     ) -> DesignRecord:
         existing = self.store.get_by_job(job_id)
         if existing is not None:
@@ -126,6 +159,7 @@ class DesignService:
             cf_turbo_hints=cf_turbo_hints,
             performance_1d=performance_1d,
             geometry_constraints=geometry_constraints,
+            manual_unlock=manual_unlock,
         )
         return self._record_update_record(
             parent_design_id=parent_design_id,
@@ -152,6 +186,7 @@ class DesignService:
         cf_turbo_hints: list[str] | None = None,
         performance_1d: dict[str, Any] | None = None,
         geometry_constraints: dict[str, Any] | None = None,
+        manual_unlock: dict[str, Any] | None = None,
     ) -> DesignRecord:
         parent = self.store.require(parent_design_id)
         changes = self._update_changes(
@@ -163,6 +198,7 @@ class DesignService:
             cf_turbo_hints=cf_turbo_hints,
             performance_1d=performance_1d,
             geometry_constraints=geometry_constraints,
+            manual_unlock=manual_unlock,
         )
         changes["candidate_index"] = candidate_index
         if candidate_label is not None:
@@ -188,6 +224,7 @@ class DesignService:
         cf_turbo_hints: list[str] | None,
         performance_1d: dict[str, Any] | None,
         geometry_constraints: dict[str, Any] | None,
+        manual_unlock: dict[str, Any] | None,
     ) -> dict[str, Any]:
         changes: dict[str, Any] = {
             "requested": requested,
@@ -208,6 +245,8 @@ class DesignService:
             }
         if geometry_constraints is not None:
             changes["geometry_constraints"] = geometry_constraints
+        if manual_unlock is not None:
+            changes["manual_unlock"] = manual_unlock
         if performance_1d is not None or geometry_constraints is not None:
             changes["evidence_level"] = "1D"
         return changes

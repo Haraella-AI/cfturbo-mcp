@@ -146,7 +146,7 @@ cfturbo-mcp/
 │           ├─ system.py          # env_preflight、job_get、job_cancel
 │           ├─ desktop.py         # app_list_windows、app_screenshot
 │           ├─ designs.py         # design_register、design_inspect、candidate_fork
-│           ├─ cfturbo.py         # cft_parameters、cft_apply_updates、cft_export_simerics
+│           ├─ cfturbo.py         # cft_parameters、cft_apply_updates、cft_evaluate_candidates、cft_prepare_manual_design、cft_export_simerics
 │           ├─ simerics_cases.py  # case/mesh/工况/求解设置工具
 │           ├─ simerics_runs.py   # sim_run、sim_continue
 │           ├─ simerics_results.py# 结果读取、检查、分析工具

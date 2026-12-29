@@ -17,7 +17,10 @@ def register_cfturbo_tools(server: MCPServer, runtime: Runtime) -> None:
     @server.tool(
         name="cft_parameters",
         description=(
-            "List the unit-explicit CFturbo design parameters accepted by cft_apply_updates for this server version."
+            "List the unit-explicit CFturbo design parameters accepted by cft_apply_updates for this "
+            "server version. Uniform and hub/shroud blade-angle parameters are all listed statically; "
+            "whether the hub/shroud pair applies to a specific project depends on its blade geometry "
+            "mode (3D FreeForm/RuledSurface only) and is reported by design_inspect.batch_inputs."
         ),
     )
     def cft_parameters() -> dict[str, Any]:
@@ -36,6 +39,10 @@ def register_cfturbo_tools(server: MCPServer, runtime: Runtime) -> None:
             "that command in a manually opened Windows Terminal. Validates realized values and "
             "CFturbo's automatic adjustments in .cft-res and the saved project, and reports saved "
             "geometry_diff, INFO-level CFturbo hints, and derived-mode consistency diagnostics. "
+            "Hub/shroud blade-angle parameters require a 3D blade geometry mode (FreeForm/RuledSurface "
+            "with a Linear/User spanwise distribution); requests on Cylindrical/Radial/Curved/Straight "
+            "blades are rejected at submission. Updates using blade-angle parameters unlock the "
+            "automatic angle update in an isolated job copy and report manual_unlock. "
             "Optionally exports CFturbo PerformanceData 1D curves and/or batch geometry constraints."
         ),
     )
@@ -180,6 +187,65 @@ def register_cfturbo_tools(server: MCPServer, runtime: Runtime) -> None:
                 per_candidate_timeout_s=per_candidate_timeout_s,
             )
             return submitted_job(job, include_terminal=True, terminal_command=runtime.terminal.manual_command())
+        except CftError as exc:
+            raise tool_error(exc) from exc
+
+    @server.tool(
+        name="cft_prepare_manual_design",
+        description=(
+            "Create a new immutable CFturbo Design copy with manual-mode flags set, without "
+            "running CFturbo. Optionally disables main-dimension AutoUpdate and switches "
+            "d2Type/b2Type to NONE, disables blade-angle AutoUpdate1/2, and/or disables "
+            "efficiency ParaEffAutoUpdate. The source Design is never modified; every before/after "
+            "field change is recorded under changes.manualization. This does not recompute or "
+            "validate 1D performance; re-evaluate the returned Design before using its results. "
+            "A later CFturbo batch save may normalize d2Type/b2Type back to Psi/b2d2 while keeping "
+            "AutoUpdate=False; such changes are reported by geometry_diff and mode_consistency."
+        ),
+    )
+    def cft_prepare_manual_design(
+        source_cft: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Absolute path to an existing CFturbo .cft project; optional when parent_design_id is supplied"
+                )
+            ),
+        ] = None,
+        parent_design_id: Annotated[
+            str | None,
+            Field(
+                pattern=DESIGN_ID_PATTERN,
+                description=(
+                    "Optional immutable parent Design; the manualized copy becomes its child when supplied"
+                ),
+            ),
+        ] = None,
+        label: Annotated[str | None, Field(description="Optional label for the new manualized Design")] = None,
+        note: Annotated[str | None, Field(description="Optional provenance note")] = None,
+        manual_main_dimensions: Annotated[
+            bool,
+            Field(description="Set AutoUpdate=False and d2Type/b2Type=NONE (default True)"),
+        ] = True,
+        manual_blade_angles: Annotated[
+            bool,
+            Field(description="Set BladeProperties AutoUpdate1/2=False (default True)"),
+        ] = True,
+        manual_efficiency: Annotated[
+            bool,
+            Field(description="Set MainDimensionsElement ParaEffAutoUpdate=False (default True)"),
+        ] = True,
+    ) -> dict[str, Any]:
+        try:
+            return runtime.cfturbo.prepare_manual_design(
+                source_cft=source_cft,
+                parent_design_id=parent_design_id,
+                label=label,
+                note=note,
+                manual_main_dimensions=manual_main_dimensions,
+                manual_blade_angles=manual_blade_angles,
+                manual_efficiency=manual_efficiency,
+            )
         except CftError as exc:
             raise tool_error(exc) from exc
 

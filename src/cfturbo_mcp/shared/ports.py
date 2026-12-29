@@ -41,6 +41,28 @@ class CfturboCodecPort(Protocol):
 
     def resolve_batch_component(self, cft_path: Path) -> dict[str, object]: ...
 
+    def resolve_batch_component_names(self, cft_path: Path) -> dict[str, str]: ...
+
+    def prepare_manual_blade_angles(
+        self,
+        cft_path: Path,
+        *,
+        linear_le: bool = False,
+        linear_te: bool = False,
+    ) -> dict[str, dict[str, object]]: ...
+
+    def prepare_manual_volute(self, cft_path: Path) -> dict[str, dict[str, object]]: ...
+
+    def manualize_project(
+        self,
+        cft_path: Path,
+        output_path: Path,
+        *,
+        manual_main_dimensions: bool = True,
+        manual_blade_angles: bool = True,
+        manual_efficiency: bool = True,
+    ) -> dict[str, dict[str, object]]: ...
+
     def render_update_batch(
         self,
         *,
@@ -52,4 +74,6 @@ class CfturboCodecPort(Protocol):
         include_performance_1d: bool = False,
         include_geometry_constraints: bool = False,
         performance_base_name: str = "performance",
+        existing_arrays: dict[str, dict[int, Number]] | None = None,
+        component_names: dict[str, str] | None = None,
     ) -> str: ...

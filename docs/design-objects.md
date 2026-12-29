@@ -23,15 +23,23 @@
 | `impeller.blade_count` | .../`BladeProperties/nBl` | 片 | 主叶片数量（整数） |
 | `impeller.blade_angle_le_deg` | .../`BladeProperties/BladePropsArray/BladePropsML/Beta1` | deg | 均匀前缘叶片角；写入内部 rad，hub/shroud 索引 0/4 同值 |
 | `impeller.blade_angle_te_deg` | .../`BladePropsArray/BladePropsML/Beta2` | deg | 均匀尾缘叶片角；写入内部 rad，hub/shroud 索引 0/4 同值 |
-| `impeller.hydraulic_efficiency` | .../`MainDimensionsElement/EtaH` | 1 | CFturbo 1D 液力效率预设（0–1） |
-| `impeller.volumetric_efficiency` | .../`EtaV` | 1 | 1D 容积效率预设（0–1） |
-| `impeller.mechanical_efficiency` | .../`EtaM` | 1 | 1D 机械效率预设（0–1） |
+| `impeller.blade_angle_le_hub_deg` | .../`BladePropsML/Beta1` 索引 0 | deg | 前缘轮毂侧叶片角 |
+| `impeller.blade_angle_le_shroud_deg` | .../`BladePropsML/Beta1` 索引 4 | deg | 前缘轮盖侧叶片角 |
+| `impeller.blade_angle_te_hub_deg` | .../`BladePropsML/Beta2` 索引 0 | deg | 尾缘轮毂侧叶片角 |
+| `impeller.blade_angle_te_shroud_deg` | .../`BladePropsML/Beta2` 索引 4 | deg | 尾缘轮盖侧叶片角 |
+| `volute.swirl_exponent` | `PolyList_CFturboDesign/CFturboDesign_OutletVolute/SpiralCasing/SwirlExp` | 1 | 蜗壳螺旋流动指数 |
+| `volute.wrap_angle_deg` | .../`SpiralCasing/Angle` | deg | 蜗壳包角（内部 rad） |
+| `volute.diffuser_diameter_m` | .../`SpiralCasingDiff/Diameter` | m | 出口扩散段直径 |
+| `volute.diffuser_growth_ratio` | .../`SpiralCasingDiff/GrowthRatio` | 1 | 出口扩散段增长率（≥0） |
+| `volute.diffuser_height_offset_m` | .../`SpiralCasingDiff/HeightOffset` | m | 出口扩散段高度偏移（≥0） |
+| `volute.cutwater_phi_deg` | .../`SpiralCasingCutwater/PhiT0` | deg | 隔舌角位置 PhiT0（内部 rad） |
+| `inlet.loss_coefficient` | `PolyList_CFturboDesign/CFturboDesign_Stator/MainDimensionsElement/LossCoefficient` | 1 | 进口段损失系数（仅 `StatorLossType=Zeta` 时适用，≥0） |
 
 同一 CFturbo 元素的两个单位别名同时传入会被拒绝；未知 id、非正尺寸、非有限值、非整数叶片数会被参数校验拒绝。CFturbo 自身的设计模式、几何约束和自动计算可能修正请求值：工具比较 `.cft-res` 与保存项目，返回 `requested`、`realized`、`adjusted`，不会把请求值当作实际值。更新叶轮参数时，批处理 XML 的组件 `Name` 从源工程实际保存的 `CFturboDesign_RadialImpeller` 组件读取（例如 `Name="[Impeller_1]"`）；组件缺失、不唯一或没有可用 `Name` 时作业失败并给出原因，不再回退到硬编码的 `Impeller`。batch 节点上的 `Index="1"` 按 CFturbo 模板约定写入，源工程实际保存的 `Index="0"`（以及 `.cft-res` 回显的 `0`）作为只读事实由 `observed.impeller.component_index` 返回，不直接照抄进 batch。
 
 更新结果还包含：
 
-- `geometry_diff`：保存前后实际几何的差异，包括 d2/b2/dS/dH、叶片数、β₁/β₂ 的 hub/shroud 角度（度）、主尺寸与叶片自动更新标志、选择模式；
+- `geometry_diff`：保存前后实际几何的差异，包括 d2/b2/dS/dH、叶片数、β₁/β₂ 的 hub/shroud 角度（度）、蜗壳 SwirlExp/wrap angle/扩散段 Diameter/GrowthRatio/HeightOffset/隔舌 PhiT0、进口段损失系数、主尺寸与叶片/蜗壳自动更新标志、选择模式；
 - `cf_turbo_hints`：CFturbo 日志中 `[INFO] ... Hints available:` 段的原始提示文本（例如自动叶片角仍处于激活状态）；`cf_turbo_warning_lines` 继续只收集 `[WARN]`/`[ERROR]`；
 - `mode_consistency`：若在 `MainDimensionsElement/AutoUpdate=False` 下手动写入几何，但工程仍保留 `d2Type=Psi`/`b2Type=b2d2`/`dsType=Eps` 等派生选择模式及旧系数，则返回 `warnings` 与 `retained_derived_inputs`，提示后续启用自动更新可能重算 d2/b2/dS。工具只报告事实，不静默修改这些系数。
 
@@ -56,9 +64,17 @@
 - 多候选请求复用一次性手动 worker：非最后一点的请求带 `drain_grace_s`，交互式 PowerShell worker 在 `-Once` 模式下等待下一点请求而不是立即退出；最后一点不带 drain，窗口按原逻辑关闭。持续处理多作业仍可用常驻模式；
 - 批量结果顶层 `evidence_level="1D"`；工具不做候选排序、最优选择或工程结论，模型/用户依据原始指标自行判断。
 
-参数表来自本机 CFturbo 2026.2.2.135 的 Batch mode 导出模板和真实运行验证：叶片角数组沿用既有 119 点 batch 模板的 `Count=5`/索引 0、4 写法；效率预设按同族 `MainDimensionsElement` 字段登记，首次真实使用应确认保存回显。其余未列入的角度、系数、效率或任意其它 XML 字段仍不开放；后续只有生成模板中确认存在并完成真实保存回归后才登记。
+参数表来自本机 CFturbo 2026.2.2.135 的 Batch mode 导出模板和真实运行验证：叶片角数组沿用既有 119 点 batch 模板的 `Count=5`/索引 0、4 写法；**真实 batch 验证（2026-12-29）** 确认 `SpiralCasing/SwirlExp`、`SpiralCasing/Angle`、`SpiralCasingDiff/Diameter`、`SpiralCasingDiff/GrowthRatio`、`SpiralCasingDiff/HeightOffset`、`SpiralCasingCutwater/PhiT0` 与 `[Stator_1]/MainDimensionsElement/LossCoefficient` 可写入并由保存工程回读。同一轮真实验证中，CFturbo 对 `<Updates>` 中的 `BladePropsML/s1`、`s2`、`DraftAngleLE`、`DraftAngleTE`、`MainDimensionsElement/EtaH`（以及 EtaMot/EtaS 等同族字段）、`SpiralCasing/cu` 返回 `No match for batch parameter found`，因此这些字段**没有**登记为可写参数（包括早期仅通过单测的 ηh/ηv/ηm 预设已移除）。其余未列入的角度、系数、厚度、效率或任意其它 XML 字段仍不开放；后续只有拿到 CFturbo 生成模板中确认存在并完成真实保存回归后才登记。
 
-当前本批开放的是 **均匀 β₁/β₂**（hub=shroud 同一值；CFturbo 对均匀数组的回显可能只保留索引 0），不是按 hub/shroud 独立分布优化。写入角度要求工程 `BladeProperties/AutoUpdate1`（β₁）或 `AutoUpdate2`（β₂）已为 `False`；否则 `batch_inputs` 标记 `blade_property_auto_update_enabled`，工具不自动解锁。效率预设要求 `MainDimensionsElement/ParaEffAutoUpdate=False`，否则标记 `parameters_auto_update_enabled`。包角 φTE/φLE、Lean/Rake、厚度分布等不是当前已确认可批量写的字段，仍不开放；`ψ`/`b2/d2`/`ε` 作为派生选择系数仍只读并由 `mode_consistency` 诊断提示。
+**整机组件寻址与自动解锁**：`cft_apply_updates`/`cft_evaluate_candidates` 支持在同一个 batch 中同时更新叶轮、`CFturboDesign_Stator`（进口段）与 `CFturboDesign_OutletVolute`（蜗壳及出口扩散段）。组件节点按源工程实际保存的 `Name` 寻址（如 `[Stator_1]`、`[Volute_1]`），batch 中 `Index` 沿用 CFturbo 模板约定的 `"1"`。当更新请求包含任一 `volute.*` 参数时，服务先在独立工作副本中把 `SpiralCasing/AutoUpdate` 置为 `False`（源 Design 不变），并在结果/Design `changes.manual_unlock` 中记录 `{"SpiralCasing.AutoUpdate": {"before": ..., "after": ...}}`；`batch_inputs` 在 `AutoUpdate=True` 时对 6 个蜗壳参数返回 `requires_unlock=true`。`components` 缺失、不唯一、无名或蜗壳 `AutoUpdate` 未知时，`batch_inputs` 分别返回 `volute_not_present`/`multiple_volutes_not_addressable`/`volute_component_name_missing`/`volute_auto_update_mode_unknown`，提交时直接拒绝；进口段同理（`inlet_not_present` 等），且 `inlet.loss_coefficient` 只在 `StatorLossType=Zeta` 时可用（否则 `unsupported_stator_loss_type_for_loss_coefficient`）。真实批量验证（11.cft）：swirl exponent、wrap angle、扩散段 Diameter/GrowthRatio/HeightOffset、cutwater PhiT0、inlet LossCoefficient 均 realized 精确且保存工程回读一致；`cu` 因被判为不可 batch 写入被拒绝为参数。
+
+**wrap angle 与 HeightOffset 的冲突（真实 CFturbo 2026.2 行为）**：把 `volute.wrap_angle_deg` 改为非 360° 后，CFturbo 保存工程时会移除 `SpiralCasingDiff/HeightOffset` 字段（真实测试：350° 输出中 `SpiralCasingDiff` 不再含 `HeightOffset`；随后对该子 Design 的 HeightOffset 请求也自然不可用）。因此若同一请求同时包含 `volute.wrap_angle_deg`（值非 360°）与 `volute.diffuser_height_offset_m`，提交校验会直接报 `INVALID_PARAMETER` 并说明：先单独更新 HeightOffset（wrap angle 保持 360°），或从该请求中去掉 HeightOffset。wrap angle=360° 时两者可同时提交。`wrap_angle_deg` 单独修改（含 350°/355°）已验证 realized 精确。
+
+当前开放均匀 β₁/β₂ 以及独立 hub/shroud 四个分点位参数。**适用性以叶片几何模式为准（真实 CFturbo 2026.2 验证）**：分点位分布只存在于 3D 叶片几何——`BladeProperties/Geometry` 为 `FreeForm` 或 `RuledSurface` 且 `BetaModeLE/TE` 为 `Linear`（2 个端点）或 `User`（5~6 个点）；`Cylindrical`/`Radial`/`Curved`/`Straight` 等 2D 叶片只存单一均匀 β（`BetaModeLE/TE` 缺失、数组仅索引 0），CFturbo 会忽略索引 4 并把分点位请求折叠为均匀值。对这类工程 `batch_inputs` 把 4 个分点位参数标为 `blade_geometry_mode_has_no_spanwise_distribution`（`observed_mode` 为实际几何模式），`cft_apply_updates`/`cft_evaluate_candidates` 在提交时以 `INVALID_PARAMETER` 拒绝；`cft_parameters` 是静态目录，仍需以 `design_inspect.batch_inputs` 为准。示例工程 `CP nq31`（RuledSurface, Linear）上已真实验证：只改 shroud 时 realized 精确、hub 保留；再从该子 Design 只改 hub 时 shroud 保留。
+
+均匀参数写索引 0/4 同值（若源数组为 `User` 多点分布，则把已有全部索引写为同值）；分点位参数按索引合并写入——只改一侧时保留源工程另一侧值，同时传均匀与分点位参数会报冲突。写入任一 β 参数时，服务先在独立工作副本中把对应 `AutoUpdate1`/`AutoUpdate2` 置为 `False`（源 Design 工件不变），并在结果 `manual_unlock` 与 Design `changes.manual_unlock` 记录 before/after；在 `AutoUpdate1/2=True` 的 `FreeForm` 示例 `CP nq37` 上已真实验证自动解锁后 shroud 修改生效。`batch_inputs` 对 `AutoUpdate1/2=True` 的角度参数给出 `requires_unlock=true`。CFturbo 对均匀数组的回显可能只保留索引 0；校验以保存工程 `.cft` 中的数组为准补全。
+
+`cft_prepare_manual_design` 可关闭主尺寸自动更新并把 `d2Type/b2Type` 切为 `NONE`、关闭叶片角自动更新，并用 `manual_efficiency=True` 关闭 `ParaEffAutoUpdate`（效率预设本身不通过 batch 写入）；它只创建新的不可变 Design 副本，不改源文件、不运行 CFturbo，也不保证 1D 性能未变。**真实验证（新版多组件 `11.cft`）**：手动化副本重放 1D 与基线完全一致（η=78.8647971048917%，H=30.044732944250267 m），但 CFturbo 批处理保存后把 `d2Type/b2Type` 由 `NONE` 重新规范化为 `Psi/b2d2`（`AutoUpdate` 保持 `False`）；更新结果通过 `geometry_diff` 报告该变化，`mode_consistency.warnings` 提示派生系数仍保留。不要把 `NONE` 视为经 CFturbo 保存后仍持久的状态；此外 CFturbo 批处理参数明确不支持 `BladeProperties/BetaModeLE/TE`（会报 `No match for batch parameter found`），不要在 batch `<Updates>` 中写入这两个字段。叶片厚度 `s1/s2`、前/尾缘 DraftAngle、包角 φTE/φLE、Lean/Rake 等不是当前 CFturbo batch 可写字段，仍不开放；`ψ`/`b2/d2`/`ε` 作为派生选择系数仍只读并由 `mode_consistency` 诊断提示。
 
 ### 读取到的实际几何
 
@@ -69,10 +85,10 @@
 每个 Design 是内容寻址工件库中的一个不可变 `.cft` 快照，SQLite `designs` 表记录：
 
 - `design_id`（`dsg_` + 16 位十六进制）、`label`、可选 `note`；
-- `origin`：`register`（根）、`fork`（候选分叉）、`update`（CFturbo 明确更新后的子节点）；
+- `origin`：`register`（根）、`fork`（候选分叉）、`update`（CFturbo 明确更新后的子节点）、`manualize`（`cft_prepare_manual_design` 生成的手动模式副本）；
 - `parent_design_id` 与 `created_by_job_id`；
 - `.cft` 工件的路径、SHA-256、字节数；
-- `changes`：更新请求、实际值、调整项，以及 `geometry_diff`、`mode_consistency`、`cf_turbo_hints`、`geometry_constraints`、`performance_1d_summary`、`evidence_level`（仅实际存在的字段；`update` 节点）。
+- `changes`：更新请求、实际值、调整项，以及 `geometry_diff`、`mode_consistency`、`cf_turbo_hints`、`manual_unlock`、`geometry_constraints`、`performance_1d_summary`、`evidence_level`（仅实际存在的字段；`update` 节点）；`manualize` 节点记录 `manualization` 的逐字段 before/after。
 
 `design_register(source_cft, label, note)` 复制并登记已有 `.cft` 为根；`candidate_fork(parent_design_id, label, note)` 新建子 Design 但共享父的同一不可变字节和哈希，不运行 CFturbo、不改参数。`design_inspect(design_id=...)` 读取存储的快照和实际值，并列出祖先（root→parent）与直接子节点；`design_inspect(source_cft=...)` 只读查看未登记文件，不创建 Design。
 

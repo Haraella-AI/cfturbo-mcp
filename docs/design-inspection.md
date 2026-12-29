@@ -38,8 +38,10 @@
 5. 所有叶轮参数都要求工程中恰好存在一个 `CFturboDesign_RadialImpeller` 组件，且其保存的 `Name` 属性非空；否则分别标记 `multiple_radial_impellers_not_addressable` 或 `impeller_component_name_missing`。batch 不再使用硬编码的 `Name="Impeller"`，因此 `[Impeller_1]` 这类重命名组件也能被正确寻址。batch 节点的 `Index="1"` 按 CFturbo 模板约定写入；`observed.impeller.component_index` 保留工程实际保存的 `Index`（例如 `0`），二者含义不同。
 6. d2/b2/dS/dH 还要求 `MainDimensionsElement/AutoUpdate is False`（手动/关闭自动更新），同时对应尺寸值存在。`True` 时标记 `main_dimensions_auto_update_enabled`；缺失或未知时标记 `main_dimensions_auto_update_mode_unknown`，不作为可用输入。
 7. 叶片数 `BladeProperties/nBl` 要求径向叶轮可寻址且字段存在；整数与正值校验仍由 `cft_apply_updates` 执行。`AutoUpdate1/2=True` 不影响 nBl 可写，但更新结果会通过 `cf_turbo_hints` 与 `geometry_diff` 报告自动叶片角变化。
-8. 均匀叶片角 `impeller.blade_angle_le_deg` / `impeller.blade_angle_te_deg`（对应 Beta1/Beta2，deg→内部 rad）要求对应 `AutoUpdate1` / `AutoUpdate2` 明确为 `False`；`True` 标记 `blade_property_auto_update_enabled`，缺失或未知标记 `blade_property_auto_update_mode_unknown`。工具当前不自动解锁。
-9. 效率预设 `impeller.hydraulic_efficiency` / `volumetric_efficiency` / `mechanical_efficiency`（EtaH/EtaV/EtaM，0–1）要求 `ParaEffAutoUpdate` 明确为 `False`；`True` 标记 `parameters_auto_update_enabled`，缺失或未知标记 `parameters_auto_update_mode_unknown`。
+8. 叶片角参数（均匀 `impeller.blade_angle_le_deg` / `te_deg` 与独立 `..._hub_deg` / `..._shroud_deg`，对应 Beta1/Beta2，deg→内部 rad）：只要对应 `AutoUpdate1`/`AutoUpdate2` 明确为 `True`，参数仍列为 available 并附 `requires_unlock=true`（更新作业会自动解锁并记录 `manual_unlock`）；缺失或未知标记 `blade_property_auto_update_mode_unknown`。`cft_prepare_manual_design` 也可预先创建已解锁的 Design 副本。**分点位（hub/shroud）参数额外要求 3D 叶片几何**：`BladeProperties/Geometry` 必须为 `FreeForm` 或 `RuledSurface`（`BetaModeLE/TE` 为 `Linear`/`User`；几何模式缺失时以 BetaMode 判断）；`Cylindrical`/`Radial`/`Curved`/`Straight` 等 2D 叶片只有单一均匀 β，`batch_inputs` 对 4 个分点位参数返回 `reason=blade_geometry_mode_has_no_spanwise_distribution`、`observed_mode=<Geometry>`，`cft_apply_updates`/`cft_evaluate_candidates` 会在提交时以 `INVALID_PARAMETER` 拒绝；均匀 β 参数不受影响。
+9. 蜗壳参数（`volute.swirl_exponent` / `wrap_angle_deg` / `diffuser_diameter_m` / `diffuser_growth_ratio` / `diffuser_height_offset_m` / `cutwater_phi_deg`）要求工程中恰好存在一个 `CFturboDesign_OutletVolute` 且其保存的 `Name` 非空；否则分别标记 `volute_not_present` / `multiple_volutes_not_addressable` / `volute_component_name_missing`。`SpiralCasing/AutoUpdate` 为 `True` 时仍列为 available 并附 `requires_unlock=true`（更新作业会自动在独立工作副本中关闭并记录 `manual_unlock`）；缺失或未知标记 `volute_auto_update_mode_unknown`。此外，CFturbo 2026.2 在 wrap angle 非 360° 时会移除 `SpiralCasingDiff/HeightOffset`：保存工程不含该元素时 `diffuser_height_offset_m` 按元素缺失不可用；同一请求若同时传 `wrap_angle_deg`（非 360°）与 `diffuser_height_offset_m`，提交时直接报 `INVALID_PARAMETER`（先单独改 HeightOffset，保持 wrap angle=360°，或去掉 HeightOffset）。
+10. 进口段参数 `inlet.loss_coefficient` 要求工程中恰好存在一个 `CFturboDesign_Stator` 且其 `Name` 非空，并且 `StatorLossType=Zeta`；其它损失类型标记 `unsupported_stator_loss_type_for_loss_coefficient`（`observed_mode` 为实际损失类型）。
+11. 真实 CFturbo 2026.2 batch 验证（`No match for batch parameter found`）表明 `BladePropsML/s1`、`s2`、`DraftAngleLE/TE`、`MainDimensionsElement/EtaH/EtaV/EtaM/EtaMot/EtaS` 与 `SpiralCasing/cu` 不在 batch 可更新集合中，因此没有对应的可写参数 id；`cft_parameters` 不列出它们。
 
 别名（如 m³/s 与 m³/h、rpm 与 /s）分别列出，但指向同一元素，调用更新时仍不能同时提交两个别名。`batch_inputs` 是软件操作能力，不是“该参数应取什么工程值”的建议，也不是对性能的预测。
 
@@ -52,7 +54,7 @@
 - 流量模式 `Volume flow (total)`、能量模式 `Head`、旋流 `Swirlangle`、流体 `Constant`；
 - 径向叶轮 `Standard`，`main_dimensions_auto_update=false`，当前 d2 选择模式 `Psi`、b2 为 `b2d2`、dS 为 `Eps`；
 - observed：Psi 0.95、b2/d2 0.092、Eps 0.142、EtaH 0.926、EtaV 0.972、EtaM 0.992、nBl 7，`FluidRho=998.2`、`FluidVapPressure=2340` 等；
-- 当时 `batch_inputs.available` 为全部 11 个注册语义 id，`unavailable=[]`（2026-12-16 的目录规模；后续新增的叶片角/效率预设按上述规则另判）。
+- 当时 `batch_inputs.available` 为全部 11 个注册语义 id，`unavailable=[]`（2026-12-16 的目录规模；后续新增的叶片角/蜗壳/进口段参数按上述规则另判）。
 
 这里的 Psi 等作为只读观察出现；不据此把它们列入全局可写目录，因为实际 batch 模板未提供它们。
 

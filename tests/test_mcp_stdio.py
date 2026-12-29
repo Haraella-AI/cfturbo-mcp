@@ -88,6 +88,7 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
             "cft_parameters",
             "cft_apply_updates",
             "cft_evaluate_candidates",
+            "cft_prepare_manual_design",
             "cft_export_simerics",
             "sim_inspect_case",
             "sim_adopt_gui_mesh",
@@ -136,9 +137,17 @@ def test_mcp_lists_and_calls_first_milestone_tools(tmp_path):
             "impeller.blade_count",
             "impeller.blade_angle_le_deg",
             "impeller.blade_angle_te_deg",
-            "impeller.hydraulic_efficiency",
-            "impeller.volumetric_efficiency",
-            "impeller.mechanical_efficiency",
+            "impeller.blade_angle_le_hub_deg",
+            "impeller.blade_angle_le_shroud_deg",
+            "impeller.blade_angle_te_hub_deg",
+            "impeller.blade_angle_te_shroud_deg",
+            "volute.swirl_exponent",
+            "volute.wrap_angle_deg",
+            "volute.diffuser_diameter_m",
+            "volute.diffuser_growth_ratio",
+            "volute.diffuser_height_offset_m",
+            "volute.cutwater_phi_deg",
+            "inlet.loss_coefficient",
         }
 
         # A syntactically valid but unknown id must become a visible tool error.

@@ -7,6 +7,7 @@ import json
 import math
 import re
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -25,8 +26,10 @@ from cfturbo_mcp.shared.errors import (
 from cfturbo_mcp.shared.parameters import (
     GEOMETRY_CONSTRAINT_KEYS,
     PARAMETERS,
+    PARAMETERS_BY_ID,
     Number,
     ParameterKey,
+    assess_project_batch_parameters,
     canonicalize_updates,
     realize_requested,
 )
@@ -53,6 +56,10 @@ _HINT_TERMINATORS = (
     "Save resulting parameter file",
     "Batch mode terminated",
     "No info parameters contained",
+    "Performance data -",
+    "Simerics -",
+    "Export -",
+    "BatchModeFinishing",
 )
 _GEOMETRY_KEYS = (
     "outlet_diameter_m",
@@ -62,6 +69,12 @@ _GEOMETRY_KEYS = (
     "blade_count",
     "blade_angle_leading_edge_deg",
     "blade_angle_trailing_edge_deg",
+    "blade_thickness_leading_edge_m",
+    "blade_thickness_trailing_edge_m",
+    "draft_angle_le_deg",
+    "draft_angle_te_deg",
+    "motor_efficiency",
+    "side_friction_efficiency",
     "main_dimensions_auto_update",
     "blade_property_auto_update",
     "diameter_selection_mode",
@@ -70,6 +83,30 @@ _GEOMETRY_KEYS = (
     "work_coefficient",
     "outlet_width_ratio",
     "intake_coefficient",
+)
+_VOLUTE_GEOMETRY_KEYS = (
+    "auto_update",
+    "rule",
+    "velocity_progression_type",
+    "wrap_angle_deg",
+    "velocity_cu_m_s",
+    "swirl_exponent",
+    "use_compt",
+    "inlet_width_m",
+    "diffuser_diameter_m",
+    "diffuser_growth_ratio",
+    "diffuser_height_offset_m",
+    "diffuser_section",
+    "diffuser_eccentricity_mode",
+    "cutwater_tongue_mode",
+    "cutwater_phi_t0_deg",
+)
+_INLET_GEOMETRY_KEYS = (
+    "stator_type",
+    "bladed",
+    "loss_type",
+    "loss_coefficient",
+    "ext_intf_mode",
 )
 
 
@@ -113,8 +150,14 @@ def _geometry_snapshot(parsed: dict[str, object]) -> dict[str, object]:
     observed = observed if isinstance(observed, dict) else {}
     impeller = observed.get("impeller")
     impeller = impeller if isinstance(impeller, dict) else {}
+    volute = observed.get("volute")
+    volute = volute if isinstance(volute, dict) else {}
+    inlet = observed.get("inlet")
+    inlet = inlet if isinstance(inlet, dict) else {}
     snapshot: dict[str, object] = {key: geometry.get(key) for key in _GEOMETRY_KEYS[:5]}
     snapshot.update({key: impeller.get(key) for key in _GEOMETRY_KEYS[5:]})
+    snapshot.update({key: volute.get(key) for key in _VOLUTE_GEOMETRY_KEYS})
+    snapshot.update({key: inlet.get(key) for key in _INLET_GEOMETRY_KEYS})
     return snapshot
 
 
@@ -382,6 +425,47 @@ def _performance_design_point(parsed_performance: dict[str, object], project: di
     }
 
 
+def _angle_distribution_flags(requested_keys: list[str]) -> tuple[bool, bool]:
+    """Return whether indexed Beta1/Beta2 (spanwise) values are requested."""
+    linear_le = False
+    linear_te = False
+    for key in requested_keys:
+        specification = PARAMETERS_BY_ID[key]
+        if specification.array_index is None:
+            continue
+        if specification.xml_tag == "Beta1":
+            linear_le = True
+        elif specification.xml_tag == "Beta2":
+            linear_te = True
+    return linear_le, linear_te
+
+
+def _fill_array_realized(
+    project: dict[str, object],
+    requested_keys: list[str],
+    realized_internal: dict[str, Number],
+) -> None:
+    """Fill requested indexed angle values from saved project arrays.
+
+    CFturbo may collapse a uniform sparse array to index 0 in .cft-res. This
+    runs only after the .cft-res <-> saved-project cross-check.
+    """
+    project_arrays = project.get("arrays")
+    project_arrays = project_arrays if isinstance(project_arrays, dict) else {}
+    for key in requested_keys:
+        specification = PARAMETERS_BY_ID[key]
+        if specification.array_index is None or specification.realized_key in realized_internal:
+            continue
+        saved_array = project_arrays.get(specification.element_key)
+        if not isinstance(saved_array, dict):
+            continue
+        saved_value = saved_array.get(specification.array_index)
+        if saved_value is None and 0 in saved_array:
+            saved_value = saved_array[0]
+        if saved_value is not None:
+            realized_internal[specification.realized_key] = saved_value
+
+
 def _validate_update_outputs(
     *,
     codec: CfturboCodecPort,
@@ -436,6 +520,7 @@ def _validate_update_outputs(
                 f"saved project value for {element_id} ({actual_value!r}) does not match "
                 f"the realized .cft-res value ({expected_value!r})"
             )
+    _fill_array_realized(project, requested_keys, realized_internal)
     realized = realize_requested(requested_keys, realized_internal)
     missing_realized = [key for key in requested_keys if key not in realized]
     if missing_realized:
@@ -525,7 +610,14 @@ def _component_name_from_stl(name: str) -> str | None:
     match = re.search(r"_Co\d+_(?P<rest>.+)$", Path(name).stem)
     if match is None:
         return None
-    component = match.group("rest").split("-Flow domain", 1)[0].strip()
+    rest = match.group("rest")
+    if rest.startswith("[") and "]" in rest:
+        # CFturbo component names are bracketed, e.g. "[Volute_1]".
+        # Extension domains share the same component prefix:
+        # "[Volute_1]Extension-CFD Flow domain-...".
+        component = rest[: rest.index("]") + 1].strip()
+    else:
+        component = rest.split("-Flow domain", 1)[0].strip()
     return component or None
 
 
@@ -617,7 +709,7 @@ class CfturboDesignService:
         if source_cft is None and parent_design_id is None:
             raise SourceProjectError("provide source_cft or parent_design_id")
         try:
-            canonicalize_updates(updates)
+            _canonical, requested_keys = canonicalize_updates(updates)
         except (TypeError, ValueError) as exc:
             raise ParameterError(str(exc)) from exc
         if parent_design_id is not None:
@@ -631,6 +723,7 @@ class CfturboDesignService:
             if source_cft is None:
                 raise SourceProjectError("source_cft is required without parent_design_id")
             source = _source_path(source_cft)
+        self._reject_unavailable_parameters(source, requested_keys, updates)
         clean_label = None if label is None else label.strip() or None
         if clean_label is not None and len(clean_label) > 160:
             raise ParameterError("label must be at most 160 characters")
@@ -670,6 +763,12 @@ class CfturboDesignService:
             if source_cft is None:
                 raise SourceProjectError("source_cft is required without parent_design_id")
             source = _source_path(source_cft)
+        for candidate in normalized:
+            updates = candidate.get("updates")
+            if isinstance(updates, dict):
+                self._reject_unavailable_parameters(
+                    source, [str(key) for key in updates], updates
+                )
         timeout_s = int(per_candidate_timeout_s)
         if timeout_s < 5 or timeout_s > 900:
             raise ParameterError("per_candidate_timeout_s must be between 5 and 900")
@@ -683,6 +782,136 @@ class CfturboDesignService:
             "per_candidate_timeout_s": timeout_s,
         }
         return self.launcher.submit("cft_evaluate_candidates", "cfturbo", payload)
+
+    def _reject_unavailable_parameters(
+        self,
+        source: Path,
+        requested_keys: list[str],
+        updates: dict[str, Number] | None = None,
+    ) -> None:
+        """Fail fast for parameters the saved project cannot address.
+
+        Two cases are blocked here: hub/shroud angles on impellers without a
+        spanwise beta distribution (CFturbo silently collapses them), and
+        volute/inlet parameters when that component is absent, ambiguous,
+        unnamed, or in an unsupported mode. Other element-availability checks
+        remain visible through design_inspect.batch_inputs.
+        """
+        indexed = [key for key in requested_keys if PARAMETERS_BY_ID[key].array_index is not None]
+        component_keys = [key for key in requested_keys if key.startswith(("volute.", "inlet."))]
+        if not indexed and not component_keys:
+            return
+        try:
+            parsed = self.codec.parse_project_values(source)
+        except ValueError as exc:
+            raise WorkflowValidationError(f"cannot inspect CFturbo project before update: {exc}") from exc
+        summary = parsed.get("summary")
+        summary = summary if isinstance(summary, dict) else {}
+        observed = summary.get("observed")
+        observed = observed if isinstance(observed, dict) else {}
+        values = parsed.get("values")
+        values = values if isinstance(values, dict) else {}
+        report = assess_project_batch_parameters(values, observed)
+        unavailable = {item["id"]: item for item in report["unavailable"]}
+        blocked_span = [
+            key
+            for key in indexed
+            if unavailable.get(key, {}).get("reason") == "blade_geometry_mode_has_no_spanwise_distribution"
+        ]
+        if blocked_span:
+            impeller = observed.get("impeller")
+            impeller = impeller if isinstance(impeller, dict) else {}
+            geometry = impeller.get("blade_geometry_mode")
+            raise ParameterError(
+                "hub/shroud blade-angle distribution is not supported for blade geometry mode "
+                f"{geometry!r}: {', '.join(blocked_span)}. Use the uniform "
+                "impeller.blade_angle_le_deg / impeller.blade_angle_te_deg parameters, or switch the "
+                "impeller to a 3D blade geometry (FreeForm/RuledSurface) in CFturbo first."
+            )
+        component_block_reasons = {
+            "element_not_present_in_saved_project",
+            "volute_not_present",
+            "multiple_volutes_not_addressable",
+            "volute_component_name_missing",
+            "volute_auto_update_mode_unknown",
+            "inlet_not_present",
+            "multiple_inlets_not_addressable",
+            "inlet_component_name_missing",
+            "unsupported_stator_loss_type_for_loss_coefficient",
+        }
+        blocked_components = [
+            key
+            for key in component_keys
+            if unavailable.get(key, {}).get("reason") in component_block_reasons
+        ]
+        if blocked_components:
+            details = "; ".join(
+                f"{key}: {unavailable[key]['reason']}" for key in blocked_components
+            )
+            raise ParameterError(
+                "requested component parameter(s) cannot be addressed in this CFturbo project: " + details
+            )
+        if updates is not None:
+            wrap_key = "volute.wrap_angle_deg"
+            height_key = "volute.diffuser_height_offset_m"
+            if wrap_key in requested_keys and height_key in requested_keys:
+                wrap_value = updates.get(wrap_key)
+                if isinstance(wrap_value, (int, float)) and not isinstance(wrap_value, bool):
+                    if abs(float(wrap_value) - 360.0) > 1e-9:
+                        raise ParameterError(
+                            "volute.diffuser_height_offset_m and volute.wrap_angle_deg cannot be "
+                            "updated together when the requested wrap angle is not 360 deg: CFturbo "
+                            "2026.2 removes SpiralCasingDiff/HeightOffset when the wrap angle "
+                            "differs from 360 deg. Update HeightOffset first (wrap angle 360) or "
+                            "omit it from this request."
+                        )
+
+    def prepare_manual_design(
+        self,
+        *,
+        source_cft: str | None = None,
+        parent_design_id: str | None = None,
+        label: str | None = None,
+        note: str | None = None,
+        manual_main_dimensions: bool = True,
+        manual_blade_angles: bool = True,
+        manual_efficiency: bool = True,
+    ) -> dict[str, Any]:
+        """Create an immutable manual-mode Design copy without running CFturbo."""
+        if source_cft is None and parent_design_id is None:
+            raise SourceProjectError("provide source_cft or parent_design_id")
+        if not (manual_main_dimensions or manual_blade_angles or manual_efficiency):
+            raise ParameterError("at least one manualization flag must be true")
+        if parent_design_id is not None:
+            parent = self.designs.require(parent_design_id)
+            source = self.designs.immutable_path(parent.id)
+            if source_cft is not None:
+                supplied = _source_path(source_cft)
+                if self.platform.sha256_file(supplied) != parent.artifact.sha256:
+                    raise ParameterError("source_cft does not match the immutable project of parent_design_id")
+        else:
+            if source_cft is None:
+                raise SourceProjectError("source_cft is required without parent_design_id")
+            source = _source_path(source_cft)
+        with tempfile.TemporaryDirectory(dir=self.config.state_dir, prefix="manual-") as directory:
+            output = Path(directory) / "manualized.cft"
+            try:
+                changes = self.codec.manualize_project(
+                    source,
+                    output,
+                    manual_main_dimensions=manual_main_dimensions,
+                    manual_blade_angles=manual_blade_angles,
+                    manual_efficiency=manual_efficiency,
+                )
+            except ValueError as exc:
+                raise WorkflowValidationError(f"cannot manualize CFturbo project: {exc}") from exc
+            return self.designs.register_manualized(
+                output,
+                label=label,
+                note=note,
+                parent_design_id=parent_design_id,
+                changes=changes,
+            )
 
     def submit_export(
         self,
@@ -735,6 +964,23 @@ class CfturboDesignService:
         expected_source = payload.get("source_cft_sha256")
         if expected_source is not None and self.platform.sha256_file(input_copy) != expected_source:
             raise WorkflowValidationError("source .cft changed after this job was submitted")
+        # Archive the untouched source copy before any working-copy unlock.
+        source_artifact = self.artifacts.put_file(input_copy, "input.source.cft")
+        manual_unlock: dict[str, dict[str, object]] | None = None
+        if any(key.startswith("impeller.blade_angle_") for key in requested_keys):
+            linear_le, linear_te = _angle_distribution_flags(requested_keys)
+            try:
+                manual_unlock = self.codec.prepare_manual_blade_angles(
+                    input_copy, linear_le=linear_le, linear_te=linear_te
+                )
+            except ValueError as exc:
+                raise WorkflowValidationError(f"cannot unlock blade-angle automatic update: {exc}") from exc
+        if any(key.startswith("volute.") for key in requested_keys):
+            try:
+                volute_unlock = self.codec.prepare_manual_volute(input_copy)
+            except ValueError as exc:
+                raise WorkflowValidationError(f"cannot unlock volute automatic update: {exc}") from exc
+            manual_unlock = {**(manual_unlock or {}), **volute_unlock}
         version = self.codec.read_version(input_copy)
         output_name = "updated.cft"
         needs_impeller_component = include_geometry_constraints or any(
@@ -749,6 +995,12 @@ class CfturboDesignService:
                     f"cannot address the CFturbo impeller component for this batch update: {exc}"
                 ) from exc
         try:
+            component_names = self.codec.resolve_batch_component_names(input_copy)
+        except ValueError as exc:
+            raise WorkflowValidationError(
+                f"cannot resolve CFturbo component names for this batch update: {exc}"
+            ) from exc
+        try:
             batch_text = self.codec.render_update_batch(
                 input_file="input.cft",
                 output_file=output_name,
@@ -757,11 +1009,12 @@ class CfturboDesignService:
                 component_name=str(component["name"]) if component is not None else None,
                 include_performance_1d=include_performance_1d,
                 include_geometry_constraints=include_geometry_constraints,
+                existing_arrays=self.codec.parse_project_values(input_copy).get("arrays"),
+                component_names=component_names,
             )
         except ValueError as exc:
             raise WorkflowValidationError(f"cannot render the CFturbo update batch: {exc}") from exc
         (work / "update.cft-batch").write_text(batch_text, encoding="utf-8", newline="\n")
-        source_artifact = self.artifacts.put_file(input_copy, "input.source.cft")
         self.jobs.attach_artifact(job_id, source_artifact)
         self.jobs.update_job(
             job_id,
@@ -843,6 +1096,7 @@ class CfturboDesignService:
                 cf_turbo_hints=hint_lines,
                 performance_1d=performance_1d,
                 geometry_constraints=geometry_constraints,
+                manual_unlock=manual_unlock,
             )
             recorded_design_id = design_record.id
         result = {
@@ -862,6 +1116,7 @@ class CfturboDesignService:
             "component_target": component,
             "geometry_diff": geometry_diff,
             "mode_consistency": mode_consistency,
+            "manual_unlock": manual_unlock,
         }
         if performance_1d is not None:
             result["performance_1d"] = performance_1d
@@ -891,7 +1146,30 @@ class CfturboDesignService:
     ) -> dict[str, Any]:
         point_dir = work / "points" / f"{index:03d}"
         point_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(input_copy, point_dir / "input.cft")
+        point_input = point_dir / "input.cft"
+        shutil.copyfile(input_copy, point_input)
+        manual_unlock: dict[str, dict[str, object]] | None = None
+        if any(key.startswith("impeller.blade_angle_") for key in requested_keys):
+            linear_le, linear_te = _angle_distribution_flags(requested_keys)
+            try:
+                manual_unlock = self.codec.prepare_manual_blade_angles(
+                    point_input, linear_le=linear_le, linear_te=linear_te
+                )
+            except ValueError as exc:
+                raise WorkflowValidationError(f"cannot unlock blade-angle automatic update: {exc}") from exc
+        if any(key.startswith("volute.") for key in requested_keys):
+            try:
+                volute_unlock = self.codec.prepare_manual_volute(point_input)
+            except ValueError as exc:
+                raise WorkflowValidationError(f"cannot unlock volute automatic update: {exc}") from exc
+            manual_unlock = {**(manual_unlock or {}), **volute_unlock}
+        existing_arrays = self.codec.parse_project_values(point_input).get("arrays")
+        try:
+            component_names = self.codec.resolve_batch_component_names(point_input)
+        except ValueError as exc:
+            raise WorkflowValidationError(
+                f"cannot resolve CFturbo component names for this batch evaluation: {exc}"
+            ) from exc
         output_name = "updated.cft"
         try:
             batch_text = self.codec.render_update_batch(
@@ -902,6 +1180,8 @@ class CfturboDesignService:
                 component_name=str(component["name"]) if component is not None else None,
                 include_performance_1d=include_performance_1d,
                 include_geometry_constraints=include_geometry_constraints,
+                existing_arrays=existing_arrays,
+                component_names=component_names,
             )
         except ValueError as exc:
             raise WorkflowValidationError(f"cannot render the CFturbo update batch: {exc}") from exc
@@ -984,6 +1264,7 @@ class CfturboDesignService:
             "performance_1d": performance_1d,
             "geometry_constraints": geometry_constraints,
             "design_id": None,
+            "manual_unlock": manual_unlock,
         }
 
     def _attach_candidate_artifacts(self, job_id: str, index: int, row: dict[str, Any], work: Path) -> None:
@@ -1106,6 +1387,7 @@ class CfturboDesignService:
                             cf_turbo_hints=row["cf_turbo_hints"],
                             performance_1d=row["performance_1d"],
                             geometry_constraints=row["geometry_constraints"],
+                            manual_unlock=row.get("manual_unlock"),
                         )
                         row["design_id"] = record.id
                 except WorkflowValidationError as exc:
@@ -1123,6 +1405,7 @@ class CfturboDesignService:
                         "performance_1d": None,
                         "geometry_constraints": None,
                         "design_id": None,
+                        "manual_unlock": None,
                     }
                 rows.append(row)
                 self._attach_candidate_artifacts(job_id, index, row, work)

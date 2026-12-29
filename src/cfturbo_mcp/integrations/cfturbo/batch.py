@@ -26,9 +26,9 @@ class _Leaf:
 
 
 class _ArrayLeaf:
-    def __init__(self, spec: CftParameterSpec, value: Number) -> None:
+    def __init__(self, spec: CftParameterSpec, values: dict[int, Number]) -> None:
         self.spec = spec
-        self.value = value
+        self.values = values
 
 
 # Attribute hints needed by the CFturbo batch XML schema.  Values are fixed
@@ -79,11 +79,13 @@ _BATCH_CONTAINER_ATTRIBUTES: dict[tuple[str, ...], dict[str, str]] = {
     ): {"Type": "Object", "Name": "Main blade", "Index": "0"},
 }
 
+_COMPONENT_TAGS: tuple[str, ...] = (
+    "CFturboDesign_RadialImpeller",
+    "CFturboDesign_Stator",
+    "CFturboDesign_OutletVolute",
+)
 _COMPONENT_PATHS: frozenset[tuple[str, ...]] = frozenset(
-    {
-        ("PolyList_CFturboDesign", "CFturboDesign_RadialImpeller"),
-        ("CFturboDesign_RadialImpeller",),
-    }
+    {("PolyList_CFturboDesign", tag) for tag in _COMPONENT_TAGS} | {(tag,) for tag in _COMPONENT_TAGS}
 )
 
 _CONSTRAINT_OUTPUT_TAGS: dict[str, str] = {
@@ -105,6 +107,7 @@ def _render_tree(
     indent: int,
     *,
     component_name: str | None,
+    component_names: dict[str, str] | None = None,
 ) -> list[str]:
     prefix = "\t" * indent
     lines: list[str] = []
@@ -112,7 +115,6 @@ def _render_tree(
         here = (*path, name)
         if isinstance(item, _ArrayLeaf):
             specification = item.spec
-            value = f"{float(item.value):.17g}"
             attributes = {
                 "Count": str(specification.array_count),
                 "Type": "Array1",
@@ -123,7 +125,8 @@ def _render_tree(
             if specification.emit_unit:
                 attributes["Unit"] = specification.xml_unit_name
             lines.append(f"{prefix}<{name}{_attributes(attributes)}>")
-            for index in specification.array_indices:
+            for index in sorted(item.values):
+                value = f"{float(item.values[index]):.17g}"
                 lines.append(
                     f'{prefix}\t<Value Type="Float" Index="{index}">{value}</Value>'
                 )
@@ -148,12 +151,15 @@ def _render_tree(
         if here in _COMPONENT_PATHS:
             # CFturbo addresses the component by its saved Name. Renamed
             # instances such as "[Impeller_1]" are common, so never guess it.
-            if not component_name:
+            tag = here[-1]
+            resolved_name = (component_names or {}).get(tag)
+            if resolved_name is None and tag == "CFturboDesign_RadialImpeller":
+                resolved_name = component_name
+            if not resolved_name:
                 raise ValueError(
-                    "batch update targets CFturboDesign_RadialImpeller but the source project "
-                    "component has no Name attribute"
+                    f"batch update targets {tag} but the source project component has no Name attribute"
                 )
-            attributes["Name"] = component_name
+            attributes["Name"] = resolved_name
             # CFturbo's batch template uses 1-based object ordinals here. The
             # saved project (and the .cft-res echo) stores Index="0"; observed
             # successful batches write Index="1" while addressing by saved Name.
@@ -165,6 +171,7 @@ def _render_tree(
                 here,
                 indent + 1,
                 component_name=component_name,
+                component_names=component_names,
             )
         )
         lines.append(f"{prefix}</{name}>")
@@ -201,6 +208,42 @@ def _render_output_block(component_name: str | None) -> list[str]:
     ]
 
 
+def _resolve_array_update_values(
+    specification: CftParameterSpec,
+    items: list[tuple[CftParameterSpec, Number]],
+    existing_arrays: dict[str, dict[int, Number]] | None,
+) -> dict[int, Number]:
+    uniform = [pair for pair in items if pair[0].array_index is None]
+    indexed = [pair for pair in items if pair[0].array_index is not None]
+    if uniform and indexed:
+        raise ValueError(
+            f"cannot mix uniform and hub/shroud parameters for the same CFturbo array: {specification.xml_tag}"
+        )
+    if uniform:
+        # A uniform value applies to every spanwise point, including points
+        # already present in a User distribution (indices 1..3).
+        existing = (existing_arrays or {}).get(specification.element_key, {})
+        indices = set(specification.array_indices) | {int(index) for index in existing}
+        return {index: uniform[0][1] for index in indices}
+    existing = (existing_arrays or {}).get(specification.element_key, {})
+    values: dict[int, Number] = {int(index): float(value) for index, value in existing.items()}
+    for spec, value in indexed:
+        assert spec.array_index is not None
+        values[spec.array_index] = value
+    for index in specification.array_indices:
+        if index in values:
+            continue
+        if 0 in values:
+            values[index] = values[0]
+        elif values:
+            values[index] = next(iter(values.values()))
+        else:
+            raise ValueError(
+                f"cannot build {specification.xml_tag}: no hub/shroud value or source array is available"
+            )
+    return values
+
+
 def render_update_batch(
     *,
     input_file: str,
@@ -211,6 +254,8 @@ def render_update_batch(
     include_performance_1d: bool = False,
     include_geometry_constraints: bool = False,
     performance_base_name: str = "performance",
+    existing_arrays: dict[str, dict[int, Number]] | None = None,
+    component_names: dict[str, str] | None = None,
 ) -> str:
     """Render a CFturbo 2026.2 update file for registered parameter elements.
 
@@ -218,11 +263,15 @@ def render_update_batch(
     constraints are handled by ``domain.parameters`` before this function.
     """
     tree: dict[str, object] = {}
+    array_updates: dict[str, list[tuple[CftParameterSpec, Number]]] = {}
     for (parent, tag), value in updates_internal.items():
         key = (parent, tag)
         specification = PARAMETERS_BY_ELEMENT.get(key)
         if specification is None:
             raise ValueError(f"unregistered CFturbo element: {parent}/{tag}")
+        if specification.array_count is not None:
+            array_updates.setdefault(specification.element_key, []).append((specification, value))
+            continue
         batch_parent = specification.effective_batch_parent
         if not batch_parent:
             raise ValueError(f"parameter has no batch path: {specification.id}")
@@ -232,11 +281,25 @@ def render_update_batch(
             if not isinstance(child, dict):
                 raise ValueError("batch path collides with a scalar parameter")
             cursor = child
-        if tag in cursor:
+        tree_tag = specification.xml_tag
+        if tree_tag in cursor:
             raise ValueError(f"duplicate batch parameter: {specification.id}")
-        cursor[tag] = (
-            _ArrayLeaf(specification, value) if specification.array_count is not None else _Leaf(specification, value)
-        )
+        cursor[tree_tag] = _Leaf(specification, value)
+
+    for items in array_updates.values():
+        specification = items[0][0]
+        values = _resolve_array_update_values(specification, items, existing_arrays)
+        batch_parent = specification.effective_batch_parent
+        cursor = tree
+        for component in batch_parent:
+            child = cursor.setdefault(component, {})
+            if not isinstance(child, dict):
+                raise ValueError("batch path collides with a scalar parameter")
+            cursor = child
+        tree_tag = specification.xml_tag
+        if tree_tag in cursor:
+            raise ValueError(f"duplicate batch parameter: {specification.id}")
+        cursor[tree_tag] = _ArrayLeaf(specification, values)
 
     lines = [
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
@@ -251,6 +314,7 @@ def render_update_batch(
             (),
             4,
             component_name=component_name,
+            component_names=component_names,
         )
     )
     lines.extend(
@@ -290,17 +354,17 @@ def _collect_values(element: ET.Element, path: tuple[str, ...], values: dict[str
         array_spec = PARAMETERS_BY_ELEMENT_KEY.get("/".join(here))
         if array_spec is not None and array_spec.array_count is not None:
             if len(child):
-                array_values = child.findall("Value")
-                chosen = next(
-                    (item for item in array_values if item.attrib.get("Index") == "0"),
-                    array_values[0] if array_values else None,
-                )
-                if chosen is not None and (chosen.text or "").strip():
+                for item in child.findall("Value"):
+                    index = item.attrib.get("Index")
+                    text = (item.text or "").strip()
+                    if index is None or not text:
+                        continue
                     try:
-                        number = float(chosen.text or "")
+                        number = float(text)
                     except ValueError:
-                        number = None
-                    if number is not None:
+                        continue
+                    values[f"{array_spec.element_key}[{index}]"] = number
+                    if index == "0":
                         values[array_spec.element_key] = number
             continue
         if len(child):
@@ -475,11 +539,43 @@ def _blade_angle_data(blades: ET.Element | None, tag: str) -> dict[str, float] |
     return values or None
 
 
+def _span_array_data(ml: ET.Element | None, tag: str) -> dict[str, float] | None:
+    """Read a sparse spanwise array (for example blade thickness s1/s2) in model units."""
+    node = ml.find(tag) if ml is not None else None
+    if node is None:
+        return None
+    values: dict[str, float] = {}
+    for value in node.findall("Value"):
+        index = value.attrib.get("Index")
+        text = (value.text or "").strip()
+        if index is None or not text:
+            continue
+        try:
+            values[index] = round(float(text), 12)
+        except ValueError:
+            continue
+    return values or None
+
+
+def _angle_deg(parent: ET.Element | None, tag: str) -> float | None:
+    value = _optional_float(parent, tag)
+    return round(math.degrees(value), 9) if value is not None else None
+
+
 def _project_summary(project: ET.Element) -> dict[str, object]:
     design_point = project.find("DesignPoint_Pump")
     impeller = project.find("PolyList_CFturboDesign/CFturboDesign_RadialImpeller")
     main = impeller.find("MainDimensions/MainDimensionsElement") if impeller is not None else None
     blades = impeller.find("BladeProperties") if impeller is not None else None
+    blade_ml = blades.find("BladePropsArray/BladePropsML") if blades is not None else None
+    stator = project.find("PolyList_CFturboDesign/CFturboDesign_Stator")
+    stator_main = stator.find("MainDimensionsElement") if stator is not None else None
+    volute = project.find("PolyList_CFturboDesign/CFturboDesign_OutletVolute")
+    spiral = volute.find("SpiralCasing") if volute is not None else None
+    spiral_bc = volute.find("SpiralCasingBC") if volute is not None else None
+    spiral_inlet = spiral_bc.find("MerData") if spiral_bc is not None else None
+    spiral_diff = volute.find("SpiralCasingDiff") if volute is not None else None
+    spiral_cut = volute.find("SpiralCasingCutwater") if volute is not None else None
     fluid = design_point.find("FluidLiquid") if design_point is not None else None
     design_index = (project.findtext("CurrentDesignIndex") or "").strip()
     geometry: dict[str, object] = {
@@ -507,6 +603,10 @@ def _project_summary(project: ET.Element) -> dict[str, object]:
             )
     radial_components = [item for item in components if item.get("tag") == "CFturboDesign_RadialImpeller"]
     radial_component = radial_components[0] if len(radial_components) == 1 else None
+    volute_components = [item for item in components if item.get("tag") == "CFturboDesign_OutletVolute"]
+    volute_component = volute_components[0] if len(volute_components) == 1 else None
+    stator_components = [item for item in components if item.get("tag") == "CFturboDesign_Stator"]
+    stator_component = stator_components[0] if len(stator_components) == 1 else None
     fluid_values: dict[str, float] = {}
     if fluid is not None:
         for tag in ("FluidCp", "FluidRho", "FluidVapPressure", "FluidVisc", "FluidLambda"):
@@ -544,13 +644,54 @@ def _project_summary(project: ET.Element) -> dict[str, object]:
             "hydraulic_efficiency": _optional_float(main, "EtaH"),
             "volumetric_efficiency": _optional_float(main, "EtaV"),
             "mechanical_efficiency": _optional_float(main, "EtaM"),
+            "motor_efficiency": _optional_float(main, "EtaMot"),
+            "side_friction_efficiency": _optional_float(main, "EtaS"),
             "blade_count": geometry["blade_count"],
             "blade_angle_leading_edge_deg": _blade_angle_data(blades, "Beta1"),
             "blade_angle_trailing_edge_deg": _blade_angle_data(blades, "Beta2"),
+            "blade_thickness_leading_edge_m": _span_array_data(blade_ml, "s1"),
+            "blade_thickness_trailing_edge_m": _span_array_data(blade_ml, "s2"),
+            "draft_angle_le_deg": _angle_deg(blade_ml, "DraftAngleLE"),
+            "draft_angle_te_deg": _angle_deg(blade_ml, "DraftAngleTE"),
+            "blade_geometry_mode": _optional_text(blades, "Geometry"),
+            "blade_mode_leading_edge": _optional_text(blades, "BetaModeLE"),
+            "blade_mode_trailing_edge": _optional_text(blades, "BetaModeTE"),
             "blade_property_auto_update": {
                 "AutoUpdate1": _optional_bool(blades, "AutoUpdate1"),
                 "AutoUpdate2": _optional_bool(blades, "AutoUpdate2"),
             },
+        },
+        "volute": {
+            "present": volute is not None,
+            "component_name": volute.attrib.get("Name") if volute is not None else None,
+            "component_index": volute_component.get("index") if volute_component is not None else None,
+            "component_count": len(volute_components),
+            "auto_update": _optional_bool(spiral, "AutoUpdate"),
+            "rule": _optional_text(spiral, "Rule"),
+            "velocity_progression_type": _optional_text(spiral, "VeloProgressionType"),
+            "wrap_angle_deg": _angle_deg(spiral, "Angle"),
+            "velocity_cu_m_s": _optional_float(spiral, "cu"),
+            "swirl_exponent": _optional_float(spiral, "SwirlExp"),
+            "use_compt": _optional_bool(spiral, "UseCompT"),
+            "inlet_width_m": _optional_float(spiral_inlet, "Width"),
+            "diffuser_diameter_m": _optional_float(spiral_diff, "Diameter"),
+            "diffuser_growth_ratio": _optional_float(spiral_diff, "GrowthRatio"),
+            "diffuser_height_offset_m": _optional_float(spiral_diff, "HeightOffset"),
+            "diffuser_section": _optional_text(spiral_diff, "Section"),
+            "diffuser_eccentricity_mode": _optional_text(spiral_diff, "EccenMode"),
+            "cutwater_tongue_mode": _optional_text(spiral_cut, "TongueMode"),
+            "cutwater_phi_t0_deg": _angle_deg(spiral_cut, "PhiT0"),
+        },
+        "inlet": {
+            "present": stator is not None,
+            "component_name": stator.attrib.get("Name") if stator is not None else None,
+            "component_index": stator_component.get("index") if stator_component is not None else None,
+            "component_count": len(stator_components),
+            "stator_type": _optional_text(stator_main, "StatorType"),
+            "bladed": _optional_bool(stator_main, "Bladed"),
+            "loss_type": _optional_text(stator_main, "StatorLossType"),
+            "loss_coefficient": _optional_float(stator_main, "LossCoefficient"),
+            "ext_intf_mode": _optional_text(stator_main, "ExtIntfMode"),
         },
         "fluid": fluid_values,
     }
@@ -579,21 +720,38 @@ def parse_project_values(cft_path: Path) -> dict[str, object]:
     if len(design_points) != 1:
         raise ValueError("CFturbo project must contain exactly one DesignPoint_Pump")
     values: dict[str, Number] = {}
+    arrays: dict[str, dict[int, Number]] = {}
+    array_element_keys = sorted(
+        {specification.element_key for specification in PARAMETERS if specification.array_count is not None}
+    )
+    for element_key in array_element_keys:
+        matches = project.findall(element_key)
+        if not matches:
+            continue
+        parsed_array: dict[int, Number] = {}
+        for item in matches[0].findall("Value"):
+            raw_index = item.attrib.get("Index")
+            text = (item.text or "").strip()
+            if raw_index is None or not raw_index.lstrip("-").isdigit() or not text:
+                continue
+            try:
+                parsed_array[int(raw_index)] = float(text)
+            except ValueError:
+                continue
+        if not parsed_array:
+            continue
+        arrays[element_key] = parsed_array
+        for index, number in parsed_array.items():
+            values[f"{element_key}[{index}]"] = number
+        if 0 in parsed_array:
+            values[element_key] = parsed_array[0]
     for specification in PARAMETERS:
-        if specification.scale_to_internal != 1.0 and specification.array_count is None:
+        if specification.array_count is not None:
             continue
         matches = project.findall(specification.element_key)
         if not matches:
             continue
-        node = matches[0]
-        if specification.array_count is not None:
-            array_values = node.findall("Value")
-            chosen = next(
-                (item for item in array_values if item.attrib.get("Index") == "0"),
-                array_values[0] if array_values else None,
-            )
-            node = chosen if chosen is not None else node
-        text = (node.text or "").strip()
+        text = (matches[0].text or "").strip()
         if not text:
             continue
         try:
@@ -604,6 +762,7 @@ def parse_project_values(cft_path: Path) -> dict[str, object]:
     return {
         "version": root.get("Version") or (project.findtext("Version") or "").strip() or None,
         "values": values,
+        "arrays": arrays,
         "summary": _project_summary(project),
     }
 
@@ -641,3 +800,212 @@ def resolve_batch_component(cft_path: Path) -> dict[str, object]:
         "name": name,
         "index": component.get("index"),
     }
+
+
+def resolve_batch_component_names(cft_path: Path) -> dict[str, str]:
+    """Return saved Names for every uniquely present batch-addressable component type."""
+    parsed = parse_project_values(cft_path)
+    summary = parsed.get("summary")
+    summary = summary if isinstance(summary, dict) else {}
+    components = summary.get("components")
+    components = components if isinstance(components, list) else []
+    names: dict[str, str] = {}
+    for tag in _COMPONENT_TAGS:
+        matches = [item for item in components if isinstance(item, dict) and item.get("tag") == tag]
+        if len(matches) != 1:
+            continue
+        name = matches[0].get("name")
+        if isinstance(name, str) and name.strip():
+            names[tag] = name
+    return names
+
+
+def _radial_impeller_element(project: ET.Element) -> ET.Element:
+    """Return the single radial-impeller component of a saved project.
+
+    Querying ``.//MainDimensionsElement`` or ``.//BladeProperties`` globally is
+    unsafe for multi-component projects: other components (for example a
+    Stator) can precede the impeller and carry a MainDimensionsElement of
+    their own.
+    """
+    impellers = project.findall("PolyList_CFturboDesign/CFturboDesign_RadialImpeller")
+    if len(impellers) != 1:
+        raise ValueError(
+            "CFturbo project must contain exactly one CFturboDesign_RadialImpeller "
+            f"component; found {len(impellers)}"
+        )
+    return impellers[0]
+
+
+def prepare_manual_blade_angles(
+    cft_path: Path,
+    *,
+    linear_le: bool = False,
+    linear_te: bool = False,
+) -> dict[str, dict[str, object]]:
+    """Disable automatic blade-angle recalculation in a working copy.
+
+    The source Design is never passed here; callers operate on an isolated
+    job copy. Returns the observed before/after state of AutoUpdate1/2 and,
+    when requested, of BetaModeLE/BetaModeTE.
+
+    CFturbo stores a uniform blade angle as a single array value (index 0) and
+    has no BetaModeLE/TE fields. A spanwise distribution (hub index 0, shroud
+    index 4) requires the matching BetaMode field to exist with value
+    ``Linear``; without it CFturbo ignores index 4 on batch update. An existing
+    ``User`` distribution is preserved.
+    """
+    try:
+        tree = ET.parse(cft_path)
+    except (ET.ParseError, OSError) as exc:
+        raise ValueError(f"not a readable CFturbo project: {cft_path}: {exc}") from exc
+    project = tree.getroot().find("CFturboProject")
+    if project is None:
+        raise ValueError("CFturbo project has no CFturboProject element")
+    impeller = _radial_impeller_element(project)
+    blades = impeller.find("BladeProperties")
+    if blades is None:
+        raise ValueError("CFturbo project has no radial-impeller BladeProperties to unlock")
+    state: dict[str, dict[str, object]] = {}
+    changed = False
+    for tag in ("AutoUpdate1", "AutoUpdate2"):
+        before = _optional_bool(blades, tag)
+        after = before
+        if before is True:
+            node = blades.find(tag)
+            if node is not None:
+                node.text = "False"
+                after = False
+                changed = True
+        state[tag] = {"before": before, "after": after}
+
+    blade_props_array = blades.find("BladePropsArray")
+
+    def ensure_linear_mode(tag: str, array_tag: str, enabled: bool) -> None:
+        nonlocal changed
+        if not enabled:
+            return
+        node = blades.find(tag)
+        before = (node.text or "").strip() if node is not None else None
+        if before == "User":
+            state[tag] = {"before": before, "after": before}
+            return
+        # CFturbo drops a Linear mode whose array is still stored in uniform
+        # form (index 0 only). Materialize the shroud endpoint from the hub
+        # value first so the saved project is internally consistent before
+        # the batch update replaces either endpoint.
+        array_node = blades.find(f"BladePropsArray/BladePropsML/{array_tag}")
+        if array_node is not None:
+            values = {item.attrib.get("Index"): item for item in array_node.findall("Value")}
+            hub = values.get("0")
+            if "4" not in values and hub is not None:
+                shroud = ET.SubElement(array_node, "Value", {"Type": "Float", "Index": "4"})
+                shroud.text = hub.text
+                changed = True
+        if before == "Linear":
+            state[tag] = {"before": before, "after": before}
+            return
+        if node is None:
+            node = ET.Element(tag, {"Type": "Enum"})
+            if blade_props_array is not None:
+                blades.insert(list(blades).index(blade_props_array), node)
+            else:
+                blades.append(node)
+        node.text = "Linear"
+        state[tag] = {"before": before, "after": "Linear"}
+        changed = True
+
+    ensure_linear_mode("BetaModeLE", "Beta1", linear_le)
+    ensure_linear_mode("BetaModeTE", "Beta2", linear_te)
+    if changed:
+        tree.write(cft_path, encoding="utf-8", xml_declaration=True)
+    return state
+
+
+def prepare_manual_volute(cft_path: Path) -> dict[str, dict[str, object]]:
+    """Disable automatic volute contour update in an isolated working copy.
+
+    CFturbo reports ``Spiral areas: [Volute_1]: Automated contour update is
+    active`` while SpiralCasing/AutoUpdate is True. Geometry parameters such as
+    cu or diffuser size should be applied with that flag disabled. Returns the
+    before/after state; the source Design is never passed here.
+    """
+    try:
+        tree = ET.parse(cft_path)
+    except (ET.ParseError, OSError) as exc:
+        raise ValueError(f"not a readable CFturbo project: {cft_path}: {exc}") from exc
+    project = tree.getroot().find("CFturboProject")
+    if project is None:
+        raise ValueError("CFturbo project has no CFturboProject element")
+    volutes = project.findall("PolyList_CFturboDesign/CFturboDesign_OutletVolute")
+    if len(volutes) != 1:
+        raise ValueError(
+            "CFturbo project must contain exactly one CFturboDesign_OutletVolute component "
+            f"to unlock the volute; found {len(volutes)}"
+        )
+    spiral = volutes[0].find("SpiralCasing")
+    if spiral is None:
+        raise ValueError("CFturbo volute has no SpiralCasing container to unlock")
+    node = spiral.find("AutoUpdate")
+    before = _optional_bool(spiral, "AutoUpdate")
+    if node is None:
+        raise ValueError("CFturbo volute SpiralCasing has no AutoUpdate flag to unlock")
+    after = before
+    changed = False
+    if before is True:
+        node.text = "False"
+        after = False
+        changed = True
+    if changed:
+        tree.write(cft_path, encoding="utf-8", xml_declaration=True)
+    return {"SpiralCasing.AutoUpdate": {"before": before, "after": after}}
+
+
+def manualize_project(
+    cft_path: Path,
+    output_path: Path,
+    *,
+    manual_main_dimensions: bool = True,
+    manual_blade_angles: bool = True,
+    manual_efficiency: bool = True,
+) -> dict[str, dict[str, object]]:
+    """Create a manual-mode working copy of a CFturbo project.
+
+    This edits only an isolated output copy, never the source Design artifact.
+    It does not run CFturbo and therefore does not prove 1D performance is
+    unchanged; callers must re-evaluate the returned Design.
+    """
+    try:
+        tree = ET.parse(cft_path)
+    except (ET.ParseError, OSError) as exc:
+        raise ValueError(f"not a readable CFturbo project: {cft_path}: {exc}") from exc
+    project = tree.getroot().find("CFturboProject")
+    if project is None:
+        raise ValueError("CFturbo project has no CFturboProject element")
+    impeller = _radial_impeller_element(project)
+    main = impeller.find("MainDimensions/MainDimensionsElement")
+    blades = impeller.find("BladeProperties")
+    changes: dict[str, dict[str, object]] = {}
+
+    def apply(parent: ET.Element | None, tag: str, new_text: str, *, as_bool: bool) -> dict[str, object]:
+        if parent is None:
+            raise ValueError(f"CFturbo project is missing a container for {tag}")
+        node = parent.find(tag)
+        if node is None:
+            raise ValueError(f"CFturbo project is missing required field {tag}")
+        before = _optional_bool(parent, tag) if as_bool else _optional_text(parent, tag)
+        node.text = new_text
+        after = _optional_bool(parent, tag) if as_bool else _optional_text(parent, tag)
+        return {"before": before, "after": after}
+
+    if manual_main_dimensions:
+        changes["main_dimensions_auto_update"] = apply(main, "AutoUpdate", "False", as_bool=True)
+        changes["diameter_selection_mode"] = apply(main, "d2Type", "NONE", as_bool=False)
+        changes["outlet_width_selection_mode"] = apply(main, "b2Type", "NONE", as_bool=False)
+    if manual_blade_angles:
+        changes["blade_angle_auto_update_1"] = apply(blades, "AutoUpdate1", "False", as_bool=True)
+        changes["blade_angle_auto_update_2"] = apply(blades, "AutoUpdate2", "False", as_bool=True)
+    if manual_efficiency:
+        changes["efficiency_auto_update"] = apply(main, "ParaEffAutoUpdate", "False", as_bool=True)
+    tree.write(output_path, encoding="utf-8", xml_declaration=True)
+    return changes

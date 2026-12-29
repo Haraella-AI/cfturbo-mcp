@@ -230,3 +230,25 @@ def test_export_component_summary_detects_full_machine_and_missing_component():
     )
     assert impeller_only["missing_components"] == []
     assert impeller_only["is_full_machine"] is False
+
+    bracketed = _export_component_summary(
+        {
+            "summary": {
+                "components": [
+                    {"tag": "CFturboDesign_Stator", "name": "[Stator_1]", "index": 0},
+                    {"tag": "CFturboDesign_RadialImpeller", "name": "[Impeller_1]", "index": 1},
+                    {"tag": "CFturboDesign_OutletVolute", "name": "[Volute_1]", "index": 2},
+                ]
+            }
+        },
+        [
+            "input_Co1_[Stator_1]-Flow domain-Inflow.stl",
+            "input_Co2_[Impeller_1]-Flow domain-Hub.stl",
+            "input_Co3_[Volute_1]-Flow domain-Spiral.stl",
+            "input_Co3_[Volute_1]Extension-CFD Flow domain-Walls.stl",
+        ],
+    )
+    assert bracketed["exported_components"] == ["[Impeller_1]", "[Stator_1]", "[Volute_1]"]
+    assert bracketed["exported_component_count"] == 3
+    assert bracketed["missing_components"] == []
+    assert bracketed["is_full_machine"] is True

@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from cfturbo_mcp.shared.artifacts import ArtifactRef
 
 DESIGN_ID_PATTERN = r"^dsg_[0-9a-f]{16}$"
-DesignOrigin = Literal["register", "fork", "update"]
+DesignOrigin = Literal["register", "fork", "update", "manualize"]
 DesignLinkKind = Literal[
     "export",
     "manual_mesh_adoption",

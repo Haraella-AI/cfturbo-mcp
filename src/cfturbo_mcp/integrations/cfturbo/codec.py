@@ -24,6 +24,38 @@ class CfturboCodec:
     def resolve_batch_component(self, cft_path: Path) -> dict[str, object]:
         return batch.resolve_batch_component(cft_path)
 
+    def resolve_batch_component_names(self, cft_path: Path) -> dict[str, str]:
+        return batch.resolve_batch_component_names(cft_path)
+
+    def prepare_manual_blade_angles(
+        self,
+        cft_path: Path,
+        *,
+        linear_le: bool = False,
+        linear_te: bool = False,
+    ) -> dict[str, dict[str, object]]:
+        return batch.prepare_manual_blade_angles(cft_path, linear_le=linear_le, linear_te=linear_te)
+
+    def prepare_manual_volute(self, cft_path: Path) -> dict[str, dict[str, object]]:
+        return batch.prepare_manual_volute(cft_path)
+
+    def manualize_project(
+        self,
+        cft_path: Path,
+        output_path: Path,
+        *,
+        manual_main_dimensions: bool = True,
+        manual_blade_angles: bool = True,
+        manual_efficiency: bool = True,
+    ) -> dict[str, dict[str, object]]:
+        return batch.manualize_project(
+            cft_path,
+            output_path,
+            manual_main_dimensions=manual_main_dimensions,
+            manual_blade_angles=manual_blade_angles,
+            manual_efficiency=manual_efficiency,
+        )
+
     def render_update_batch(
         self,
         *,
@@ -35,6 +67,8 @@ class CfturboCodec:
         include_performance_1d: bool = False,
         include_geometry_constraints: bool = False,
         performance_base_name: str = "performance",
+        existing_arrays: dict[str, dict[int, Number]] | None = None,
+        component_names: dict[str, str] | None = None,
     ) -> str:
         return batch.render_update_batch(
             input_file=input_file,
@@ -45,4 +79,6 @@ class CfturboCodec:
             include_performance_1d=include_performance_1d,
             include_geometry_constraints=include_geometry_constraints,
             performance_base_name=performance_base_name,
+            existing_arrays=existing_arrays,
+            component_names=component_names,
         )

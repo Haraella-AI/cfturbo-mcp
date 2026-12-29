@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -8,7 +9,9 @@ import pytest
 
 from cfturbo_mcp.composition import build_runtime
 from cfturbo_mcp.config import ServerConfig
+from cfturbo_mcp.integrations.cfturbo.codec import CfturboCodec
 from cfturbo_mcp.modules.jobs.models import JobState
+from cfturbo_mcp.shared.errors import ParameterError
 from cfturbo_mcp.worker import run_job
 
 GEOMETRY_CFT = """<?xml version="1.0" encoding="UTF-8"?>
@@ -20,13 +23,15 @@ GEOMETRY_CFT = """<?xml version="1.0" encoding="UTF-8"?>
 <FluidLiquid><FluidRho>998.2</FluidRho></FluidLiquid></DesignPoint_Pump>
 <PolyList_CFturboDesign>
 <CFturboDesign_RadialImpeller Type="Object" Name="[Impeller_1]" Index="0">
-<MainDimensions><MainDimensionsElement><AutoUpdate>False</AutoUpdate>
+<MainDimensions><MainDimensionsElement><AutoUpdate>False</AutoUpdate><ParaEffAutoUpdate>False</ParaEffAutoUpdate>
 <d2Type>Psi</d2Type><b2Type>b2d2</b2Type><dsType>Eps</dsType>
 <Psi>0.985</Psi><b2_d2>0.081</b2_d2><Eps>0.123</Eps>
 <d2>0.161</d2><b2>0.013</b2><dS>0.0811</dS><dH>0.0188</dH>
 </MainDimensionsElement></MainDimensions>
 <BladeProperties><nBl Type="Integer">6</nBl>
 <AutoUpdate1 Type="Boolean">True</AutoUpdate1><AutoUpdate2 Type="Boolean">True</AutoUpdate2>
+<Geometry>RuledSurface</Geometry>
+<BetaModeLE Type="Enum">Linear</BetaModeLE><BetaModeTE Type="Enum">Linear</BetaModeTE>
 <BladePropsArray Type="Object" Name="BladeValues"><BladePropsML Type="Object" Name="Main blade" Index="0">
 <Beta1 Count="5" Type="Array1" Unit="rad"><Value Type="Float" Index="0">0.314159265358979</Value>
 <Value Type="Float" Index="4">0.314159265358979</Value></Beta1>
@@ -96,6 +101,18 @@ class GeometryTerminal:
         for leaf in component.iter():
             if len(leaf) == 0 and leaf.tag in {"d2", "b2", "dS", "dH", "nBl"} and (leaf.text or "").strip():
                 requested[leaf.tag] = leaf.text.strip()
+        requested_angles: dict[str, dict[str, str]] = {}
+        for tag in ("Beta1", "Beta2"):
+            node = component.find(f".//BladePropsArray/BladePropsML/{tag}")
+            if node is None:
+                continue
+            values = {
+                value.attrib["Index"]: value.text.strip()
+                for value in node.findall("Value")
+                if value.attrib.get("Index") is not None and (value.text or "").strip()
+            }
+            if values:
+                requested_angles[tag] = values
 
         tree = ET.parse(work / "input.cft")
         project = tree.getroot().find("CFturboProject")
@@ -113,6 +130,15 @@ class GeometryTerminal:
             assert trailing is not None
             for value in trailing.findall("Value"):
                 value.text = repr(math.radians(26.0))
+        for tag, values in requested_angles.items():
+            destination = blades.find(f".//{tag}")
+            if destination is None:
+                continue
+            for child in list(destination):
+                destination.remove(child)
+            for index, value in values.items():
+                element = ET.SubElement(destination, "Value", {"Type": "Float", "Index": index})
+                element.text = value
         tree.write(work / "updated.cft", encoding="utf-8", xml_declaration=True)
 
         export_action = batch.find(".//BatchAction[@Name='Export']")
@@ -147,10 +173,26 @@ class GeometryTerminal:
                 f"<{tag}>{requested[tag]}</{tag}>" for tag in ("d2", "b2", "dS", "dH") if tag in requested
             )
             blade_leaves = f"<nBl>{requested['nBl']}</nBl>" if "nBl" in requested else ""
+            angle_leaves = ""
+            if requested_angles:
+                arrays = "".join(
+                    f'<{tag} Count="5" Type="Array1" Unit="rad">'
+                    + "".join(
+                        f'<Value Type="Float" Index="{index}">{value}</Value>'
+                        for index, value in sorted(values.items())
+                    )
+                    + f"</{tag}>"
+                    for tag, values in requested_angles.items()
+                )
+                angle_leaves = (
+                    f'<BladePropsArray Type="Object" Name="BladeValues">'
+                    f'<BladePropsML Type="Object" Name="Main blade" Index="0">{arrays}</BladePropsML>'
+                    "</BladePropsArray>"
+                )
             updates_xml = (
                 "<CFturboProject><PolyList_CFturboDesign><CFturboDesign_RadialImpeller>"
                 f"<MainDimensions><MainDimensionsElement>{main_leaves}</MainDimensionsElement></MainDimensions>"
-                f"<BladeProperties>{blade_leaves}</BladeProperties>"
+                f"<BladeProperties>{blade_leaves}{angle_leaves}</BladeProperties>"
                 "</CFturboDesign_RadialImpeller></PolyList_CFturboDesign></CFturboProject>"
             )
         result = (
@@ -188,7 +230,12 @@ def _registered_fixture(tmp_path: Path):
 def test_geometry_update_uses_saved_component_name_and_reports_auto_changes(tmp_path):
     runtime, root, _source = _registered_fixture(tmp_path)
     available_ids = {item["id"] for item in root["batch_inputs"]["available"]}
-    assert len(available_ids) == 11
+    assert len(available_ids) == 17
+    angle_items = [
+        item for item in root["batch_inputs"]["available"] if item["id"].startswith("impeller.blade_angle_")
+    ]
+    assert len(angle_items) == 6
+    assert all(item["requires_unlock"] is True for item in angle_items)
     assert root["batch_inputs"]["target_component"] == {
         "tag": "CFturboDesign_RadialImpeller",
         "name": "[Impeller_1]",
@@ -319,6 +366,229 @@ def test_1d_golden_optimized_values(tmp_path):
     assert "geometry_constraints" not in result
 
 
+def test_blade_angle_update_auto_unlocks_and_writes_independent_hub_shroud(tmp_path):
+    runtime, root, source = _registered_fixture(tmp_path)
+    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    runtime.cfturbo.terminal = GeometryTerminal()
+    job = runtime.cfturbo.submit_update(
+        {
+            "impeller.blade_angle_le_hub_deg": 20.0,
+            "impeller.blade_angle_le_shroud_deg": 18.0,
+            "impeller.blade_angle_te_hub_deg": 24.0,
+            "impeller.blade_angle_te_shroud_deg": 28.0,
+        },
+        parent_design_id=root["design_id"],
+        label="blade angle distribution",
+    )
+    assert run_job(runtime, job.id) == 0
+    result = runtime.job_store.require_job(job.id).result
+    assert result["manual_unlock"] == {
+        "AutoUpdate1": {"before": True, "after": False},
+        "AutoUpdate2": {"before": True, "after": False},
+        "BetaModeLE": {"before": "Linear", "after": "Linear"},
+        "BetaModeTE": {"before": "Linear", "after": "Linear"},
+    }
+    realized = result["realized"]
+    assert realized["impeller.blade_angle_le_hub_deg"] == pytest.approx(20.0)
+    assert realized["impeller.blade_angle_le_shroud_deg"] == pytest.approx(18.0)
+    assert realized["impeller.blade_angle_te_hub_deg"] == pytest.approx(24.0)
+    assert realized["impeller.blade_angle_te_shroud_deg"] == pytest.approx(28.0)
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == source_hash
+
+    child = runtime.designs.inspect(design_id=result["design_id"])
+    assert child["observed"]["impeller"]["blade_property_auto_update"] == {
+        "AutoUpdate1": False,
+        "AutoUpdate2": False,
+    }
+    leading = child["observed"]["impeller"]["blade_angle_leading_edge_deg"]
+    trailing = child["observed"]["impeller"]["blade_angle_trailing_edge_deg"]
+    assert leading["0"] == pytest.approx(20.0)
+    assert leading["4"] == pytest.approx(18.0)
+    assert trailing["0"] == pytest.approx(24.0)
+    assert trailing["4"] == pytest.approx(28.0)
+    assert child["changes"]["manual_unlock"]["AutoUpdate1"]["before"] is True
+    assert child["changes"]["manual_unlock"]["AutoUpdate1"]["after"] is False
+
+
+def test_prepare_manual_blade_angles_preserves_user_mode_and_keeps_linear(tmp_path):
+    source = tmp_path / "linear.cft"
+    source.write_text(
+        GEOMETRY_CFT.replace(
+            '<BetaModeTE Type="Enum">Linear</BetaModeTE>',
+            '<BetaModeTE Type="Enum">User</BetaModeTE>',
+        ),
+        encoding="utf-8",
+    )
+    state = CfturboCodec().prepare_manual_blade_angles(source, linear_le=True, linear_te=True)
+    assert state["AutoUpdate1"] == {"before": True, "after": False}
+    assert state["AutoUpdate2"] == {"before": True, "after": False}
+    assert state["BetaModeLE"] == {"before": "Linear", "after": "Linear"}
+    assert state["BetaModeTE"] == {"before": "User", "after": "User"}
+    root = ET.parse(source).getroot()
+    blades = root.find(".//CFturboDesign_RadialImpeller/BladeProperties")
+    assert blades is not None
+    tags = [child.tag for child in blades]
+    assert tags.index("BetaModeLE") < tags.index("BladePropsArray")
+    assert blades.findtext("BetaModeLE") == "Linear"
+    assert blades.findtext("BetaModeTE") == "User"
+    assert blades.findtext("AutoUpdate1") == "False"
+    assert blades.findtext("AutoUpdate2") == "False"
+    beta1 = blades.find(".//BladePropsML/Beta1")
+    assert beta1 is not None
+    assert [value.attrib["Index"] for value in beta1.findall("Value")] == ["0", "4"]
+    beta2 = blades.find(".//BladePropsML/Beta2")
+    assert beta2 is not None
+    assert [value.attrib["Index"] for value in beta2.findall("Value")] == ["0", "4"]
+
+
+def test_prepare_manual_blade_angles_materializes_shroud_endpoint_for_uniform_source(tmp_path):
+    source = tmp_path / "uniform.cft"
+    text = GEOMETRY_CFT.replace(
+        "<Geometry>RuledSurface</Geometry>\n",
+        "",
+    ).replace(
+        '<BetaModeLE Type="Enum">Linear</BetaModeLE><BetaModeTE Type="Enum">Linear</BetaModeTE>\n',
+        "",
+    )
+    text = text.replace(
+        '<Value Type="Float" Index="4">0.314159265358979</Value>', ""
+    ).replace('<Value Type="Float" Index="4">0.359537825910832</Value>', "")
+    source.write_text(text, encoding="utf-8")
+    state = CfturboCodec().prepare_manual_blade_angles(source, linear_le=True, linear_te=False)
+    assert state["BetaModeLE"] == {"before": None, "after": "Linear"}
+    assert "BetaModeTE" not in state
+    root = ET.parse(source).getroot()
+    blades = root.find(".//CFturboDesign_RadialImpeller/BladeProperties")
+    assert blades is not None
+    beta1 = blades.find(".//BladePropsML/Beta1")
+    assert beta1 is not None
+    values = {value.attrib["Index"]: float(value.text) for value in beta1.findall("Value")}
+    assert set(values) == {"0", "4"}
+    assert values["4"] == pytest.approx(values["0"])
+    beta2 = blades.find(".//BladePropsML/Beta2")
+    assert beta2 is not None
+    assert [value.attrib["Index"] for value in beta2.findall("Value")] == ["0"]
+
+
+def test_prepare_manual_design_creates_auditable_child_without_touching_source(tmp_path):
+    runtime, root, source = _registered_fixture(tmp_path)
+    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    original_parent = runtime.designs.inspect(design_id=root["design_id"])
+
+    manual = runtime.cfturbo.prepare_manual_design(
+        parent_design_id=root["design_id"],
+        label="manualized candidate",
+    )
+    assert manual["origin"] == "manualize"
+    assert manual["parent_design_id"] == root["design_id"]
+    changes = manual["changes"]["manualization"]
+    assert changes["main_dimensions_auto_update"] == {"before": False, "after": False}
+    assert changes["diameter_selection_mode"] == {"before": "Psi", "after": "NONE"}
+    assert changes["outlet_width_selection_mode"] == {"before": "b2d2", "after": "NONE"}
+    assert changes["blade_angle_auto_update_1"] == {"before": True, "after": False}
+    assert changes["blade_angle_auto_update_2"] == {"before": True, "after": False}
+    assert changes["efficiency_auto_update"] == {"before": False, "after": False}
+
+    observed = manual["observed"]["impeller"]
+    assert observed["main_dimensions_auto_update"] is False
+    assert observed["diameter_selection_mode"] == "NONE"
+    assert observed["outlet_width_selection_mode"] == "NONE"
+    assert observed["blade_property_auto_update"] == {"AutoUpdate1": False, "AutoUpdate2": False}
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == source_hash
+    untouched = runtime.designs.inspect(design_id=root["design_id"])
+    assert untouched["observed"] == original_parent["observed"]
+    assert untouched["project"]["sha256"] == original_parent["project"]["sha256"]
+    assert [item["design_id"] for item in untouched["lineage"]["children"]] == [manual["design_id"]]
+
+    with pytest.raises(ParameterError, match="at least one"):
+        runtime.cfturbo.prepare_manual_design(
+            source_cft=str(source),
+            manual_main_dimensions=False,
+            manual_blade_angles=False,
+            manual_efficiency=False,
+        )
+
+
+def test_prepare_manual_design_targets_impeller_in_multi_component_project(tmp_path):
+    runtime = _runtime(tmp_path)
+    stator = (
+        '<CFturboDesign_Stator Type="Object" Name="[Stator_1]" Index="0">'
+        "<MainDimensionsElement><AutoUpdate>True</AutoUpdate><d2>0.1</d2></MainDimensionsElement>"
+        "</CFturboDesign_Stator>"
+    )
+    multi = GEOMETRY_CFT.replace(
+        "<PolyList_CFturboDesign>\n<CFturboDesign_RadialImpeller",
+        "<PolyList_CFturboDesign>\n" + stator + "\n<CFturboDesign_RadialImpeller",
+    )
+    assert "<CFturboDesign_Stator" in multi
+    source = tmp_path / "multi.cft"
+    source.write_text(multi, encoding="utf-8")
+    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+
+    manual = runtime.cfturbo.prepare_manual_design(source_cft=str(source), label="multi manual")
+    assert manual["origin"] == "manualize"
+    assert [item["name"] for item in manual["project"]["components"]] == ["[Stator_1]", "[Impeller_1]"]
+    changes = manual["changes"]["manualization"]
+    assert changes["diameter_selection_mode"] == {"before": "Psi", "after": "NONE"}
+    assert changes["outlet_width_selection_mode"] == {"before": "b2d2", "after": "NONE"}
+    assert changes["blade_angle_auto_update_1"] == {"before": True, "after": False}
+    assert changes["blade_angle_auto_update_2"] == {"before": True, "after": False}
+
+    artifact = runtime.designs.immutable_path(manual["design_id"])
+    root = ET.parse(artifact).getroot()
+    stator_main = root.find(".//CFturboDesign_Stator/MainDimensionsElement")
+    assert stator_main is not None
+    assert stator_main.findtext("AutoUpdate") == "True"
+    assert stator_main.findtext("d2") == "0.1"
+    impeller_main = root.find(".//CFturboDesign_RadialImpeller/MainDimensions/MainDimensionsElement")
+    assert impeller_main is not None
+    assert impeller_main.findtext("AutoUpdate") == "False"
+    assert impeller_main.findtext("d2Type") == "NONE"
+    assert impeller_main.findtext("b2Type") == "NONE"
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == source_hash
+
+
+def test_spanwise_angle_params_are_rejected_for_cylindrical_blade_geometry(tmp_path):
+    runtime = _runtime(tmp_path)
+    cylindrical = GEOMETRY_CFT.replace(
+        "<Geometry>RuledSurface</Geometry>", "<Geometry>Cylindrical</Geometry>"
+    ).replace(
+        '<BetaModeLE Type="Enum">Linear</BetaModeLE><BetaModeTE Type="Enum">Linear</BetaModeTE>',
+        "",
+    )
+    source = tmp_path / "cylindrical.cft"
+    source.write_text(cylindrical, encoding="utf-8")
+    root = runtime.designs.register(str(source), label="cylindrical baseline")
+    unavailable = {item["id"]: item for item in root["batch_inputs"]["unavailable"]}
+    for key in (
+        "impeller.blade_angle_le_hub_deg",
+        "impeller.blade_angle_le_shroud_deg",
+        "impeller.blade_angle_te_hub_deg",
+        "impeller.blade_angle_te_shroud_deg",
+    ):
+        assert unavailable[key]["reason"] == "blade_geometry_mode_has_no_spanwise_distribution"
+        assert unavailable[key]["observed_mode"] == "Cylindrical"
+    available_ids = {item["id"] for item in root["batch_inputs"]["available"]}
+    assert {"impeller.blade_angle_le_deg", "impeller.blade_angle_te_deg"} <= available_ids
+
+    with pytest.raises(ParameterError, match="geometry mode 'Cylindrical'"):
+        runtime.cfturbo.submit_update(
+            {"impeller.blade_angle_le_shroud_deg": 15.0},
+            parent_design_id=root["design_id"],
+        )
+    with pytest.raises(ParameterError, match="geometry mode 'Cylindrical'"):
+        runtime.cfturbo.submit_evaluate_candidates(
+            [{"label": "spanwise", "updates": {"impeller.blade_angle_te_hub_deg": 22.0}}],
+            parent_design_id=root["design_id"],
+        )
+    uniform_job = runtime.cfturbo.submit_update(
+        {"impeller.blade_angle_le_deg": 20.0},
+        parent_design_id=root["design_id"],
+        label="uniform angle remains available",
+    )
+    assert uniform_job.operation == "cft_apply_updates"
+
+
 def test_1d_design_point_is_not_evaluated_for_non_volume_flow_mode(tmp_path):
     runtime = _runtime(tmp_path)
     source = tmp_path / "mass-flow.cft"
@@ -347,3 +617,43 @@ def test_1d_design_point_is_not_evaluated_for_non_volume_flow_mode(tmp_path):
     assert design_point["head_m"] is None
     assert design_point["within_exported_curve_range"] is False
     assert any("unsupported FlowMode" in note for note in design_point["notes"])
+
+
+def test_wrap_angle_below_360_conflicts_with_diffuser_height_offset(tmp_path):
+    runtime = _runtime(tmp_path)
+    project = tmp_path / "volute.cft"
+    project.write_text(
+        '<CFturboFile Version="2026.2"><CFturboProject>'
+        "<DesignPoint_Pump><QFlow>0.0138888888889</QFlow><Head>30</Head>"
+        "<nRot>48.3333333333333</nRot></DesignPoint_Pump>"
+        "<PolyList_CFturboDesign>"
+        '<CFturboDesign_Stator Type="Object" Name="[Stator_1]" Index="0">'
+        "<MainDimensionsElement><StatorLossType>Zeta</StatorLossType>"
+        "<LossCoefficient>0</LossCoefficient></MainDimensionsElement>"
+        "</CFturboDesign_Stator>"
+        '<CFturboDesign_OutletVolute Type="Object" Name="[Volute_1]" Index="1">'
+        "<SpiralCasing><Angle>6.28318530717959</Angle><AutoUpdate>False</AutoUpdate>"
+        "<SwirlExp>1</SwirlExp></SpiralCasing>"
+        "<SpiralCasingDiff><Diameter>0.0644</Diameter><GrowthRatio>0</GrowthRatio>"
+        "<HeightOffset>0</HeightOffset></SpiralCasingDiff>"
+        "<SpiralCasingCutwater><PhiT0>0.4869</PhiT0></SpiralCasingCutwater>"
+        "</CFturboDesign_OutletVolute></PolyList_CFturboDesign>"
+        "</CFturboProject></CFturboFile>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ParameterError, match="wrap angle"):
+        runtime.cfturbo.submit_update(
+            {
+                "volute.wrap_angle_deg": 355.0,
+                "volute.diffuser_height_offset_m": 0.001,
+            },
+            source_cft=str(project),
+        )
+    accepted = runtime.cfturbo.submit_update(
+        {
+            "volute.wrap_angle_deg": 360.0,
+            "volute.diffuser_height_offset_m": 0.001,
+        },
+        source_cft=str(project),
+    )
+    assert accepted.operation == "cft_apply_updates"
